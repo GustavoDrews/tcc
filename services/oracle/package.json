@@ -1,0 +1,28 @@
+{
+    "name": "@tcc/oracle",
+    "private": true,
+    "version": "0.1.0",
+    "description": "HTTP oracle for publishing EnergyRegistry readings",
+    "type": "module",
+    "scripts": {
+        "build": "tsc",
+        "dev": "tsx src/server.ts",
+        "start": "node dist/src/server.js",
+        "typecheck": "tsc --noEmit",
+        "test": "vitest run",
+        "test:integration": "ORACLE_INTEGRATION=1 vitest run test/integration.test.ts"
+    },
+    "dependencies": {
+        "@tcc/abi": "file:../../packages/abi",
+        "@tcc/config": "file:../../packages/config",
+        "@tcc/types": "file:../../packages/types",
+        "dotenv": "^16.6.1",
+        "viem": "^2.37.5"
+    },
+    "devDependencies": {
+        "@types/node": "^24.7.2",
+        "tsx": "^4.20.6",
+        "typescript": "^5.9.3",
+        "vitest": "^3.2.4"
+    }
+}

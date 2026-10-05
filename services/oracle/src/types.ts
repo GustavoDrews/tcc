@@ -1,0 +1,47 @@
+import type { Address, Hash, Hex } from "viem";
+
+export interface ReadingRequest {
+    meterId: string;
+    deviceId: string;
+    sequence: string;
+    timestamp: string;
+    voltageMv: string;
+    currentMa: string;
+    activePowerMw: string;
+    energyWh: string;
+    powerFactor: number;
+    tamperDetected: boolean;
+}
+
+export interface ValidatedReading {
+    meterId: bigint;
+    deviceId: string;
+    deviceIdBytes32: Hex;
+    sequence: bigint;
+    timestamp: bigint;
+    voltageMv: bigint;
+    currentMa: bigint;
+    activePowerMw: bigint;
+    energyWh: bigint;
+    powerFactor: number;
+    tamperDetected: boolean;
+}
+
+export interface OracleConfig {
+    rpcUrl: string;
+    privateKey: Hex;
+    registryAddress: Address;
+    port: number;
+}
+
+export interface ReadingResponse {
+    success: true;
+    transactionHash: Hash;
+    deviceId: string;
+    sequence: string;
+}
+
+export interface ErrorResponse {
+    success: false;
+    error: string;
+}

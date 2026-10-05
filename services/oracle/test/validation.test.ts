@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { validateReadingPayload, ValidationError } from "../src/validation.js";
+
+const validPayload = {
+    meterId: 1,
+    deviceId: "ESP-001",
+    sequence: 15,
+    timestamp: 1791234567,
+    voltageMv: 220000,
+    currentMa: 1250,
+    activePowerMw: 270000,
+    energyWh: 12543,
+    powerFactor: 981,
+    tamperDetected: false,
+};
+
+describe("validateReadingPayload", () => {
+    it("accepts valid safe JSON numbers and converts integers to bigint", () => {
+        const reading = validateReadingPayload(validPayload);
+
+        expect(reading.meterId).toBe(1n);
+        expect(reading.sequence).toBe(15n);
+        expect(reading.deviceIdBytes32).toBe(
+            "0x4553502d30303100000000000000000000000000000000000000000000000000",
+        );
+    });
+
+    it("accepts decimal strings for uint256 values", () => {
+        const reading = validateReadingPayload({
+            ...validPayload,
+            meterId: "1",
+            sequence: "9007199254740993",
+        });
+
+        expect(reading.sequence).toBe(9007199254740993n);
+    });
+
+    it("rejects unsafe JSON numbers", () => {
+        expect(() =>
+            validateReadingPayload({ ...validPayload, sequence: Number.MAX_SAFE_INTEGER + 1 }),
+        ).toThrow("safe integer");
+    });
+
+    it("rejects invalid power factor and tamper types", () => {
+        expect(() => validateReadingPayload({ ...validPayload, powerFactor: 1001 })).toThrow(
+            "powerFactor",
+        );
+        expect(() => validateReadingPayload({ ...validPayload, tamperDetected: "false" })).toThrow(
+            "tamperDetected",
+        );
+    });
+
+    it("rejects missing and negative values", () => {
+        const { sequence: _sequence, ...missingSequence } = validPayload;
+        expect(() => validateReadingPayload(missingSequence)).toThrow("sequence");
+        expect(() => validateReadingPayload({ ...validPayload, energyWh: -1 })).toThrow(
+            "energyWh",
+        );
+    });
+
+    it("rejects device IDs that do not fit bytes32", () => {
+        expect(() =>
+            validateReadingPayload({ ...validPayload, deviceId: "a".repeat(33) }),
+        ).toThrow(ValidationError);
+    });
+});

@@ -13,6 +13,7 @@ firmware/**/.vscode/
 
 # Node
 node_modules/
+services/oracle/dist/
 
 # Dotenv file
 .env

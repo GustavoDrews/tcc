@@ -1,0 +1,158 @@
+import { readFileSync } from "node:fs";
+import { createPublicClient, createWalletClient, getAddress, http, parseEventLogs, stringToHex, type Abi, type Hex } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { anvil } from "viem/chains";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createOracleServer } from "../src/server.js";
+import type { OracleConfig } from "../src/types.js";
+
+const runIntegration = process.env.ORACLE_INTEGRATION === "1";
+const testSuite = runIntegration ? describe : describe.skip;
+const ownerKey = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80" as Hex;
+const oracleKey = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d" as Hex;
+const rpcUrl = process.env.ORACLE_RPC_URL ?? "http://127.0.0.1:8545";
+const owner = privateKeyToAccount(ownerKey);
+const oracle = privateKeyToAccount(oracleKey);
+const artifactPath = new URL("../../../contracts/out/EnergyRegistry.sol/EnergyRegistry.json", import.meta.url);
+const artifact = JSON.parse(readFileSync(artifactPath, "utf8")) as { abi: Abi; bytecode: { object: string } };
+const publicClient = createPublicClient({ chain: anvil, transport: http(rpcUrl) });
+const ownerClient = createWalletClient({ account: owner, chain: anvil, transport: http(rpcUrl) });
+
+let registryAddress: `0x${string}`;
+let server: ReturnType<typeof createOracleServer>;
+let serverUrl: string;
+
+async function writeAndWait(request: Parameters<typeof ownerClient.writeContract>[0]) {
+    const hash = await ownerClient.writeContract(request);
+    return publicClient.waitForTransactionReceipt({ hash });
+}
+
+testSuite("Oracle Anvil integration", () => {
+    beforeAll(async () => {
+        const deploymentHash = await ownerClient.deployContract({ abi: artifact.abi, bytecode: artifact.bytecode.object as Hex });
+        const deployment = await publicClient.waitForTransactionReceipt({ hash: deploymentHash });
+        if (!deployment.contractAddress) throw new Error("EnergyRegistry deployment returned no address");
+        registryAddress = deployment.contractAddress;
+
+        const abi = artifact.abi;
+        const meterId = 1n;
+        await writeAndWait({ address: registryAddress, abi, functionName: "authorizeOracle", args: [oracle.address] });
+        await writeAndWait({ address: registryAddress, abi, functionName: "registerMeter", args: [stringToHex("ESP-001", { size: 32 }), stringToHex("identity-001", { size: 32 })] });
+        await writeAndWait({ address: registryAddress, abi, functionName: "registerFirmware", args: [1n, stringToHex("firmware-1", { size: 32 }), 1n] });
+        await writeAndWait({ address: registryAddress, abi, functionName: "authorizeFirmware", args: [1n] });
+        await writeAndWait({ address: registryAddress, abi, functionName: "setMeterFirmware", args: [meterId, 1n] });
+        await writeAndWait({ address: registryAddress, abi, functionName: "registerMeter", args: [stringToHex("ESP-002", { size: 32 }), stringToHex("identity-002", { size: 32 })] });
+        await writeAndWait({ address: registryAddress, abi, functionName: "setMeterFirmware", args: [2n, 1n] });
+        await writeAndWait({ address: registryAddress, abi, functionName: "deactivateMeter", args: [2n] });
+
+        const config: OracleConfig = {
+            rpcUrl,
+            privateKey: oracleKey,
+            registryAddress: getAddress(registryAddress),
+            port: 0,
+        };
+        server = createOracleServer(config);
+        await new Promise<void>((resolve) => server.listen(0, resolve));
+        const address = server.address();
+        if (!address || typeof address === "string") throw new Error("Oracle server did not expose a port");
+        serverUrl = `http://127.0.0.1:${address.port}`;
+    });
+
+    afterAll(async () => {
+        if (!server) return;
+        await new Promise<void>((resolve, reject) => server?.close((error) => (error ? reject(error) : resolve())));
+    });
+
+    it("publishes HTTP reading and persists exact values/hash on-chain", async () => {
+        const block = await publicClient.getBlock();
+        const payload = {
+            meterId: 1,
+            deviceId: "ESP-001",
+            sequence: 1,
+            timestamp: Number(block.timestamp),
+            voltageMv: 220400,
+            currentMa: 2310,
+            activePowerMw: 498200000,
+            energyWh: 15432,
+            powerFactor: 979,
+            tamperDetected: true,
+        };
+
+        const response = await fetch(`${serverUrl}/readings`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(payload),
+        });
+        const body = await response.json() as { success: boolean; transactionHash?: string; error?: string };
+        expect(response.status).toBe(201);
+        expect(body.success).toBe(true);
+        expect(body.transactionHash).toMatch(/^0x[0-9a-fA-F]{64}$/);
+
+        const receipt = await publicClient.getTransactionReceipt({ hash: body.transactionHash as Hex });
+        const events = parseEventLogs({ abi: artifact.abi, logs: receipt.logs, eventName: "ReadingRecorded" });
+        expect(events).toHaveLength(1);
+        expect((events[0] as { args: { sequence: bigint } }).args.sequence).toBe(1n);
+
+        const reading = await publicClient.readContract({
+            address: registryAddress,
+            abi: artifact.abi,
+            functionName: "getLatestReading",
+            args: [1n],
+        }) as { timestamp: bigint; voltageMv: bigint; currentMa: bigint; activePowerMw: bigint; energyWh: bigint; powerFactor: number; sequence: bigint; tamperDetected: boolean; dataHash: Hex };
+        expect(reading.timestamp).toBe(BigInt(payload.timestamp));
+        expect(reading.voltageMv).toBe(220400n);
+        expect(reading.currentMa).toBe(2310n);
+        expect(reading.activePowerMw).toBe(498200000n);
+        expect(reading.energyWh).toBe(15432n);
+        expect(reading.powerFactor).toBe(979);
+        expect(reading.sequence).toBe(1n);
+        expect(reading.tamperDetected).toBe(true);
+        const expectedHash = await publicClient.readContract({
+            address: registryAddress,
+            abi: artifact.abi,
+            functionName: "computeDataHash",
+            args: [1n, BigInt(payload.timestamp), 220400n, 2310n, 498200000n, 15432n, 979, 1n, true],
+        });
+        expect(reading.dataHash).toBe(expectedHash);
+    });
+
+    it("rejects unknown meters before sending a transaction", async () => {
+        const response = await fetch(`${serverUrl}/readings`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ meterId: 999, deviceId: "ESP-001", sequence: 2, timestamp: 2, voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: false }),
+        });
+        expect(response.status).toBe(422);
+    });
+
+    it("rejects inactive meters before sending a transaction", async () => {
+        const block = await publicClient.getBlock();
+        const response = await fetch(`${serverUrl}/readings`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ meterId: 2, deviceId: "ESP-002", sequence: 1, timestamp: Number(block.timestamp), voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: false }),
+        });
+        expect(response.status).toBe(422);
+    });
+
+    it("returns blockchain error for a non-increasing sequence", async () => {
+        const block = await publicClient.getBlock();
+        const response = await fetch(`${serverUrl}/readings`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ meterId: 1, deviceId: "ESP-001", sequence: 1, timestamp: Number(block.timestamp), voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: true }),
+        });
+        expect(response.status).toBe(502);
+    });
+
+    it("returns authorization error after Oracle is revoked", async () => {
+        await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "revokeOracle", args: [oracle.address] });
+        const block = await publicClient.getBlock();
+        const response = await fetch(`${serverUrl}/readings`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ meterId: 1, deviceId: "ESP-001", sequence: 2, timestamp: Number(block.timestamp), voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: true }),
+        });
+        expect(response.status).toBe(502);
+    });
+});
