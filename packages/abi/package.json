@@ -1,0 +1,12 @@
+{
+    "name": "@tcc/abi",
+    "private": true,
+    "version": "0.1.0",
+    "description": "Generated ABI artifacts for TCC smart contracts",
+    "files": [
+        "*.json"
+    ],
+    "scripts": {
+        "generate": "cd ../../contracts && forge inspect EnergyRegistry abi --json > ../packages/abi/EnergyRegistry.json"
+    }
+}
