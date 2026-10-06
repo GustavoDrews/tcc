@@ -1,8 +1,10 @@
+import { generateKeyPairSync, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createPublicClient, createWalletClient, getAddress, http, parseEventLogs, stringToHex, type Abi, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { anvil } from "viem/chains";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { canonicalDigest } from "../src/canonical.js";
 import { createOracleServer } from "../src/server.js";
 import type { OracleConfig } from "../src/types.js";
 
@@ -13,6 +15,9 @@ const oracleKey = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b7
 const rpcUrl = process.env.ORACLE_RPC_URL ?? "http://127.0.0.1:8545";
 const owner = privateKeyToAccount(ownerKey);
 const oracle = privateKeyToAccount(oracleKey);
+const deviceKeys = generateKeyPairSync("ed25519");
+const devicePublicKeyDer = deviceKeys.publicKey.export({ format: "der", type: "spki" });
+const devicePublicKey = `0x${devicePublicKeyDer.subarray(-32).toString("hex")}`;
 const artifactPath = new URL("../../../contracts/out/EnergyRegistry.sol/EnergyRegistry.json", import.meta.url);
 const artifact = JSON.parse(readFileSync(artifactPath, "utf8")) as { abi: Abi; bytecode: { object: string } };
 const publicClient = createPublicClient({ chain: anvil, transport: http(rpcUrl) });
@@ -21,6 +26,24 @@ const ownerClient = createWalletClient({ account: owner, chain: anvil, transport
 let registryAddress: `0x${string}`;
 let server: ReturnType<typeof createOracleServer>;
 let serverUrl: string;
+
+function signedPayload<T extends Record<string, unknown>>(payload: T): T & { signature: string } {
+    const signatureInput = {
+        ...payload,
+        meterId: BigInt(String(payload.meterId)),
+        sequence: BigInt(String(payload.sequence)),
+        timestamp: BigInt(String(payload.timestamp)),
+        voltageMv: BigInt(String(payload.voltageMv)),
+        currentMa: BigInt(String(payload.currentMa)),
+        activePowerMw: BigInt(String(payload.activePowerMw)),
+        energyWh: BigInt(String(payload.energyWh)),
+        powerFactor: Number(payload.powerFactor),
+        tamperDetected: Boolean(payload.tamperDetected),
+        deviceId: String(payload.deviceId),
+    };
+    const signature = sign(null, canonicalDigest(signatureInput), deviceKeys.privateKey);
+    return { ...payload, signature: `0x${signature.toString("hex")}` };
+}
 
 async function writeAndWait(request: Parameters<typeof ownerClient.writeContract>[0]) {
     const hash = await ownerClient.writeContract(request);
@@ -50,6 +73,7 @@ testSuite("Oracle Anvil integration", () => {
             privateKey: oracleKey,
             registryAddress: getAddress(registryAddress),
             port: 0,
+            devices: new Map([["ESP-001", { meterId: 1n, publicKey: devicePublicKey }]]),
         };
         server = createOracleServer(config);
         await new Promise<void>((resolve) => server.listen(0, resolve));
@@ -65,7 +89,7 @@ testSuite("Oracle Anvil integration", () => {
 
     it("publishes HTTP reading and persists exact values/hash on-chain", async () => {
         const block = await publicClient.getBlock();
-        const payload = {
+        const payload = signedPayload({
             meterId: 1,
             deviceId: "ESP-001",
             sequence: 1,
@@ -76,7 +100,7 @@ testSuite("Oracle Anvil integration", () => {
             energyWh: 15432,
             powerFactor: 979,
             tamperDetected: true,
-        };
+        });
 
         const response = await fetch(`${serverUrl}/readings`, {
             method: "POST",
@@ -120,7 +144,7 @@ testSuite("Oracle Anvil integration", () => {
         const response = await fetch(`${serverUrl}/readings`, {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ meterId: 999, deviceId: "ESP-001", sequence: 2, timestamp: 2, voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: false }),
+            body: JSON.stringify(signedPayload({ meterId: 999, deviceId: "ESP-001", sequence: 2, timestamp: 2, voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: false })),
         });
         expect(response.status).toBe(422);
     });
@@ -130,7 +154,7 @@ testSuite("Oracle Anvil integration", () => {
         const response = await fetch(`${serverUrl}/readings`, {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ meterId: 2, deviceId: "ESP-002", sequence: 1, timestamp: Number(block.timestamp), voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: false }),
+            body: JSON.stringify(signedPayload({ meterId: 2, deviceId: "ESP-002", sequence: 1, timestamp: Number(block.timestamp), voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: false })),
         });
         expect(response.status).toBe(422);
     });
@@ -140,9 +164,9 @@ testSuite("Oracle Anvil integration", () => {
         const response = await fetch(`${serverUrl}/readings`, {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ meterId: 1, deviceId: "ESP-001", sequence: 1, timestamp: Number(block.timestamp), voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: true }),
+            body: JSON.stringify(signedPayload({ meterId: 1, deviceId: "ESP-001", sequence: 1, timestamp: Number(block.timestamp), voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: true })),
         });
-        expect(response.status).toBe(502);
+        expect(response.status).toBe(409);
     });
 
     it("returns authorization error after Oracle is revoked", async () => {
@@ -151,7 +175,7 @@ testSuite("Oracle Anvil integration", () => {
         const response = await fetch(`${serverUrl}/readings`, {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ meterId: 1, deviceId: "ESP-001", sequence: 2, timestamp: Number(block.timestamp), voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: true }),
+            body: JSON.stringify(signedPayload({ meterId: 1, deviceId: "ESP-001", sequence: 2, timestamp: Number(block.timestamp), voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: true })),
         });
         expect(response.status).toBe(502);
     });

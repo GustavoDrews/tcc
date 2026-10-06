@@ -1,4 +1,3 @@
-
 ```
 tcc
 ├─ README.md
@@ -85,6 +84,11 @@ tcc
 │  │  └─ EnergyRegistry.sol
 │  └─ test
 │     └─ EnergyRegistry.t.sol
+├─ docs
+│  ├─ architecture
+│  ├─ protocol
+│  └─ tcc
+│     └─ arquitetura_foundry.md
 ├─ firmware
 │  └─ esp32
 │     ├─ README.md
@@ -92,11 +96,35 @@ tcc
 │     └─ src
 │        └─ main.cpp
 ├─ packages
+│  ├─ README.md
 │  ├─ abi
+│  │  ├─ EnergyRegistry.json
+│  │  ├─ README.md
+│  │  └─ package.json
 │  ├─ config
+│  │  ├─ README.md
+│  │  ├─ networks.json
+│  │  └─ package.json
 │  └─ types
+│     ├─ README.md
+│     ├─ package.json
+│     └─ src
+│        └─ index.ts
 └─ services
    ├─ oracle
+   │  ├─ README.md
+   │  ├─ package-lock.json
+   │  ├─ package.json
+   │  ├─ src
+   │  │  ├─ blockchain.ts
+   │  │  ├─ server.ts
+   │  │  ├─ types.ts
+   │  │  └─ validation.ts
+   │  ├─ test
+   │  │  ├─ integration.test.ts
+   │  │  └─ validation.test.ts
+   │  ├─ tsconfig.json
+   │  └─ vitest.config.ts
    └─ ota
 
 ```

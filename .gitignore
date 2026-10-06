@@ -10,6 +10,7 @@ broadcast/
 # PlatformIO
 firmware/**/.pio/
 firmware/**/.vscode/
+firmware/esp32/src/secrets.h
 
 # Node
 node_modules/

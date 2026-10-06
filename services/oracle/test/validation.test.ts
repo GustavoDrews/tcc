@@ -12,6 +12,7 @@ const validPayload = {
     energyWh: 12543,
     powerFactor: 981,
     tamperDetected: false,
+    signature: `0x${"00".repeat(64)}`,
 };
 
 describe("validateReadingPayload", () => {

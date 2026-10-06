@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { verifyDeviceSignature } from "./authentication.js";
 import {
     assertOracleAuthorized,
     assertRegistryAvailable,
@@ -11,6 +12,7 @@ import type { ErrorResponse, OracleConfig, ReadingResponse } from "./types.js";
 import { validateReadingPayload, ValidationError } from "./validation.js";
 
 const maxBodyBytes = 32 * 1024;
+const deviceLocks = new Map<string, Promise<void>>();
 
 export function createOracleServer(config: OracleConfig) {
     const blockchain = createBlockchain(config);
@@ -26,18 +28,25 @@ export function createOracleServer(config: OracleConfig) {
             const reading = validateReadingPayload(payload);
             console.log(`[Oracle] Reading received: meter=${reading.meterId} device=${reading.deviceId} sequence=${reading.sequence}`);
 
-            await assertOracleAuthorized(blockchain);
-            console.log("[Oracle] Sending transaction...");
-            const result = await recordReading(blockchain, reading);
-            console.log(`[Oracle] Transaction confirmed: ${result.transactionHash}`);
+            const registration = config.devices.get(reading.deviceId);
+            if (!registration) throw new ValidationError("unknown deviceId");
+            verifyDeviceSignature(reading, registration);
+            console.log(`[Oracle] Device signature verified: device=${reading.deviceId}`);
 
-            const body: ReadingResponse = {
-                success: true,
-                transactionHash: result.transactionHash,
-                deviceId: reading.deviceId,
-                sequence: reading.sequence.toString(),
-            };
-            sendJson(response, 201, body);
+            await withDeviceLock(reading.deviceId, async () => {
+                await assertOracleAuthorized(blockchain);
+                console.log("[Oracle] Sending transaction...");
+                const result = await recordReading(blockchain, reading);
+                console.log(`[Oracle] Transaction confirmed: ${result.transactionHash}`);
+
+                const body: ReadingResponse = {
+                    success: true,
+                    transactionHash: result.transactionHash,
+                    deviceId: reading.deviceId,
+                    sequence: reading.sequence.toString(),
+                };
+                sendJson(response, 201, body);
+            });
         } catch (error) {
             const status = error instanceof ValidationError ? 422 : error instanceof BlockchainError ? error.statusCode : 400;
             const message = error instanceof Error ? error.message : "Unexpected request error";
@@ -46,6 +55,21 @@ export function createOracleServer(config: OracleConfig) {
             console.error(`[Oracle] Request failed: ${message}`);
         }
     });
+}
+
+async function withDeviceLock(deviceId: string, operation: () => Promise<void>): Promise<void> {
+    const previous = deviceLocks.get(deviceId) ?? Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => { release = resolve; });
+    const queued = previous.then(() => current);
+    deviceLocks.set(deviceId, queued);
+    await previous;
+    try {
+        await operation();
+    } finally {
+        release();
+        if (deviceLocks.get(deviceId) === queued) deviceLocks.delete(deviceId);
+    }
 }
 
 async function readJson(request: IncomingMessage): Promise<unknown> {
@@ -81,7 +105,7 @@ export async function startServer() {
     await assertRegistryAvailable(blockchain);
 
     const server = createOracleServer(config);
-    server.listen(config.port, () => {
+    server.listen(config.port, "0.0.0.0", () => {
         console.log(`[Oracle] Server started on port ${config.port}`);
         console.log(`[Oracle] Wallet: ${blockchain.account.address}`);
         console.log(`[Oracle] EnergyRegistry: ${config.registryAddress}`);

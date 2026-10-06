@@ -8,7 +8,8 @@ Flow:
 HTTP POST /readings -> validation -> viem -> EnergyRegistry -> Anvil/EVM
 ```
 
-This MVP does not implement ESP32 authentication, signatures, database storage, OTA, HTTPS deployment, or dApps.
+The service verifies Ed25519 signatures from registered ESP32 devices before contacting the contract.
+It still does not implement database storage, OTA, HTTPS deployment, or dApps.
 
 ## Requirements
 
@@ -36,9 +37,13 @@ ORACLE_RPC_URL=http://127.0.0.1:8545
 ORACLE_PRIVATE_KEY=0x...
 ENERGY_REGISTRY_ADDRESS=0x...
 ORACLE_PORT=3001
+ORACLE_DEVICE_REGISTRY_PATH=./devices.json
 ```
 
 `ORACLE_PRIVATE_KEY` is never logged or returned. The wallet address is printed at startup.
+
+Copy `devices.example.json` to `devices.json` and replace its public key with the key printed by the ESP32.
+The registry contains no private keys and maps `deviceId` to `meterId` and Ed25519 public key.
 
 Numeric reading fields may be JSON safe integers or decimal strings. Decimal strings are recommended for values that may exceed JavaScript's safe integer range.
 
@@ -118,9 +123,14 @@ curl -i -X POST http://127.0.0.1:3001/readings \
     "activePowerMw": 270000,
     "energyWh": 12543,
     "powerFactor": 981,
-    "tamperDetected": false
+    "tamperDetected": false,
+    "signature": "0x<64-byte Ed25519 signature>"
   }'
 ```
+
+Oracle reconstructs canonical bytes, hashes with SHA-256, verifies signature, then computes the contract's
+`keccak256(abi.encode(...))` data hash. Requests with unknown devices, altered fields, invalid signatures,
+or reused sequences are rejected before blockchain submission.
 
 Successful response is HTTP 201:
 

@@ -1,5 +1,6 @@
 import energyRegistryAbiJson from "@tcc/abi/EnergyRegistry.json" with { type: "json" };
 import "dotenv/config";
+import { readFileSync } from "node:fs";
 import {
     createPublicClient,
     createWalletClient,
@@ -16,7 +17,7 @@ import {
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { anvil } from "viem/chains";
-import type { OracleConfig, ValidatedReading } from "./types.js";
+import type { DeviceRegistration, OracleConfig, ValidatedReading } from "./types.js";
 
 const energyRegistryAbi = energyRegistryAbiJson as Abi;
 const dataHashParameters = parseAbiParameters(
@@ -50,6 +51,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): OracleConfig {
     const privateKey = env.ORACLE_PRIVATE_KEY?.trim();
     const registryAddress = env.ENERGY_REGISTRY_ADDRESS?.trim();
     const portText = env.ORACLE_PORT?.trim() || "3001";
+    const devicesPath = env.ORACLE_DEVICE_REGISTRY_PATH?.trim();
 
     if (!rpcUrl) throw new Error("Missing required configuration: ORACLE_RPC_URL");
     if (!privateKey || !/^0x[0-9a-fA-F]{64}$/.test(privateKey)) {
@@ -63,13 +65,43 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): OracleConfig {
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
         throw new Error("ORACLE_PORT must be an integer from 1 to 65535");
     }
+    if (!devicesPath) throw new Error("Missing required configuration: ORACLE_DEVICE_REGISTRY_PATH");
 
     return {
         rpcUrl,
         privateKey: privateKey as Hex,
         registryAddress: getAddress(registryAddress),
         port,
+        devices: loadDeviceRegistry(devicesPath),
     };
+}
+
+function loadDeviceRegistry(path: string): Map<string, DeviceRegistration> {
+    let entries: unknown;
+    try {
+        entries = JSON.parse(readFileSync(path, "utf8"));
+    } catch (error) {
+        throw new Error(`Unable to read device registry: ${formatError(error)}`);
+    }
+    if (entries === null || typeof entries !== "object" || Array.isArray(entries)) {
+        throw new Error("Device registry must be a JSON object");
+    }
+
+    const registry = new Map<string, DeviceRegistration>();
+    for (const [deviceId, value] of Object.entries(entries)) {
+        if (value === null || typeof value !== "object" || Array.isArray(value)) {
+            throw new Error(`Invalid device registry entry: ${deviceId}`);
+        }
+        const entry = value as { meterId?: unknown; publicKey?: unknown };
+        if (typeof entry.meterId !== "string" || !/^\d+$/.test(entry.meterId) || BigInt(entry.meterId) === 0n) {
+            throw new Error(`Invalid meterId for registered device: ${deviceId}`);
+        }
+        if (typeof entry.publicKey !== "string") {
+            throw new Error(`Missing publicKey for registered device: ${deviceId}`);
+        }
+        registry.set(deviceId, { meterId: BigInt(entry.meterId), publicKey: entry.publicKey });
+    }
+    return registry;
 }
 
 export function createBlockchain(config: OracleConfig) {
@@ -125,6 +157,12 @@ export async function recordReading(
     }
     if (!meter.active) throw new BlockchainError("meter is inactive", 422);
     if (meter.firmwareVersion === 0n) throw new BlockchainError("meter has no firmware configured", 422);
+    if (reading.sequence <= meter.lastSequence) {
+        throw new BlockchainError("sequence was already accepted", 409);
+    }
+    if (reading.timestamp <= meter.lastTimestamp) {
+        throw new BlockchainError("timestamp must increase", 409);
+    }
 
     const dataHash = keccak256(
         encodeAbiParameters(dataHashParameters, [

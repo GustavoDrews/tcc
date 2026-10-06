@@ -11,6 +11,7 @@ export interface ReadingRequest {
     energyWh: string;
     powerFactor: number;
     tamperDetected: boolean;
+    signature: string;
 }
 
 export interface ValidatedReading {
@@ -25,6 +26,12 @@ export interface ValidatedReading {
     energyWh: bigint;
     powerFactor: number;
     tamperDetected: boolean;
+    signature: string;
+}
+
+export interface DeviceRegistration {
+    meterId: bigint;
+    publicKey: string;
 }
 
 export interface OracleConfig {
@@ -32,6 +39,7 @@ export interface OracleConfig {
     privateKey: Hex;
     registryAddress: Address;
     port: number;
+    devices: Map<string, DeviceRegistration>;
 }
 
 export interface ReadingResponse {

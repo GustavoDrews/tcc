@@ -19,6 +19,7 @@ const requiredFields = [
     "energyWh",
     "powerFactor",
     "tamperDetected",
+    "signature",
 ] as const;
 
 function parseUnsignedInteger(value: unknown, field: string, options: { positive?: boolean } = {}): bigint {
@@ -71,6 +72,9 @@ export function validateReadingPayload(payload: unknown): ValidatedReading {
     if (typeof input.tamperDetected !== "boolean") {
         throw new ValidationError("tamperDetected must be boolean");
     }
+    if (typeof input.signature !== "string") {
+        throw new ValidationError("signature must be a hex string");
+    }
 
     return {
         meterId: parseUnsignedInteger(input.meterId, "meterId", { positive: true }),
@@ -84,5 +88,6 @@ export function validateReadingPayload(payload: unknown): ValidatedReading {
         energyWh: parseUnsignedInteger(input.energyWh, "energyWh"),
         powerFactor: input.powerFactor,
         tamperDetected: input.tamperDetected,
+        signature: input.signature as string,
     };
 }
