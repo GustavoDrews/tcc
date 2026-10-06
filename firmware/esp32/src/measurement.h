@@ -1,6 +1,20 @@
 #pragma once
 
+#include "calibration.h"
 #include <stdint.h>
+
+struct RawMeasurement {
+    uint64_t timestamp;
+    double voltageOffsetAdc;
+    double currentOffsetAdc;
+    double voltageRmsAdc;
+    double currentRmsAdc;
+    double activePowerRaw;
+    double apparentPowerRaw;
+    double powerFactorProvisional;
+    double energyWhRaw;
+    bool tamperDetected;
+};
 
 struct Measurement {
     uint64_t timestamp;
@@ -13,3 +27,6 @@ struct Measurement {
 };
 
 Measurement createSimulatedMeasurement(uint64_t timestamp);
+bool convertRawMeasurement(const RawMeasurement &raw,
+                           const CalibrationConfig &calibration,
+                           Measurement &measurement);

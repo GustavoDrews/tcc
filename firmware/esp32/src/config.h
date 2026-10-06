@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include "calibration.h"
 
 #if __has_include("secrets.h")
 #include "secrets.h"
@@ -23,9 +24,32 @@
 #endif
 
 namespace Config {
+enum class FirmwareMode {
+	SENSOR_TEST,
+	SIMULATION,
+	REAL,
+};
+
 constexpr char deviceId[] = "ESP32-001";
 constexpr uint64_t meterId = 1;
 constexpr uint32_t measurementIntervalMs = 10000;
 constexpr uint32_t httpTimeoutMs = 5000;
 constexpr char oraclePath[] = "/readings";
+
+constexpr FirmwareMode firmwareMode = FirmwareMode::SENSOR_TEST;
+constexpr bool calibrationValid = false;
+constexpr uint8_t voltageAdcPin = 35;
+constexpr uint8_t currentAdcPin = 34;
+constexpr uint32_t sensorSampleRateHz = 4000;
+constexpr uint32_t sensorSampleCount = 4000;
+constexpr double voltageCalibrationFactor = 1.0;
+constexpr double currentCalibrationFactor = 1.0;
+constexpr CalibrationConfig calibration = {
+	voltageCalibrationFactor,
+	currentCalibrationFactor,
+	calibrationValid,
+};
+constexpr double minimumApparentPowerVa = 0.1;
+constexpr uint16_t adcClippingMargin = 50;
+constexpr uint32_t sensorReportIntervalMs = 250;
 }

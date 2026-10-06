@@ -1,59 +1,135 @@
 # Firmware seguro ESP32
 
-Primeira versão do firmware de identidade e autenticação de medições do TCC.
-Sensores reais, OTA, TLS, Secure Boot e Flash Encryption permanecem fora desta etapa.
+Firmware de identidade e autenticacao de medicoes do TCC. Sensores reais, OTA, TLS, Secure Boot e Flash Encryption permanecem fora desta etapa.
 
 ## Arquitetura
 
-`main.cpp` coordena boot, Wi-Fi, NTP, sequence, medição simulada, assinatura e HTTP.
+`main.cpp` coordena boot, Wi-Fi, NTP, sequence, modos de medicao, assinatura e HTTP.
 
 - `identity.*`: device ID fixo e identidade Ed25519 persistida em NVS/Preferences.
-- `sequence_store.*`: reserva monotônica persistente de sequence.
-- `protocol.*`: serialização canônica, SHA-256 e JSON HTTP.
-- `crypto.*`: chamada à biblioteca `rweather/Crypto`.
-- `measurement.*`: valores simulados em unidades do contrato.
+- `sequence_store.*`: reserva monotona persistente de sequence.
+- `protocol.*`: serializacao canonica, SHA-256 e JSON HTTP.
+- `crypto.*`: chamada a biblioteca `rweather/Crypto`.
+- `measurement.*`: tipos RAW, conversao calibrada e valores simulados do contrato.
+- `sensor_math.*`: offset, RMS, potencia, fator de potencia e energia.
+- `sensors.*`: aquisicao ADC e relatorio serial isolados do protocolo e Oracle.
 - `transport.*`: Wi-Fi e `POST /readings`.
 
-Hardware alvo: ESP32-WROOM-32 / DOIT ESP32 DEVKIT V1. A placa configurada é `doit-devkit-v1`; confirme antes do upload.
+Hardware alvo: ESP32-WROOM-32 / DOIT ESP32 DEVKIT V1. Placa configurada: `doit-devkit-v1`.
 
-## Requisitos e configuração
+## Requisitos e configuracao
 
-Instale PlatformIO CLI ou a extensão PlatformIO para VS Code. Copie configuração local:
+Instale PlatformIO CLI ou extensao PlatformIO. Copie configuracao local:
 
 ```sh
 cp src/secrets.example.h src/secrets.h
 ```
 
-Edite `src/secrets.h` com SSID, senha Wi-Fi e endereço LAN do computador que executa Oracle.
-`secrets.h` é ignorado pelo Git. Nunca coloque chave privada nesse arquivo.
+Edite `src/secrets.h` com SSID, senha Wi-Fi e endereco LAN do Oracle. `secrets.h` e ignorado pelo Git. Nunca coloque chave privada nesse arquivo.
 
-Valores fixos desta versão:
+## Modos de firmware
+
+`Config::firmwareMode`, em `src/config.h`, define `SENSOR_TEST`, `SIMULATION` ou `REAL`. `SENSOR_TEST` e modo padrao durante validacao de hardware.
+
+### SENSOR_TEST
+
+Inicializa sensores e imprime diagnostico serial. Produz `RawMeasurement` com valores ADC, potencia em dominio bruto e energia provisoria em ADC^2 h. Nao cria `Measurement` oficial, nao assina e nao faz POST para Oracle ou blockchain. Fatores `1.0` sao provisorios e nao significam calibracao fisica.
+
+### SIMULATION
+
+Mantem fluxo validado: `Measurement` simulado em unidades fisicas, serializacao canonica, hash SHA-256, assinatura Ed25519, HTTP para Oracle e processamento posterior da blockchain. Nao depende dos sensores nem da calibracao.
+
+### REAL
+
+Coleta sensores em `RawMeasurement`, converte usando `CalibrationConfig`, assina e envia somente quando `calibrationValid` e `true`. Enquanto for `false`, imprime:
 
 ```text
-deviceId = ESP32-001
-meterId = 1
-intervalo = 10 segundos
+[MEASUREMENT] Calibration not validated
+[MEASUREMENT] Real measurement transmission disabled
 ```
+
+Nesse estado nao cria nem envia `Measurement` oficial, nao envia Oracle e nao envia blockchain.
+
+## RAW e calibrated
+
+Valores ADC nao sao automaticamente mV, mA, W ou Wh. A conversao ocorre somente em `convertRawMeasurement`, usando `voltageFactor` e `currentFactor`. Potencia usa produto dos dois fatores. Energia oficial usa somente potencia calibrada. `Measurement` continua contendo campos esperados pelo Oracle; `RawMeasurement` nunca e serializado como payload oficial.
+
+Mapeamento atual:
+
+```text
+GPIO35 (ADC1) -> saida condicionada de tensao ZMPT101B
+GPIO34 (ADC1) -> saida condicionada de corrente ZMCT103C
+```
+
+Parametros de amostragem:
+
+```text
+resolucao ADC: 12 bits (0..4095)
+atenuacao: ADC_11db
+taxa nominal: 4000 amostras/s
+amostras por janela: 4000
+duracao nominal: 1 segundo
+frequencia esperada: rede de 50/60 Hz
+```
+
+A janela contem aproximadamente 50 ciclos a 50 Hz ou 60 ciclos a 60 Hz. Cada par de amostras e coletado consecutivamente, preservando sincronismo suficiente para o primeiro teste. O erro de fase dos sensores e condicionamento ainda precisa ser caracterizado na calibracao.
+
+Em cada janela, o offset e a media ADC de cada canal e e subtraido antes do RMS. Potencia ativa usa as mesmas amostras sincronizadas. Valores min/max aparecem no relatorio; leituras dentro de 50 counts dos limites 0/4095 geram aviso de clipping.
+
+## Estado atual da calibracao
+
+Os sensores ja demonstraram resposta fisica correta a carga, mas os fatores finais de tensao, corrente e potencia ainda nao foram determinados. Por isso, `calibrationValid=false` permanece configurado e modo REAL fica bloqueado.
+
+Futuramente, altere fatores em `src/config.h`, compare contra instrumento de referencia e defina `calibrationValid=true` somente apos validacao. Calibre tensao e corrente separadamente; depois valide potencia ativa com carga conhecida. Nao trate fator `1.0` como resultado fisico.
+
+Nao conecte tensao de rede diretamente ao ESP32. O ESP32 deve receber somente saidas condicionadas e isoladas dos modulos sensores. Nao conecte ZMCT103C diretamente a rede nem altere hardware energizado.
+
+## SENSOR_TEST fisico
+
+Teste executado com luminaria desligada, ligada e desligada novamente. Valores abaixo sao RAW e
+nao representam V, A ou W calibrados.
+
+### Luminaria OFF
+
+- Voltage RMS raw: aproximadamente 399-400 ADC
+- Current RMS raw: aproximadamente 21-22 ADC
+- Active Power raw: aproximadamente -295 a 347 ADC^2, proximo de zero frente ao estado ON
+- Apparent Power raw: aproximadamente 8.400-8.800 ADC^2
+- Power Factor: aproximadamente -0,034 a 0,040
+- clipping: nenhum observado
+
+### Luminaria ON
+
+- Voltage RMS raw: aproximadamente 399-400 ADC
+- Current RMS raw: aproximadamente 189-190 ADC
+- Active Power raw: aproximadamente 73.000-74.000 ADC^2
+- Apparent Power raw: aproximadamente 75.000-76.000 ADC^2
+- Power Factor: aproximadamente 0,97
+- clipping: nenhum observado
+
+### Luminaria OFF novamente
+
+Corrente RAW e potencia ativa retornaram para perto do comportamento anterior. Tensao RAW
+permaneceu presente, como esperado para canal de tensao energizado. Nenhum clipping foi observado.
+
+Calibracao dos sensores nao foi realizada nesta etapa. Sensores demonstraram resposta fisica a
+carga, mas valores RAW ainda nao representam unidades fisicas validas.
 
 ## Criptografia e identidade
 
-Ed25519 é usado por interoperabilidade ESP32/Node e por API madura da biblioteca
-`rweather/Crypto`. A ESP32 gera chave na primeira inicialização e grava private/public key em NVS.
-Boots seguintes carregam os mesmos bytes. O firmware mostra somente device ID, meter ID e public key.
+Ed25519 e usado por interoperabilidade ESP32/Node. A ESP32 gera chave na primeira inicializacao e grava private/public key em NVS. Boots seguintes carregam os mesmos bytes. O firmware mostra somente device ID, meter ID e public key.
 
-A private key não é enviada, serializada ou impressa. NVS não é secure element: extração física ainda é possível.
+A private key nao e enviada, serializada ou impressa. NVS nao e secure element.
 
-Após primeiro boot, copie a public key hexadecimal para `services/oracle/devices.json`, seguindo
-`devices.example.json`. O registro associa `deviceId` a `meterId` e public key.
+Apos primeiro boot, copie a public key hexadecimal para `services/oracle/devices.json`, seguindo `devices.example.json`. O registro associa `deviceId` a `meterId` e public key.
 
 ## Sequence
 
-Antes de cada transmissão, o firmware incrementa e persiste sequence. Falha HTTP consome o número;
-isso evita reutilização acidental. Reboot recupera valor salvo. NVS indisponível interrompe envio.
+Antes de cada transmissao, firmware incrementa e persiste sequence. Falha HTTP consome numero; isso evita reutilizacao acidental. Reboot recupera valor salvo. NVS indisponivel interrompe envio.
 
 ## Protocolo
 
-Bytes canônicos são UTF-8 ASCII, sem JSON, com campos nesta ordem e separados por `\n`:
+Bytes canonicos sao UTF-8 ASCII, sem JSON, com campos nesta ordem e separados por `\n`:
 
 ```text
 version=1
@@ -69,10 +145,7 @@ powerFactor=1000
 tamperDetected=false
 ```
 
-Inteiros usam decimal sem zeros à esquerda; booleanos são `true` ou `false`; device ID usa UTF-8 e deve caber em 32 bytes.
-O firmware calcula SHA-256 desses bytes e assina o digest com Ed25519. A assinatura enviada é hex `0x` + 64 bytes.
-
-`dataHash` é diferente: Oracle calcula o hash `keccak256(abi.encode(...))` exigido pelo contrato atual.
+Inteiros usam decimal sem zeros a esquerda; booleanos sao `true` ou `false`; device ID usa UTF-8 e deve caber em 32 bytes. SHA-256 desses bytes e assinado com Ed25519.
 
 ## Compilar, testar e gravar
 
@@ -84,29 +157,35 @@ pio run -t upload --upload-port /dev/ttyUSB0
 pio device monitor --port /dev/ttyUSB0 --baud 115200
 ```
 
-Use somente a porta retornada por `pio device list`. Esta máquina atualmente não possui `pio` no PATH,
-portanto build, upload e monitor físico ainda precisam ser executados após instalar PlatformIO.
+Use somente porta retornada por `pio device list`.
 
-Logs esperados não incluem private key:
+## Limitacoes
 
-```text
-[BOOT] ESP32 starting
-[IDENTITY] Device ID: ESP32-001
-[IDENTITY] Meter ID: 1
-[IDENTITY] Public key: 0x...
-[SEQUENCE] Persistent store ready
-[HTTP] POST /readings
-```
+### Protege
 
-## Limitações
+- integridade da mensagem;
+- autenticidade do dispositivo via assinatura Ed25519;
+- replay basico atraves de sequence persistente.
 
-Protege integridade/autenticidade perante Oracle e replay básico por sequence persistente.
-Não protege extração física de chave, firmware malicioso, rede sem TLS, enrollment, Secure Boot,
-Flash Encryption, eFuses ou substituição de hardware. Ed25519 não é verificado diretamente pela EVM nesta fase.
+### Ainda nao protege
 
-Se o monitor mostrar `[HTTP] TCP connection failed`, confirme que `ORACLE_HOST` é o IPv4 da máquina
-na mesma LAN e libere a porta configurada no firewall. Em Ubuntu com UFW:
+- extracao fisica da chave privada;
+- firmware malicioso;
+- comprometimento fisico do dispositivo;
+- comunicacao sem TLS;
+- enrollment ou provisionamento seguro;
+- Secure Boot;
+- Flash Encryption.
 
-```sh
-sudo ufw allow 3001/tcp
-```
+## Firmware Security Roadmap
+
+1. Calibracao dos sensores
+2. Tamper e lacre fisico
+3. HTTPS/TLS
+4. Enrollment e provisionamento seguro
+5. Protecao avancada da chave
+6. Secure Boot
+7. Flash Encryption
+8. OTA seguro
+9. Anti-rollback de firmware
+10. Registro de versao e hash do firmware no sistema

@@ -7,6 +7,7 @@
 #include "measurement.h"
 #include "protocol.h"
 #include "sequence_store.h"
+#include "sensors.h"
 #include "transport.h"
 
 namespace {
@@ -32,12 +33,38 @@ void setup() {
     }
     Serial.println("[SEQUENCE] Persistent store ready");
 
+    if (Config::firmwareMode == Config::FirmwareMode::SENSOR_TEST) {
+        beginSensorTest();
+    } else if (Config::firmwareMode == Config::FirmwareMode::REAL) {
+        beginSensors();
+        if (!Config::calibration.calibrationValid) {
+            Serial.println("[MEASUREMENT] Calibration not validated");
+            Serial.println("[MEASUREMENT] Real measurement transmission disabled");
+        }
+    }
+
+    if (Config::firmwareMode == Config::FirmwareMode::SENSOR_TEST) return;
+
     configTime(0, 0, "pool.ntp.org", "time.nist.gov");
-    connectWiFi();
+    if (Config::firmwareMode == Config::FirmwareMode::SIMULATION
+        || Config::calibration.calibrationValid) {
+        connectWiFi();
+    }
     nextMeasurementAt = millis();
 }
 
 void loop() {
+    if (Config::firmwareMode == Config::FirmwareMode::SENSOR_TEST) {
+        runSensorTest();
+        return;
+    }
+
+    if (Config::firmwareMode == Config::FirmwareMode::REAL
+        && !calibrationAllowsRealTransmission(Config::calibration)) {
+        delay(1000);
+        return;
+    }
+
     if (WiFi.status() != WL_CONNECTED) {
         connectWiFi();
         delay(1000);
@@ -63,7 +90,18 @@ void loop() {
     }
 
     Serial.printf("[MEASUREMENT] Preparing sequence %llu\n", sequence);
-    const Measurement measurement = createSimulatedMeasurement(static_cast<uint64_t>(now));
+    Measurement measurement;
+    if (Config::firmwareMode == Config::FirmwareMode::SIMULATION) {
+        measurement = createSimulatedMeasurement(static_cast<uint64_t>(now));
+    } else {
+        RawMeasurement raw;
+        if (!captureRawMeasurement(static_cast<uint64_t>(now), raw)
+            || !convertRawMeasurement(raw, Config::calibration, measurement)) {
+            Serial.println("[MEASUREMENT] Calibration not validated");
+            Serial.println("[MEASUREMENT] Real measurement transmission disabled");
+            return;
+        }
+    }
     uint8_t signature[64] = {};
     if (!signReading(sequence, measurement, identity.privateKey(), identity.publicKey(), signature)) {
         Serial.println("[CRYPTO] Signature failed");
