@@ -24,29 +24,43 @@ bool connectWiFi() {
 }
 
 namespace {
-int postPayload(const char *path, const String &payload) {
+int postPayload(const char *path, uint16_t port, const String &payload, const TlsIdentity *tlsIdentity) {
     if (time(nullptr) < Config::minimumValidEpoch) {
         Serial.println("[NTP] Time is not synchronized; TLS send skipped");
         return -1002;
+    }
+    if (tlsIdentity != nullptr && (!tlsIdentity->hasPrivateKey() || !tlsIdentity->hasCertificate())) {
+        Serial.println("[TLS] Client certificate missing");
+        return -1004;
     }
 
     WiFiClientSecure client;
     client.setCACert(ORACLE_CA_CERT);
     client.setTimeout(Config::httpTimeoutMs / 1000);
-    Serial.printf("[TLS] Connecting to Oracle %s:%d\n", ORACLE_HOST, ORACLE_PORT);
+    if (tlsIdentity != nullptr) {
+        client.setCertificate(tlsIdentity->certificatePem().c_str());
+        client.setPrivateKey(tlsIdentity->privateKeyPem().c_str());
+        Serial.printf("[TLS] Client identity: %s\n", Config::deviceId);
+        Serial.println("[TLS] Mutual authentication enabled");
+    }
+    Serial.printf("[TLS] Connecting to Oracle %s:%u\n", ORACLE_HOST, port);
     IPAddress oracleAddress;
     const bool isIpAddress = oracleAddress.fromString(ORACLE_HOST);
     const bool connected = isIpAddress
-        ? client.connect(oracleAddress, ORACLE_PORT, ORACLE_TLS_SERVER_NAME, ORACLE_CA_CERT, nullptr, nullptr)
-        : client.connect(ORACLE_HOST, ORACLE_PORT);
+        ? client.connect(oracleAddress, port, ORACLE_TLS_SERVER_NAME, ORACLE_CA_CERT,
+                         tlsIdentity == nullptr ? nullptr : tlsIdentity->certificatePem().c_str(),
+                         tlsIdentity == nullptr ? nullptr : tlsIdentity->privateKeyPem().c_str())
+        : client.connect(ORACLE_HOST, port);
     if (!connected) {
         char tlsError[96] = {};
         client.lastError(tlsError, sizeof(tlsError));
-        Serial.printf("[TLS] Handshake or certificate verification failed: %s\n", tlsError);
+        if (tlsIdentity != nullptr) Serial.printf("[TLS] Mutual TLS handshake failed: %s\n", tlsError);
+        else Serial.printf("[TLS] Server TLS handshake or certificate verification failed: %s\n", tlsError);
         client.stop();
         return -1000;
     }
-    Serial.println("[TLS] Certificate verified");
+    Serial.println("[TLS] Server certificate verified");
+    if (tlsIdentity != nullptr) Serial.println("[TLS] Client certificate accepted");
 
     Serial.printf("[HTTP] POST %s over HTTPS\n", path);
     client.print("POST ");
@@ -54,7 +68,7 @@ int postPayload(const char *path, const String &payload) {
     client.print(" HTTP/1.1\r\nHost: ");
     client.print(ORACLE_TLS_SERVER_NAME);
     client.print(":");
-    client.print(ORACLE_PORT);
+    client.print(port);
     client.print("\r\nContent-Type: application/json\r\nContent-Length: ");
     client.print(payload.length());
     client.print("\r\nConnection: close\r\n\r\n");
@@ -75,10 +89,10 @@ int postPayload(const char *path, const String &payload) {
 }
 }
 
-int postReading(const String &payload) {
-    return postPayload(Config::oraclePath, payload);
+int postReading(const String &payload, const TlsIdentity &tlsIdentity) {
+    return postPayload(Config::oraclePath, Config::oraclePort, payload, &tlsIdentity);
 }
 
 int postEnrollment(const String &payload) {
-    return postPayload(Config::enrollmentPath, payload);
+    return postPayload(Config::enrollmentPath, Config::enrollmentPort, payload, nullptr);
 }

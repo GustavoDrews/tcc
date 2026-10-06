@@ -49,6 +49,27 @@ void test_provisioning_state_survives_reboot_without_changing_key() {
     TEST_ASSERT_EQUAL_UINT8_ARRAY(expectedKey, storage.publicKey, sizeof(expectedKey));
 }
 
+void test_tls_provisioning_state_survives_reboot() {
+    FakeProvisioningStorage storage;
+    ProvisioningState beforeReboot;
+    TEST_ASSERT_TRUE(beforeReboot.begin(storage));
+    TEST_ASSERT_TRUE(beforeReboot.markProvisioned());
+    TEST_ASSERT_TRUE(beforeReboot.markTlsProvisioned());
+
+    ProvisioningState afterReboot;
+    TEST_ASSERT_TRUE(afterReboot.begin(storage));
+    TEST_ASSERT_TRUE(afterReboot.isProvisioned());
+    TEST_ASSERT_TRUE(afterReboot.isTlsProvisioned());
+}
+
+void test_tls_state_cannot_skip_ed25519_provisioning() {
+    FakeProvisioningStorage storage;
+    ProvisioningState state;
+    TEST_ASSERT_TRUE(state.begin(storage));
+    TEST_ASSERT_FALSE(state.markTlsProvisioned());
+    TEST_ASSERT_FALSE(state.isTlsProvisioned());
+}
+
 void test_failed_persistence_does_not_mark_provisioned() {
     FakeProvisioningStorage storage;
     storage.writeSucceeds = false;
@@ -62,13 +83,15 @@ void test_enrollment_payload_contains_public_identity_only() {
     const std::string token(64, 'a');
     const std::string publicKey = "0x" + std::string(64, '1');
     const std::string proof = "0x" + std::string(128, '2');
-    const std::string payload = buildEnrollmentPayload(1, "ESP32-001", publicKey, token, proof);
+    const std::string csr = "-----BEGIN CERTIFICATE REQUEST-----\npublic csr bytes\n-----END CERTIFICATE REQUEST-----";
+    const std::string payload = buildEnrollmentPayload(1, "ESP32-001", publicKey, token, proof, csr);
 
     TEST_ASSERT_TRUE(payload.find("\"deviceId\":\"ESP32-001\"") != std::string::npos);
     TEST_ASSERT_TRUE(payload.find("\"meterId\":1") != std::string::npos);
     TEST_ASSERT_TRUE(payload.find("\"publicKey\":\"" + publicKey + "\"") != std::string::npos);
     TEST_ASSERT_TRUE(payload.find("\"enrollmentToken\":\"" + token + "\"") != std::string::npos);
     TEST_ASSERT_TRUE(payload.find("\"proof\":\"" + proof + "\"") != std::string::npos);
+    TEST_ASSERT_TRUE(payload.find("\"tlsCsr\":\"-----BEGIN CERTIFICATE REQUEST-----\\u000apublic csr bytes") != std::string::npos);
     TEST_ASSERT_TRUE(payload.find("privateKey") == std::string::npos);
 }
 
@@ -82,12 +105,19 @@ void test_canonical_enrollment_and_token_normalization() {
     TEST_ASSERT_EQUAL_STRING(
         "tcc-enrollment-v1\nmeterId=1\ndeviceId=ESP32-001\npublicKey=0xabcdef\nenrollmentToken=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         canonical.c_str());
+
+    const std::string canonicalV2 = canonicalEnrollment(1, "ESP32-001", "0xABCDEF", std::string(64, 'A'), "deadbeef");
+    TEST_ASSERT_EQUAL_STRING(
+        "tcc-enrollment-v2\nmeterId=1\ndeviceId=ESP32-001\npublicKey=0xabcdef\nenrollmentToken=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ntlsCsrSha256=deadbeef",
+        canonicalV2.c_str());
 }
 
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_initial_state_is_unprovisioned);
     RUN_TEST(test_provisioning_state_survives_reboot_without_changing_key);
+    RUN_TEST(test_tls_provisioning_state_survives_reboot);
+    RUN_TEST(test_tls_state_cannot_skip_ed25519_provisioning);
     RUN_TEST(test_failed_persistence_does_not_mark_provisioned);
     RUN_TEST(test_enrollment_payload_contains_public_identity_only);
     RUN_TEST(test_canonical_enrollment_and_token_normalization);

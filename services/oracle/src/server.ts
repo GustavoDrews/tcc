@@ -1,3 +1,4 @@
+import { X509Certificate } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer as createHttpServer, type IncomingMessage, type RequestListener, type ServerResponse } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
@@ -9,10 +10,12 @@ import {
     BlockchainError,
     createBlockchain,
     getDeviceIdentity,
+    getDeviceIdentityByDeviceId,
     loadConfig,
     provisionDevice,
     recordReading,
 } from "./blockchain.js";
+import { storeEnrollmentCsr, verifyEnrollmentCsr } from "./enrollment-csr.js";
 import { EnrollmentTokenStore } from "./enrollment-tokens.js";
 import { verifyEnrollmentProof } from "./enrollment.js";
 import type { ErrorResponse, OracleConfig, ReadingResponse, ValidatedEnrollment } from "./types.js";
@@ -28,24 +31,25 @@ class EnrollmentError extends Error {
     }
 }
 
-export function createOracleHandler(config: OracleConfig): RequestListener {
+export function createOracleHandler(config: OracleConfig, route: "readings" | "enrollment" = "readings"): RequestListener {
     const blockchain = createBlockchain(config);
     const tokenStore = new EnrollmentTokenStore(config.enrollmentTokenPath);
 
     return async (request, response) => {
         try {
-            if (request.method !== "POST" || (request.url !== "/readings" && request.url !== "/enrollment")) {
+            const expectedPath = route === "readings" ? "/readings" : "/enrollment";
+            if (request.method !== "POST" || request.url !== expectedPath) {
                 sendJson(response, 404, { success: false, error: "Not found" });
                 return;
             }
 
-            if (request.url === "/enrollment") {
+            if (route === "enrollment") {
                 if (!(request.socket instanceof TLSSocket) || !request.socket.encrypted) {
                     throw new EnrollmentError("enrollment requires HTTPS", 400);
                 }
                 const enrollment = validateEnrollmentPayload(await readJson(request));
                 await withDeviceLock(`meter:${enrollment.meterId}`, async () => {
-                    await enrollDevice(blockchain, tokenStore, enrollment);
+                    await enrollDevice(blockchain, tokenStore, config, enrollment);
                     sendJson(response, 201, {
                         success: true,
                         deviceId: enrollment.deviceId,
@@ -56,13 +60,27 @@ export function createOracleHandler(config: OracleConfig): RequestListener {
                 return;
             }
 
+            const certificateDeviceId = getAuthenticatedDeviceId(request);
+            await assertOracleAuthorized(blockchain);
+            const certificateIdentity = await getDeviceIdentityByDeviceId(blockchain, certificateDeviceId);
+            if (!certificateIdentity.active) throw new ValidationError("meter is inactive");
+            if (certificateIdentity.publicKey === `0x${"00".repeat(32)}`) {
+                throw new ValidationError("device is not provisioned");
+            }
+
             const payload = await readJson(request);
             const reading = validateReadingPayload(payload);
+            if (reading.deviceId !== certificateDeviceId) {
+                throw new ValidationError("deviceId does not match client certificate identity");
+            }
+            if (reading.meterId !== certificateIdentity.id) {
+                throw new ValidationError("meterId does not match client certificate identity");
+            }
             console.log(`[Oracle] Reading received: meter=${reading.meterId} device=${reading.deviceId} sequence=${reading.sequence}`);
 
-            await withDeviceLock(reading.deviceId, async () => {
+            await withDeviceLock(certificateDeviceId, async () => {
                 await assertOracleAuthorized(blockchain);
-                const identity = await getDeviceIdentity(blockchain, reading.meterId);
+                const identity = await getDeviceIdentityByDeviceId(blockchain, certificateDeviceId);
                 if (identity.deviceId.toLowerCase() !== reading.deviceIdBytes32.toLowerCase()) {
                     throw new ValidationError("deviceId does not match registered meterId");
                 }
@@ -99,6 +117,7 @@ export function createOracleHandler(config: OracleConfig): RequestListener {
 async function enrollDevice(
     blockchain: ReturnType<typeof createBlockchain>,
     tokenStore: EnrollmentTokenStore,
+    config: OracleConfig,
     enrollment: ValidatedEnrollment,
 ): Promise<void> {
     const token = tokenStore.find(enrollment.enrollmentToken);
@@ -110,26 +129,40 @@ async function enrollDevice(
     if (identity.deviceId.toLowerCase() !== enrollment.deviceIdBytes32.toLowerCase()) {
         throw new ValidationError("deviceId does not match registered meterId");
     }
-    if (identity.publicKey !== `0x${"00".repeat(32)}`) {
+    if (identity.publicKey !== `0x${"00".repeat(32)}` && identity.publicKey.toLowerCase() !== enrollment.publicKey.toLowerCase()) {
         throw new EnrollmentError("meter is already provisioned", 409);
     }
 
     verifyEnrollmentProof(enrollment);
+    verifyEnrollmentCsr(enrollment);
     await assertOracleAuthorized(blockchain);
-    await provisionDevice(blockchain, enrollment.meterId, enrollment.publicKey);
+    if (identity.publicKey === `0x${"00".repeat(32)}`) {
+        await provisionDevice(blockchain, enrollment.meterId, enrollment.publicKey);
+    }
+    storeEnrollmentCsr(config.enrollmentCsrDirectory, enrollment);
     tokenStore.consume(enrollment.enrollmentToken);
-    console.log(`[Oracle] Device provisioned: meter=${enrollment.meterId} device=${enrollment.deviceId}`);
+    console.log(`[Oracle] Enrollment CSR stored: meter=${enrollment.meterId} device=${enrollment.deviceId}`);
 }
 
 export function createOracleHttpServer(config: OracleConfig) {
-    return createHttpServer(createOracleHandler(config));
+    return createHttpServer(createOracleHandler(config, "enrollment"));
 }
 
 export function createOracleServer(config: OracleConfig) {
     return createHttpsServer({
         cert: readFileSync(config.tlsCertPath),
         key: readFileSync(config.tlsKeyPath),
-    }, createOracleHandler(config));
+        ca: readFileSync(config.tlsClientCaPath),
+        requestCert: true,
+        rejectUnauthorized: true,
+    }, createOracleHandler(config, "readings"));
+}
+
+export function createOracleEnrollmentServer(config: OracleConfig) {
+    return createHttpsServer({
+        cert: readFileSync(config.tlsCertPath),
+        key: readFileSync(config.tlsKeyPath),
+    }, createOracleHandler(config, "enrollment"));
 }
 
 async function withDeviceLock(deviceId: string, operation: () => Promise<void>): Promise<void> {
@@ -181,11 +214,38 @@ export async function startServer() {
 
     const server = createOracleServer(config);
     server.listen(config.port, config.bindHost, () => {
-        console.log(`[Oracle] HTTPS server started on ${config.bindHost}:${config.port}`);
+        console.log(`[Oracle] HTTPS mTLS readings started on ${config.bindHost}:${config.port}`);
         console.log(`[Oracle] Wallet: ${blockchain.account.address}`);
         console.log(`[Oracle] EnergyRegistry: ${config.registryAddress}`);
     });
-    return server;
+    const enrollmentServer = createOracleEnrollmentServer(config);
+    enrollmentServer.listen(config.enrollmentPort, config.bindHost, () => {
+        console.log(`[Oracle] HTTPS enrollment bootstrap started on ${config.bindHost}:${config.enrollmentPort}`);
+    });
+    return { server, enrollmentServer };
+}
+
+function getAuthenticatedDeviceId(request: IncomingMessage): string {
+    if (!(request.socket instanceof TLSSocket) || !request.socket.encrypted || !request.socket.authorized) {
+        throw new ValidationError("mutual TLS client certificate is required");
+    }
+
+    const peerCertificate = request.socket.getPeerCertificate();
+    if (!peerCertificate.raw) throw new ValidationError("client certificate is missing");
+    const certificate = new X509Certificate(peerCertificate.raw);
+    const uriSans = (certificate.subjectAltName ?? "")
+        .split(", ")
+        .filter((entry) => entry.startsWith("URI:"))
+        .map((entry) => entry.slice(4));
+    if (uriSans.length !== 1 || !uriSans[0].startsWith("urn:tcc:device:")) {
+        throw new ValidationError("client certificate must contain one device URI SAN");
+    }
+
+    const deviceId = uriSans[0].slice("urn:tcc:device:".length);
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(deviceId)) {
+        throw new ValidationError("client certificate device identity is invalid");
+    }
+    return deviceId;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

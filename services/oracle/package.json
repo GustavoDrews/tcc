@@ -9,6 +9,8 @@
         "dev": "tsx src/server.ts",
         "start": "node dist/src/server.js",
         "enrollment:create": "tsx src/enrollment-cli.ts",
+        "tls:client-ca": "./scripts/generate-client-ca.sh",
+        "tls:sign-client-csr": "./scripts/sign-client-csr.sh",
         "typecheck": "tsc --noEmit",
         "test": "vitest run",
         "test:integration": "ORACLE_INTEGRATION=1 vitest run test/integration.test.ts"

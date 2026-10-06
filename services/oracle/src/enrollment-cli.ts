@@ -11,6 +11,7 @@ import { EnrollmentTokenStore } from "./enrollment-tokens.js";
 async function main(): Promise<void> {
     const argumentsList = process.argv.slice(2);
     const meterFlagIndex = argumentsList.indexOf("--meter-id");
+    const tlsOnly = argumentsList.includes("--tls-only");
     const meterIdText = meterFlagIndex >= 0 ? argumentsList[meterFlagIndex + 1] : undefined;
     if (!meterIdText || !/^\d+$/.test(meterIdText) || BigInt(meterIdText) === 0n) {
         throw new Error("Usage: npm run enrollment:create -- --meter-id <positive integer>");
@@ -24,7 +25,9 @@ async function main(): Promise<void> {
 
     const identity = await getDeviceIdentity(blockchain, meterId);
     if (!identity.active) throw new Error(`Meter ${meterId} is inactive`);
-    if (identity.publicKey !== `0x${"00".repeat(32)}`) {
+    const isProvisioned = identity.publicKey !== `0x${"00".repeat(32)}`;
+    if (tlsOnly && !isProvisioned) throw new Error(`Meter ${meterId} is not yet provisioned`);
+    if (!tlsOnly && isProvisioned) {
         throw new Error(`Meter ${meterId} is already provisioned`);
     }
 

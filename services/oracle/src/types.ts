@@ -36,6 +36,7 @@ export interface ValidatedEnrollment {
     publicKey: Hex;
     enrollmentToken: string;
     proof: string;
+    tlsCsr: string;
 }
 
 export interface OracleConfig {
@@ -43,9 +44,12 @@ export interface OracleConfig {
     privateKey: Hex;
     registryAddress: Address;
     port: number;
+    enrollmentPort: number;
     bindHost: string;
     tlsCertPath: string;
     tlsKeyPath: string;
+    tlsClientCaPath: string;
+    enrollmentCsrDirectory: string;
     enrollmentTokenPath: string;
     enrollmentTokenTtlSeconds: number;
 }

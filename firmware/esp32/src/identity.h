@@ -9,7 +9,9 @@ public:
     const uint8_t *privateKey() const;
     const uint8_t *publicKey() const;
     bool isProvisioned() const;
+    bool isTlsProvisioned() const;
     bool markProvisioned();
+    bool markTlsProvisioned();
     void printPublicIdentity() const;
 
 private:

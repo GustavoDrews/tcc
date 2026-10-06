@@ -29,6 +29,10 @@
 #define ORACLE_PORT 3001
 #endif
 
+#ifndef ORACLE_ENROLLMENT_PORT
+#define ORACLE_ENROLLMENT_PORT 3002
+#endif
+
 #ifndef ORACLE_TLS_SERVER_NAME
 #define ORACLE_TLS_SERVER_NAME ORACLE_HOST
 #endif
@@ -44,6 +48,8 @@ constexpr char deviceId[] = "ESP32-001";
 constexpr uint64_t meterId = 1;
 constexpr uint32_t measurementIntervalMs = 10000;
 constexpr uint32_t httpTimeoutMs = 5000;
+constexpr uint16_t oraclePort = ORACLE_PORT;
+constexpr uint16_t enrollmentPort = ORACLE_ENROLLMENT_PORT;
 constexpr time_t minimumValidEpoch = 1700000000;
 constexpr char oraclePath[] = "/readings";
 constexpr char enrollmentPath[] = "/enrollment";

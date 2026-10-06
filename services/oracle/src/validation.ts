@@ -99,7 +99,7 @@ export function validateEnrollmentPayload(payload: unknown): ValidatedEnrollment
 
     const input = payload as Record<string, unknown>;
     if ("privateKey" in input) throw new ValidationError("privateKey is not accepted");
-    for (const field of ["deviceId", "meterId", "publicKey", "enrollmentToken", "proof"]) {
+    for (const field of ["deviceId", "meterId", "publicKey", "enrollmentToken", "proof", "tlsCsr"]) {
         if (!(field in input)) throw new ValidationError(`missing field: ${field}`);
     }
 
@@ -114,6 +114,13 @@ export function validateEnrollmentPayload(payload: unknown): ValidatedEnrollment
     if (typeof input.proof !== "string" || !/^0x[0-9a-fA-F]{128}$/.test(input.proof)) {
         throw new ValidationError("proof must be a 0x-prefixed 64-byte signature");
     }
+    if (typeof input.tlsCsr !== "string"
+        || input.tlsCsr.length > 8192
+        || !input.tlsCsr.startsWith("-----BEGIN CERTIFICATE REQUEST-----")
+        || !input.tlsCsr.includes("-----END CERTIFICATE REQUEST-----")
+        || input.tlsCsr.includes("PRIVATE KEY")) {
+        throw new ValidationError("tlsCsr must be a public PEM certificate signing request");
+    }
 
     return {
         meterId,
@@ -122,5 +129,6 @@ export function validateEnrollmentPayload(payload: unknown): ValidatedEnrollment
         publicKey: input.publicKey as `0x${string}`,
         enrollmentToken: input.enrollmentToken,
         proof: input.proof,
+        tlsCsr: input.tlsCsr,
     };
 }

@@ -1528,7 +1528,17 @@ ESP32 recebe token temporariamente por serial, usa a chave Ed25519 ja persistida
 
 Storage local guarda apenas bootstrap temporario; nunca associacao permanente. Reset de desenvolvimento requer novo deploy e apagamento deliberado da NVS/flash da ESP32 em conjunto. Nao ha reset/rotacao automatica de identidade nesta etapa.
 
-Esta etapa nao implementa mTLS, Secure Boot, Flash Encryption, OTA seguro, anti-rollback, secure element ou protecao contra extracao fisica da chave. Arquitetura pode receber certificado cliente futuramente sem mudar a fonte de verdade on-chain.
+Esta etapa mantém Ed25519 como identidade e assinatura de aplicação. O canal de leitura passa a exigir mTLS, com CA de servidor e CA de clientes distintas; Secure Boot, Flash Encryption, OTA seguro, anti-rollback, secure element ou proteção contra extração física das chaves continuam fora do escopo.
+
+## 48.1 mTLS entre ESP32 e Oracle
+
+`ORACLE_PORT` recebe somente leituras HTTPS com certificado de cliente validado pela Client CA. `ORACLE_ENROLLMENT_PORT` é listener HTTPS separado, limitado a enrollment bootstrap com token de uso único e prova de posse Ed25519. Nenhuma rota de leitura aceita conexão sem mTLS; falha de handshake não degrada para TLS unilateral.
+
+ESP32 confia em Server CA, que valida certificado/SAN do Oracle. Oracle confia em Client CA separada. Client CA private key permanece em estação administrativa; Oracle runtime recebe somente Client CA pública. Certificado cliente contém URI SAN `urn:tcc:device:<deviceId>` e CN igual ao deviceId. Oracle valida cadeia, validade, URI SAN, ativo/provisionado on-chain e igualdade entre identidade certificada e IDs JSON, antes de verificar assinatura Ed25519 e sequência. Contrato e ABI não registram certificado nesta etapa.
+
+Ed25519 e TLS são chaves separadas: Ed25519 autentica enrollment e conteúdo; ECDSA P-256 TLS autentica o handshake. ESP32 gera chave TLS e CSR local; CSR leva apenas informação pública e URI SAN, prova Ed25519 cobre o SHA-256 do CSR. Administrador assina CSR offline e transfere apenas certificado público por Serial. Se on-chain já estiver provisionado, `--tls-only` permite nova emissão com token e mesma chave Ed25519, sem outra transação `provisionDevice`.
+
+Estados: `UNPROVISIONED`, `PROVISIONED` e `TLS_PROVISIONED`. Chave e certificado TLS persistem em NVS entre boots, sem proteção de hardware dedicada. mTLS não previne extração física de chaves nem firmware malicioso. Secure Boot, Flash Encryption, OTA seguro, anti-rollback, secure element, rotação automática e PKI industrial seguem etapas futuras.
 
 ---
 

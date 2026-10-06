@@ -6,14 +6,15 @@ Firmware de identidade e autenticacao de medicoes do TCC. TLS agora protege o ca
 
 `main.cpp` coordena boot, Wi-Fi, NTP, sequence, modos de medicao, assinatura e HTTPS.
 
-- `identity.*`: device ID fixo e identidade Ed25519 persistida em NVS/Preferences.
+- `identity.*`: device ID fixo, identidade Ed25519 e estado de provisionamento em NVS/Preferences.
+- `tls_identity.*`: chave cliente ECDSA P-256, CSR, certificado e fingerprint; TLS identity separada de Ed25519.
 - `sequence_store.*`: reserva monotona persistente de sequence.
 - `protocol.*`: serializacao canonica, SHA-256 e JSON HTTPS.
 - `crypto.*`: chamada a biblioteca `rweather/Crypto`.
 - `measurement.*`: tipos RAW, conversao calibrada e valores simulados do contrato.
 - `sensor_math.*`: offset, RMS, potencia, fator de potencia e energia.
 - `sensors.*`: aquisicao ADC e relatorio serial isolados do protocolo e Oracle.
-- `transport.*`: Wi-Fi, NTP gate, TLS validado e `POST /readings`.
+- `transport.*`: Wi-Fi, NTP gate, HTTPS bootstrap e mTLS obrigatório em `POST /readings`.
 
 Hardware alvo: ESP32-WROOM-32 / DOIT ESP32 DEVKIT V1. Placa configurada: `doit-devkit-v1`.
 
@@ -27,14 +28,14 @@ cp src/secrets.example.h src/secrets.h
 
 Edite `src/secrets.h` com SSID, senha Wi-Fi e endereco LAN do Oracle. `secrets.h` e ignorado pelo Git. Nunca coloque chave privada nesse arquivo.
 
-Gere os certificados no Oracle e copie somente a CA publica para o trust anchor local:
+Gere certificado do servidor no Oracle e copie somente Server CA pública para trust anchor local:
 
 ```sh
 cd services/oracle
 CERT_SAN='IP:192.168.0.110,DNS:oracle.local' ./scripts/generate-dev-certs.sh
 ```
 
-Copie `services/oracle/certs/ca.crt` para `src/tls_ca.h` conforme `src/tls_ca.example.h`. `tls_ca.h` e ignorado pelo Git. O firmware nunca recebe `ca.key`, `server.key` ou qualquer chave privada. O certificado precisa conter SAN para `ORACLE_HOST`; mudar o IP exige gerar certificado novamente.
+Copie `services/oracle/certs/ca.crt` para `src/tls_ca.h` conforme `src/tls_ca.example.h`. `tls_ca.h` e ignorado pelo Git. Esse certificado valida o Oracle. O firmware nunca recebe Server CA private key, Server private key ou Client CA private key. O certificado de servidor precisa conter SAN para `ORACLE_HOST`; mudar IP exige gerar certificado novamente.
 
 ## Modos de firmware
 
@@ -146,17 +147,27 @@ carga, mas valores RAW ainda nao representam unidades fisicas validas.
 
 ## Criptografia e identidade
 
-Ed25519 e usado por interoperabilidade ESP32/Node. A ESP32 gera chave na primeira inicializacao e grava private/public key em NVS. Boots seguintes carregam os mesmos bytes. O firmware mostra somente device ID, meter ID e public key.
+Ed25519 e usado por interoperabilidade ESP32/Node para enrollment, prova de posse e assinatura das medições. A ESP32 gera essa chave na primeira inicializacao e grava private/public key em NVS. Boots seguintes carregam os mesmos bytes. O firmware mostra somente device ID, meter ID e public key.
 
 A private key nao e enviada, serializada ou impressa. NVS nao e secure element.
+
+### Identidade TLS e estados
+
+A ESP32 mantém segunda identidade, sem reutilizar chave Ed25519: chave ECDSA P-256 para mTLS. mbedTLS gera private key no dispositivo, persiste PEM em NVS e cria CSR com `CN=<deviceId>` e URI SAN `urn:tcc:device:<deviceId>`. CSR contém somente chave pública e atributos; não leva private key, senha Wi-Fi ou token.
+
+Estados persistentes: `UNPROVISIONED` (Ed25519 ausente on-chain), `PROVISIONED` (Ed25519 registrada, aguardando emissão/importação TLS) e `TLS_PROVISIONED` (certificado correspondente salvo). Estado antigo `PROVISIONED` continua compatível. A chave TLS não é regenerada quando existe valor em NVS; falha de leitura/integridade interrompe boot, sem sobrescrever.
 
 ### Enrollment e estado
 
 `EnergyRegistry` e fonte de verdade permanente para `meterId`, `deviceId`, public key Ed25519 e estado ativo. `deviceIdentity` e campo administrativo antigo; nao substitui public key. `publicKey == 0` representa `UNPROVISIONED`; chave registrada representa `PROVISIONED`.
 
-Com Oracle HTTPS em execucao, operador gera token de uso unico com `npm run enrollment:create -- --meter-id 1`. Token tem 256 bits aleatorios, validade configuravel (`ORACLE_ENROLLMENT_TOKEN_TTL_SECONDS`, padrao 900 s) e fica em memoria volatil da ESP32. No Serial Monitor, enviar `e:<token>` e Enter. ESP32 assina transcript `tcc-enrollment-v1` com sua chave ja persistida e envia deviceId, meterId, publicKey, token e prova via HTTPS. Private key nunca entra no payload. Token e removido da RAM e estado `PROVISIONED` gravado em NVS somente apos HTTP 201.
+Operador gera token de uso único com `npm run enrollment:create -- --meter-id 1`. Token de 256 bits tem validade configurável (900 s padrão) e fica apenas em RAM na ESP32. Enviar `e:<token>` inicia bootstrap via HTTPS na porta `ORACLE_ENROLLMENT_PORT`, separada do listener mTLS. Firmware envia CSR junto de `deviceId`, `meterId`, publicKey Ed25519, token e prova Ed25519. Transcript `tcc-enrollment-v2` assina também SHA-256 do CSR. Private keys nunca entram no payload. Depois de HTTP 201, token sai da RAM e estado `PROVISIONED` é salvo.
 
-Boots seguintes carregam a mesma private/public key e estado provisionado. Leituras so sao enviadas em `PROVISIONED`; Oracle consulta `EnergyRegistry` a cada leitura e valida assinatura contra a chave oficial. Nao existe mais copia de identidade em arquivo local Oracle.
+Oracle valida CSR e identidade on-chain, provisiona Ed25519 uma vez e salva CSR público em storage temporário. Administrador assina fora do Oracle runtime com `npm run tls:sign-client-csr -- <csr> <deviceId> <client-cert.pem>`. Client CA private key permanece na estação administrativa. Operador envia certificado público como `c:<base64-certificado>` no Serial Monitor. Firmware valida parse do certificado, public key correspondente à TLS private key persistida e CN igual ao deviceId antes de salvar certificado e avançar para `TLS_PROVISIONED`.
+
+Se on-chain já estiver `PROVISIONED` mas certificado TLS faltar, usar token novo com `npm run enrollment:create -- --meter-id 1 --tls-only`. Firmware repete CSR/prova usando a mesma chave Ed25519; Oracle não chama `provisionDevice` novamente.
+
+Boots seguintes carregam as mesmas chaves TLS/Ed25519 e certificado. Leituras só saem em `TLS_PROVISIONED`; antes disso não há tentativa mTLS nem fallback TLS unilateral. Oracle obtém deviceId do URI SAN, confirma ativo/provisionado em `EnergyRegistry`, confere IDs do payload e valida assinatura Ed25519 contra chave on-chain.
 
 Reset de desenvolvimento exige redeploy de contrato e apagamento deliberado da NVS/flash do prototipo; faca ambos juntos e gere nova identidade/token. Nao limpar apenas a ESP32 mantendo meter provisionado. Nao existe reset de identidade para producao.
 
@@ -166,16 +177,18 @@ Antes de cada transmissao, firmware incrementa e persiste sequence. Falha HTTPS 
 
 ## TLS e logs
 
-Antes do handshake, firmware exige horario valido via NTP. `WiFiClientSecure` valida cadeia, validade temporal e SAN do Oracle usando CA configurada em `tls_ca.h`. Falha de certificado, timeout ou handshake encerra tentativa sem enviar `POST /readings`.
+Antes do handshake, firmware exige horário válido via NTP. `WiFiClientSecure` valida Server CA, validade temporal e SAN do Oracle via `tls_ca.h`; para `/readings`, apresenta certificado cliente e TLS private key salvos em NVS. Falha mTLS encerra tentativa sem POST e nunca cai para HTTPS unilateral. Enrollment usa apenas listener bootstrap TLS de servidor.
 
 ```text
 [TLS] Connecting to Oracle 192.168.x.x:3001
-[TLS] Certificate verified
+[TLS] Server certificate verified
+[TLS] Client certificate accepted
+[TLS] Mutual authentication enabled
 [HTTP] POST /enrollment over HTTPS
 [ORACLE] HTTPS response: 201
 ```
 
-Nunca usar `setInsecure()`. Se CA estiver ausente ou incorreta, conexao deve falhar.
+Nunca usar `setInsecure()`. Nunca imprimir TLS/Ed25519 private key, CA private key, senha Wi-Fi ou token. Logs podem mostrar deviceId, estado e fingerprint do certificado. Private key TLS permanece em NVS sem proteção dedicada; Secure Boot e Flash Encryption são etapas futuras.
 
 ## Protocolo
 
@@ -213,6 +226,7 @@ Use somente porta retornada por `pio device list`.
 
 ### Protege
 
+- canal cifrado, autenticação do Oracle e do dispositivo via mTLS;
 - integridade da mensagem;
 - autenticidade do dispositivo via assinatura Ed25519;
 - replay basico atraves de sequence persistente;
@@ -221,12 +235,13 @@ Use somente porta retornada por `pio device list`.
 
 ### Ainda nao protege
 
-- extracao fisica da chave privada;
+- extração física das private keys Ed25519/TLS;
 - firmware malicioso;
 - comprometimento fisico do dispositivo;
 - comprometimento do canal sem a CA correta;
 - Secure Boot;
 - Flash Encryption.
+- OTA seguro, anti-rollback, secure element e rotação automatizada de certificados.
 
 ## Firmware Security Roadmap
 

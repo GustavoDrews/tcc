@@ -11,12 +11,14 @@
 #include "sequence_store.h"
 #include "sensors.h"
 #include "tamper_simulator.h"
+#include "tls_identity.h"
 #include "transport.h"
 #include <mbedtls/sha256.h>
 #include <string>
 
 namespace {
 Identity identity;
+TlsIdentity tlsIdentity;
 SequenceStore sequenceStore;
 TamperSimulator tamperSimulator;
 TamperSource &tamperSource = tamperSimulator;
@@ -35,8 +37,8 @@ void processSerialCommands() {
         if (command == '\r') continue;
         if (command == '\n') {
             if (serialLine.startsWith("e:")) {
-                if (identity.isProvisioned()) {
-                    Serial.println("[ENROLLMENT] Device is already provisioned");
+                if (identity.isTlsProvisioned()) {
+                    Serial.println("[ENROLLMENT] TLS identity is already provisioned");
                 } else {
                     std::string normalized;
                     const std::string token = serialLine.substring(2).c_str();
@@ -47,6 +49,18 @@ void processSerialCommands() {
                         Serial.println("[ENROLLMENT] Invalid token; expected 64 hex characters");
                     }
                 }
+            } else if (serialLine.startsWith("c:")) {
+                if (!identity.isProvisioned()) {
+                    Serial.println("[TLS] Complete Ed25519 enrollment before importing certificate");
+                } else if (!tlsIdentity.installCertificateBase64(Config::deviceId, serialLine.substring(2))) {
+                    Serial.println("[TLS] Client certificate rejected");
+                } else if (!identity.markTlsProvisioned()) {
+                    Serial.println("[TLS] Certificate stored but TLS state persistence failed");
+                } else {
+                    Serial.printf("[TLS] Client identity: %s\n", Config::deviceId);
+                    Serial.printf("[TLS] Certificate fingerprint: %s\n", tlsIdentity.certificateFingerprint().c_str());
+                    Serial.println("[TLS] TLS_PROVISIONED");
+                }
             }
             serialLine = "";
             continue;
@@ -55,7 +69,7 @@ void processSerialCommands() {
             if (tamperSource.processCommand(command)) printTamperState();
             continue;
         }
-        if (serialLine.length() < 72) {
+        if (serialLine.length() < 6000) {
             serialLine += command;
         } else {
             serialLine = "";
@@ -64,7 +78,7 @@ void processSerialCommands() {
 }
 
 void attemptEnrollment() {
-    if (identity.isProvisioned() || pendingEnrollmentToken.isEmpty()) return;
+    if (identity.isTlsProvisioned() || pendingEnrollmentToken.isEmpty()) return;
     if (static_cast<int32_t>(millis() - nextEnrollmentAttemptAt) < 0) return;
     nextEnrollmentAttemptAt = millis() + Config::measurementIntervalMs;
     if (time(nullptr) < Config::minimumValidEpoch) {
@@ -73,8 +87,20 @@ void attemptEnrollment() {
     }
 
     const std::string publicKey = "0x" + bytesToHex(identity.publicKey(), 32);
+    String tlsCsr;
+    if (!tlsIdentity.createCsr(Config::deviceId, tlsCsr)) {
+        Serial.println("[TLS] CSR generation failed");
+        return;
+    }
     const std::string token = pendingEnrollmentToken.c_str();
-    const std::string canonical = canonicalEnrollment(Config::meterId, Config::deviceId, publicKey, token);
+    uint8_t tlsCsrDigest[32];
+    mbedtls_sha256(reinterpret_cast<const uint8_t *>(tlsCsr.c_str()), tlsCsr.length(), tlsCsrDigest, 0);
+    const std::string canonical = canonicalEnrollment(
+        Config::meterId,
+        Config::deviceId,
+        publicKey,
+        token,
+        bytesToHex(tlsCsrDigest, sizeof(tlsCsrDigest)));
     uint8_t digest[32];
     mbedtls_sha256(reinterpret_cast<const uint8_t *>(canonical.data()), canonical.size(), digest, 0);
     uint8_t proof[64] = {};
@@ -84,7 +110,7 @@ void attemptEnrollment() {
     }
 
     const std::string proofHex = "0x" + bytesToHex(proof, sizeof(proof));
-    const std::string payload = buildEnrollmentPayload(Config::meterId, Config::deviceId, publicKey, token, proofHex);
+    const std::string payload = buildEnrollmentPayload(Config::meterId, Config::deviceId, publicKey, token, proofHex, tlsCsr.c_str());
     const int status = postEnrollment(String(payload.c_str()));
     if (status == 201) {
         pendingEnrollmentToken = "";
@@ -93,6 +119,7 @@ void attemptEnrollment() {
             return;
         }
         Serial.println("[ENROLLMENT] Device state: PROVISIONED");
+        Serial.println("[TLS] CSR accepted; waiting for administrator-issued client certificate");
     }
 }
 }
@@ -106,6 +133,18 @@ void setup() {
     if (!identity.begin()) {
         Serial.println("[IDENTITY] Initialization failed");
         return;
+    }
+    if (!tlsIdentity.begin()) {
+        Serial.println("[TLS] TLS identity initialization failed");
+        return;
+    }
+    Serial.printf("[TLS] Client private key loaded; state: %s\n",
+                  identity.isTlsProvisioned() && tlsIdentity.hasCertificate() ? "TLS_PROVISIONED" : "TLS_UNPROVISIONED");
+    if (tlsIdentity.hasCertificate()) {
+        Serial.println("[TLS] Client certificate loaded");
+        Serial.printf("[TLS] Certificate fingerprint: %s\n", tlsIdentity.certificateFingerprint().c_str());
+    } else {
+        Serial.println("[TLS] Client certificate missing");
     }
     identity.printPublicIdentity();
     Serial.printf("[IDENTITY] Provisioning state: %s\n", identity.isProvisioned() ? "PROVISIONED" : "UNPROVISIONED");
@@ -130,7 +169,7 @@ void setup() {
 
     configTime(0, 0, "pool.ntp.org", "time.nist.gov");
     if (Config::firmwareMode == Config::FirmwareMode::SIMULATION
-        || !identity.isProvisioned()
+        || !identity.isTlsProvisioned()
         || Config::calibration.calibrationValid) {
         connectWiFi();
     }
@@ -146,7 +185,7 @@ void loop() {
         return;
     }
 
-    if (!identity.isProvisioned()) {
+    if (!identity.isTlsProvisioned() || !tlsIdentity.hasCertificate()) {
         if (WiFi.status() != WL_CONNECTED) {
             connectWiFi();
             delay(1000);
@@ -211,6 +250,6 @@ void loop() {
 
     const String payload = buildPayload(sequence, measurement, signature);
     Serial.println("[CRYPTO] Signature generated");
-    const int status = postReading(payload);
+    const int status = postReading(payload, tlsIdentity);
     Serial.printf("[ORACLE] Response: %d\n", status);
 }

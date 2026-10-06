@@ -10,6 +10,7 @@ import {
     keccak256,
     parseAbiParameters,
     publicActions,
+    stringToHex,
     type Abi,
     type Hash,
     type Hex
@@ -51,9 +52,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): OracleConfig {
     const privateKey = env.ORACLE_PRIVATE_KEY?.trim();
     const registryAddress = env.ENERGY_REGISTRY_ADDRESS?.trim();
     const portText = env.ORACLE_PORT?.trim() || "3001";
+    const enrollmentPortText = env.ORACLE_ENROLLMENT_PORT?.trim() || "3002";
     const bindHost = env.ORACLE_BIND_HOST?.trim() || "0.0.0.0";
     const tlsCertPath = env.TLS_CERT_PATH?.trim();
     const tlsKeyPath = env.TLS_KEY_PATH?.trim();
+    const tlsClientCaPath = env.TLS_CLIENT_CA_PATH?.trim();
+    const enrollmentCsrDirectory = env.ORACLE_ENROLLMENT_CSR_DIR?.trim() || "./data/client-csrs";
     const enrollmentTokenPath = env.ORACLE_ENROLLMENT_TOKEN_PATH?.trim() || "./data/enrollment-tokens.json";
     const enrollmentTokenTtlSeconds = Number(env.ORACLE_ENROLLMENT_TOKEN_TTL_SECONDS?.trim() || "900");
 
@@ -69,9 +73,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): OracleConfig {
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
         throw new Error("ORACLE_PORT must be an integer from 1 to 65535");
     }
+    const enrollmentPort = Number(enrollmentPortText);
+    if (!Number.isInteger(enrollmentPort) || enrollmentPort < 1 || enrollmentPort > 65535) {
+        throw new Error("ORACLE_ENROLLMENT_PORT must be an integer from 1 to 65535");
+    }
+    if (port === enrollmentPort) throw new Error("ORACLE_ENROLLMENT_PORT must differ from ORACLE_PORT");
     if (!bindHost) throw new Error("ORACLE_BIND_HOST must not be empty");
     if (!tlsCertPath) throw new Error("Missing required configuration: TLS_CERT_PATH");
     if (!tlsKeyPath) throw new Error("Missing required configuration: TLS_KEY_PATH");
+    if (!tlsClientCaPath) throw new Error("Missing required configuration: TLS_CLIENT_CA_PATH");
     if (!Number.isSafeInteger(enrollmentTokenTtlSeconds) || enrollmentTokenTtlSeconds < 1) {
         throw new Error("ORACLE_ENROLLMENT_TOKEN_TTL_SECONDS must be a positive integer");
     }
@@ -81,9 +91,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): OracleConfig {
         privateKey: privateKey as Hex,
         registryAddress: getAddress(registryAddress),
         port,
+        enrollmentPort,
         bindHost,
         tlsCertPath,
         tlsKeyPath,
+        tlsClientCaPath,
+        enrollmentCsrDirectory,
         enrollmentTokenPath,
         enrollmentTokenTtlSeconds,
     };
@@ -209,6 +222,26 @@ export async function getDeviceIdentity(
         return meter as MeterState;
     } catch (error) {
         throw new BlockchainError(`Unable to read meter ${meterId}: ${formatError(error)}`, 422);
+    }
+}
+
+export async function getDeviceIdentityByDeviceId(
+    blockchain: ReturnType<typeof createBlockchain>,
+    deviceId: string,
+): Promise<MeterState> {
+    const deviceIdBytes32 = stringToHex(deviceId, { size: 32 });
+    try {
+        const meterId = await blockchain.publicClient.readContract({
+            address: blockchain.registryAddress,
+            abi: energyRegistryAbi,
+            functionName: "meterForDeviceId",
+            args: [deviceIdBytes32],
+        }) as bigint;
+        if (meterId === 0n) throw new BlockchainError("client certificate device is not registered", 422);
+        return await getDeviceIdentity(blockchain, meterId);
+    } catch (error) {
+        if (error instanceof BlockchainError) throw error;
+        throw new BlockchainError(`Unable to resolve client certificate device: ${formatError(error)}`, 422);
     }
 }
 

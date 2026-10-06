@@ -5,6 +5,7 @@
 enum class ProvisioningStatus : uint8_t {
     UNPROVISIONED = 0,
     PROVISIONED = 1,
+    TLS_PROVISIONED = 2,
 };
 
 class ProvisioningStateStorage {
@@ -18,8 +19,10 @@ class ProvisioningState {
 public:
     bool begin(ProvisioningStateStorage &storage);
     bool markProvisioned();
+    bool markTlsProvisioned();
     bool isReady() const;
     bool isProvisioned() const;
+    bool isTlsProvisioned() const;
 
 private:
     ProvisioningStateStorage *storage = nullptr;

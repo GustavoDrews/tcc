@@ -47,7 +47,7 @@ bool normalizeEnrollmentToken(const std::string &token, std::string &normalized)
     return true;
 }
 
-std::string canonicalEnrollment(uint64_t meterId, const std::string &deviceId, const std::string &publicKey, const std::string &token) {
+std::string canonicalEnrollment(uint64_t meterId, const std::string &deviceId, const std::string &publicKey, const std::string &token, const std::string &tlsCsrSha256) {
     std::string normalizedToken;
     normalizeEnrollmentToken(token, normalizedToken);
     std::string normalizedPublicKey = publicKey;
@@ -56,13 +56,15 @@ std::string canonicalEnrollment(uint64_t meterId, const std::string &deviceId, c
     }
     char meterIdText[21];
     snprintf(meterIdText, sizeof(meterIdText), "%llu", static_cast<unsigned long long>(meterId));
-    return "tcc-enrollment-v1\nmeterId=" + std::string(meterIdText)
+    const char *version = tlsCsrSha256.empty() ? "tcc-enrollment-v1" : "tcc-enrollment-v2";
+    return std::string(version) + "\nmeterId=" + std::string(meterIdText)
         + "\ndeviceId=" + deviceId
         + "\npublicKey=" + normalizedPublicKey
-        + "\nenrollmentToken=" + normalizedToken;
+        + "\nenrollmentToken=" + normalizedToken
+        + (tlsCsrSha256.empty() ? "" : "\ntlsCsrSha256=" + tlsCsrSha256);
 }
 
-std::string buildEnrollmentPayload(uint64_t meterId, const std::string &deviceId, const std::string &publicKey, const std::string &token, const std::string &proof) {
+std::string buildEnrollmentPayload(uint64_t meterId, const std::string &deviceId, const std::string &publicKey, const std::string &token, const std::string &proof, const std::string &tlsCsr) {
     std::string normalizedToken;
     normalizeEnrollmentToken(token, normalizedToken);
     char meterIdText[21];
@@ -71,5 +73,6 @@ std::string buildEnrollmentPayload(uint64_t meterId, const std::string &deviceId
         + "\",\"meterId\":" + meterIdText
         + ",\"publicKey\":\"" + jsonEscape(publicKey)
         + "\",\"enrollmentToken\":\"" + normalizedToken
-        + "\",\"proof\":\"" + jsonEscape(proof) + "\"}";
+        + "\",\"proof\":\"" + jsonEscape(proof) + "\""
+        + (tlsCsr.empty() ? "}" : ",\"tlsCsr\":\"" + jsonEscape(tlsCsr) + "\"}");
 }

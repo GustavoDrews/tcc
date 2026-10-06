@@ -12,7 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { canonicalDigest } from "../src/canonical.js";
 import { EnrollmentTokenStore } from "../src/enrollment-tokens.js";
 import { canonicalEnrollment } from "../src/enrollment.js";
-import { createOracleHttpServer, createOracleServer } from "../src/server.js";
+import { createOracleEnrollmentServer, createOracleHttpServer, createOracleServer } from "../src/server.js";
 import type { OracleConfig } from "../src/types.js";
 import { validateEnrollmentPayload } from "../src/validation.js";
 
@@ -37,17 +37,29 @@ const ownerClient = createWalletClient({ account: owner, chain: anvil, transport
 
 let registryAddress: `0x${string}`;
 let server: ReturnType<typeof createOracleServer>;
+let enrollmentServer: ReturnType<typeof createOracleEnrollmentServer>;
 let serverUrl: string;
+let enrollmentUrl: string;
 let certificateDirectory: string;
 let caCertificate: string;
+let clientCaCertificate: string;
 let untrustedCaCertificate: string;
+let clientCertificates: Map<string, { cert: string; key: string }>;
+let enrollmentCsrs: Map<string, string>;
 let tokenStorePath: string;
 
-function postJson(url: string, payload: unknown, ca = caCertificate): Promise<{ status: number; json: <T>() => Promise<T> }> {
+function postJson(
+    url: string,
+    payload: unknown,
+    ca = caCertificate,
+    client?: { cert: string; key: string },
+): Promise<{ status: number; json: <T>() => Promise<T> }> {
     return new Promise((resolve, reject) => {
         const request = httpsRequest(url, {
             method: "POST",
             ca,
+            cert: client?.cert,
+            key: client?.key,
             headers: { "content-type": "application/json" },
         }, (response) => {
             const chunks: Buffer[] = [];
@@ -65,6 +77,12 @@ function postJson(url: string, payload: unknown, ca = caCertificate): Promise<{ 
     });
 }
 
+function postReading(url: string, payload: unknown, deviceId = "ESP-001") {
+    const client = clientCertificates.get(deviceId);
+    if (!client) throw new Error(`Missing integration certificate for ${deviceId}`);
+    return postJson(url, payload, caCertificate, client);
+}
+
 function postPlainJson(url: string, payload: unknown): Promise<{ status: number }> {
     return new Promise((resolve, reject) => {
         const request = httpRequest(url, { method: "POST", headers: { "content-type": "application/json" } }, (response) => {
@@ -76,10 +94,17 @@ function postPlainJson(url: string, payload: unknown): Promise<{ status: number 
     });
 }
 
-function generateTestCertificates(): { caPath: string; serverCertPath: string; serverKeyPath: string } {
+function generateTestCertificates(): {
+    caPath: string;
+    clientCaPath: string;
+    serverCertPath: string;
+    serverKeyPath: string;
+} {
     certificateDirectory = mkdtempSync(join(tmpdir(), "oracle-tls-"));
     const caKeyPath = join(certificateDirectory, "ca.key");
     const caPath = join(certificateDirectory, "ca.crt");
+    const clientCaKeyPath = join(certificateDirectory, "client-ca.key");
+    const clientCaPath = join(certificateDirectory, "client-ca.crt");
     const untrustedCaPath = join(certificateDirectory, "untrusted-ca.crt");
     const serverKeyPath = join(certificateDirectory, "server.key");
     const serverCsrPath = join(certificateDirectory, "server.csr");
@@ -88,12 +113,36 @@ function generateTestCertificates(): { caPath: string; serverCertPath: string; s
 
     execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", caKeyPath, "-out", caPath, "-subj", "/CN=Oracle integration CA", "-days", "1"], { stdio: "ignore" });
     execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", join(certificateDirectory, "untrusted-ca.key"), "-out", untrustedCaPath, "-subj", "/CN=Untrusted integration CA", "-days", "1"], { stdio: "ignore" });
+    execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", clientCaKeyPath, "-out", clientCaPath, "-subj", "/CN=Oracle integration Client CA", "-days", "1", "-addext", "basicConstraints=critical,CA:TRUE,pathlen:1", "-addext", "keyUsage=critical,keyCertSign,cRLSign"], { stdio: "ignore" });
     execFileSync("openssl", ["req", "-newkey", "rsa:2048", "-nodes", "-keyout", serverKeyPath, "-out", serverCsrPath, "-subj", "/CN=127.0.0.1"], { stdio: "ignore" });
     writeFileSync(extensionsPath, "subjectAltName=IP:127.0.0.1\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n");
     execFileSync("openssl", ["x509", "-req", "-in", serverCsrPath, "-CA", caPath, "-CAkey", caKeyPath, "-CAcreateserial", "-out", serverCertPath, "-days", "1", "-sha256", "-extfile", extensionsPath], { stdio: "ignore" });
     caCertificate = readFileSync(caPath, "utf8");
+    clientCaCertificate = readFileSync(clientCaPath, "utf8");
     untrustedCaCertificate = readFileSync(untrustedCaPath, "utf8");
-    return { caPath, serverCertPath, serverKeyPath };
+
+    clientCertificates = new Map();
+    enrollmentCsrs = new Map();
+    for (const deviceId of ["ESP-001", "ESP-002", "ESP-003", "ESP-999", "bad:value"]) {
+        clientCertificates.set(deviceId, issueClientCertificate(deviceId, clientCaPath, clientCaKeyPath));
+    }
+    clientCertificates.set("wrong-ca", issueClientCertificate("ESP-001", untrustedCaPath, join(certificateDirectory, "untrusted-ca.key")));
+    clientCertificates.set("expired", issueClientCertificate("ESP-001", clientCaPath, clientCaKeyPath, 0));
+    for (const deviceId of ["ESP-003", "ESP-OTHER", "ESP-999"]) enrollmentCsr(deviceId);
+    return { caPath, clientCaPath, serverCertPath, serverKeyPath };
+}
+
+function issueClientCertificate(deviceId: string, caPath: string, caKeyPath: string, days = 1) {
+    const stem = `client-${deviceId.replace(/[^A-Za-z0-9]/g, "_")}-${days}-${Math.random().toString(16).slice(2)}`;
+    const keyPath = join(certificateDirectory, `${stem}.key`);
+    const csrPath = join(certificateDirectory, `${stem}.csr`);
+    const certPath = join(certificateDirectory, `${stem}.crt`);
+    const extensionPath = join(certificateDirectory, `${stem}.ext`);
+    const subjectAltName = `URI:urn:tcc:device:${deviceId}`;
+    writeFileSync(extensionPath, `subjectAltName=${subjectAltName}\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=clientAuth\n`);
+    execFileSync("openssl", ["req", "-newkey", "rsa:2048", "-nodes", "-keyout", keyPath, "-out", csrPath, "-subj", `/CN=${deviceId.replaceAll(":", "_")}`], { stdio: "ignore" });
+    execFileSync("openssl", ["x509", "-req", "-in", csrPath, "-CA", caPath, "-CAkey", caKeyPath, "-CAcreateserial", "-out", certPath, "-days", String(days), "-sha256", "-extfile", extensionPath], { stdio: "ignore" });
+    return { cert: readFileSync(certPath, "utf8"), key: readFileSync(keyPath, "utf8") };
 }
 
 function signedPayload<T extends Record<string, unknown>>(payload: T, keys = deviceKeys): T & { signature: string } {
@@ -114,10 +163,30 @@ function signedPayload<T extends Record<string, unknown>>(payload: T, keys = dev
     return { ...payload, signature: `0x${signature.toString("hex")}` };
 }
 
-function signedEnrollment(payload: { meterId: number; deviceId: string; publicKey: string; enrollmentToken: string }, keys = enrollmentKeys) {
-    const enrollment = validateEnrollmentPayload({ ...payload, proof: `0x${"00".repeat(64)}` });
+function enrollmentCsr(deviceId: string): string {
+    const cached = enrollmentCsrs.get(deviceId);
+    if (cached) return cached;
+    const stem = `enrollment-${deviceId.replace(/[^A-Za-z0-9]/g, "_")}`;
+    const keyPath = join(certificateDirectory, `${stem}.key`);
+    const csrPath = join(certificateDirectory, `${stem}.csr`);
+    execFileSync("openssl", [
+        "req", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
+        "-keyout", keyPath, "-out", csrPath, "-subj", `/CN=${deviceId.replaceAll(":", "_")}`,
+        "-addext", `subjectAltName=URI:urn:tcc:device:${deviceId}`,
+    ], { stdio: "ignore" });
+    const csr = readFileSync(csrPath, "utf8");
+    enrollmentCsrs.set(deviceId, csr);
+    return csr;
+}
+
+function signedEnrollment(
+    payload: { meterId: number; deviceId: string; publicKey: string; enrollmentToken: string; tlsCsr?: string },
+    keys = enrollmentKeys,
+) {
+    const completePayload = { ...payload, tlsCsr: payload.tlsCsr ?? enrollmentCsr(payload.deviceId) };
+    const enrollment = validateEnrollmentPayload({ ...completePayload, proof: `0x${"00".repeat(64)}` });
     const digest = createHash("sha256").update(canonicalEnrollment(enrollment), "utf8").digest();
-    return { ...payload, proof: `0x${sign(null, digest, keys.privateKey).toString("hex")}` };
+    return { ...completePayload, proof: `0x${sign(null, digest, keys.privateKey).toString("hex")}` };
 }
 
 async function writeAndWait(request: Parameters<typeof ownerClient.writeContract>[0]) {
@@ -159,29 +228,47 @@ testSuite("Oracle Anvil integration", () => {
             privateKey: oracleKey,
             registryAddress: getAddress(registryAddress),
             port: 0,
+            enrollmentPort: 0,
             bindHost: "127.0.0.1",
             tlsCertPath: certificates.serverCertPath,
             tlsKeyPath: certificates.serverKeyPath,
+            tlsClientCaPath: certificates.clientCaPath,
+            enrollmentCsrDirectory: join(certificateDirectory, "client-csrs"),
             enrollmentTokenPath: tokenStorePath,
             enrollmentTokenTtlSeconds: 60,
         };
         server = createOracleServer(config);
+        enrollmentServer = createOracleEnrollmentServer(config);
         await new Promise<void>((resolve) => server.listen(0, resolve));
         const address = server.address();
         if (!address || typeof address === "string") throw new Error("Oracle server did not expose a port");
         serverUrl = `https://127.0.0.1:${address.port}`;
+        await new Promise<void>((resolve) => enrollmentServer.listen(0, resolve));
+        const enrollmentAddress = enrollmentServer.address();
+        if (!enrollmentAddress || typeof enrollmentAddress === "string") throw new Error("Oracle enrollment server did not expose a port");
+        enrollmentUrl = `https://127.0.0.1:${enrollmentAddress.port}`;
     });
 
     it("enrolls over HTTPS once and rejects token reuse and key replacement", async () => {
         const tokenStore = new EnrollmentTokenStore(tokenStorePath);
         const expiredToken = tokenStore.create(3n, 1, Date.now() - 2000);
-        const expiredResponse = await postJson(`${serverUrl}/enrollment`, signedEnrollment({
+        const expiredResponse = await postJson(`${enrollmentUrl}/enrollment`, signedEnrollment({
             meterId: 3,
             deviceId: "ESP-003",
             publicKey: enrollmentPublicKey,
             enrollmentToken: expiredToken,
         }));
         expect(expiredResponse.status).toBe(401);
+
+        const mismatchedCsrToken = tokenStore.create(3n, 60);
+        const mismatchedCsr = signedEnrollment({
+            meterId: 3,
+            deviceId: "ESP-003",
+            publicKey: enrollmentPublicKey,
+            enrollmentToken: mismatchedCsrToken,
+            tlsCsr: enrollmentCsr("ESP-999"),
+        });
+        expect((await postJson(`${enrollmentUrl}/enrollment`, mismatchedCsr)).status).toBe(422);
 
         const token = tokenStore.create(3n, 60);
         const payload = signedEnrollment({
@@ -190,8 +277,9 @@ testSuite("Oracle Anvil integration", () => {
             publicKey: enrollmentPublicKey,
             enrollmentToken: token,
         });
-        const response = await postJson(`${serverUrl}/enrollment`, payload);
+        const response = await postJson(`${enrollmentUrl}/enrollment`, payload);
         expect(response.status).toBe(201);
+        expect(readFileSync(join(certificateDirectory, "client-csrs", "meter-3.csr"), "utf8")).toBe(payload.tlsCsr);
 
         const identity = await publicClient.readContract({
             address: registryAddress,
@@ -216,9 +304,9 @@ testSuite("Oracle Anvil integration", () => {
             powerFactor: 1000,
             tamperDetected: false,
         }, enrollmentKeys);
-        expect((await postJson(`${serverUrl}/readings`, reading)).status).toBe(201);
+        expect((await postReading(`${serverUrl}/readings`, reading, "ESP-003")).status).toBe(201);
 
-        expect((await postJson(`${serverUrl}/enrollment`, payload)).status).toBe(401);
+        expect((await postJson(`${enrollmentUrl}/enrollment`, payload)).status).toBe(401);
 
         const anotherKeys = generateKeyPairSync("ed25519");
         const anotherPublicKeyDer = anotherKeys.publicKey.export({ format: "der", type: "spki" });
@@ -230,7 +318,16 @@ testSuite("Oracle Anvil integration", () => {
             publicKey: anotherPublicKey,
             enrollmentToken: replacementToken,
         }, anotherKeys);
-        expect((await postJson(`${serverUrl}/enrollment`, replacement)).status).toBe(409);
+        expect((await postJson(`${enrollmentUrl}/enrollment`, replacement)).status).toBe(409);
+
+        const tlsOnlyToken = tokenStore.create(3n, 60);
+        const tlsOnlyEnrollment = signedEnrollment({
+            meterId: 3,
+            deviceId: "ESP-003",
+            publicKey: enrollmentPublicKey,
+            enrollmentToken: tlsOnlyToken,
+        });
+        expect((await postJson(`${enrollmentUrl}/enrollment`, tlsOnlyEnrollment)).status).toBe(201);
     });
 
     it("rejects a meter mismatch, inactive meter, and unknown meter during enrollment", async () => {
@@ -242,7 +339,7 @@ testSuite("Oracle Anvil integration", () => {
             publicKey: enrollmentPublicKey,
             enrollmentToken: mismatchToken,
         });
-        expect((await postJson(`${serverUrl}/enrollment`, mismatch)).status).toBe(422);
+        expect((await postJson(`${enrollmentUrl}/enrollment`, mismatch)).status).toBe(422);
 
         const inactiveToken = tokenStore.create(2n, 60);
         const inactive = signedEnrollment({
@@ -251,7 +348,7 @@ testSuite("Oracle Anvil integration", () => {
             publicKey: enrollmentPublicKey,
             enrollmentToken: inactiveToken,
         });
-        expect((await postJson(`${serverUrl}/enrollment`, inactive)).status).toBe(422);
+        expect((await postJson(`${enrollmentUrl}/enrollment`, inactive)).status).toBe(422);
 
         const unknownToken = tokenStore.create(999n, 60);
         const unknown = signedEnrollment({
@@ -260,7 +357,7 @@ testSuite("Oracle Anvil integration", () => {
             publicKey: enrollmentPublicKey,
             enrollmentToken: unknownToken,
         });
-        expect((await postJson(`${serverUrl}/enrollment`, unknown)).status).toBe(422);
+        expect((await postJson(`${enrollmentUrl}/enrollment`, unknown)).status).toBe(422);
     });
 
     it("rejects enrollment over plain HTTP", async () => {
@@ -269,9 +366,12 @@ testSuite("Oracle Anvil integration", () => {
             privateKey: oracleKey,
             registryAddress: getAddress(registryAddress),
             port: 0,
+            enrollmentPort: 0,
             bindHost: "127.0.0.1",
             tlsCertPath: "unused",
             tlsKeyPath: "unused",
+            tlsClientCaPath: "unused",
+            enrollmentCsrDirectory: "unused",
             enrollmentTokenPath: tokenStorePath,
             enrollmentTokenTtlSeconds: 60,
         });
@@ -297,8 +397,8 @@ testSuite("Oracle Anvil integration", () => {
     });
 
     afterAll(async () => {
-        if (!server) return;
-        await new Promise<void>((resolve, reject) => server?.close((error) => (error ? reject(error) : resolve())));
+        if (server) await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+        if (enrollmentServer) await new Promise<void>((resolve, reject) => enrollmentServer.close((error) => (error ? reject(error) : resolve())));
         if (certificateDirectory) rmSync(certificateDirectory, { recursive: true, force: true });
     });
 
@@ -317,7 +417,7 @@ testSuite("Oracle Anvil integration", () => {
             tamperDetected: false,
         });
 
-        const response = await postJson(`${serverUrl}/readings`, payload);
+        const response = await postReading(`${serverUrl}/readings`, payload);
         const body = await response.json<{ success: boolean; transactionHash?: string; error?: string }>();
         expect(response.status).toBe(201);
         expect(body.success).toBe(true);
@@ -352,7 +452,52 @@ testSuite("Oracle Anvil integration", () => {
     });
 
     it("rejects a client that does not trust the Oracle CA", async () => {
-        await expect(postJson(`${serverUrl}/readings`, { probe: true }, untrustedCaCertificate)).rejects.toThrow();
+        await expect(postJson(`${serverUrl}/readings`, { probe: true }, untrustedCaCertificate, clientCertificates.get("ESP-001"))).rejects.toThrow();
+    });
+
+    it("rejects missing, untrusted, expired, unknown, and malformed client identities during TLS", async () => {
+        await expect(postJson(`${serverUrl}/readings`, { probe: true })).rejects.toThrow();
+        await expect(postJson(`${serverUrl}/readings`, { probe: true }, caCertificate, clientCertificates.get("wrong-ca"))).rejects.toThrow();
+        await expect(postJson(`${serverUrl}/readings`, { probe: true }, caCertificate, clientCertificates.get("expired"))).rejects.toThrow();
+
+        const unknown = await postJson(`${serverUrl}/readings`, { probe: true }, caCertificate, clientCertificates.get("ESP-999"));
+        expect(unknown.status).toBe(422);
+        expect((await unknown.json<{ error: string }>()).error).toContain("not registered");
+        const malformed = await postJson(`${serverUrl}/readings`, { probe: true }, caCertificate, clientCertificates.get("bad:value"));
+        expect(malformed.status).toBe(422);
+    });
+
+    it("binds certificate identity to payload and still requires Ed25519", async () => {
+        const block = await publicClient.getBlock();
+        const mismatchedDevicePayload = signedPayload({
+            meterId: 2,
+            deviceId: "ESP-002",
+            sequence: 1,
+            timestamp: Number(block.timestamp),
+            voltageMv: 1,
+            currentMa: 1,
+            activePowerMw: 1,
+            energyWh: 1,
+            powerFactor: 1,
+            tamperDetected: false,
+        });
+        const mismatch = await postReading(`${serverUrl}/readings`, mismatchedDevicePayload);
+        expect(mismatch.status).toBe(422);
+
+        const invalidSignature = signedPayload({
+            meterId: 1,
+            deviceId: "ESP-001",
+            sequence: 3,
+            timestamp: Number(block.timestamp) + 1,
+            voltageMv: 1,
+            currentMa: 1,
+            activePowerMw: 1,
+            energyWh: 1,
+            powerFactor: 1,
+            tamperDetected: true,
+        }, enrollmentKeys);
+        const invalid = await postReading(`${serverUrl}/readings`, invalidSignature);
+        expect(invalid.status).toBe(422);
     });
 
     it("publishes tamper detection and records both tamper events", async () => {
@@ -370,7 +515,7 @@ testSuite("Oracle Anvil integration", () => {
             tamperDetected: true,
         });
 
-        const response = await postJson(`${serverUrl}/readings`, payload);
+        const response = await postReading(`${serverUrl}/readings`, payload);
         const body = await response.json<{ success: boolean; transactionHash?: string }>();
         expect(response.status).toBe(201);
         expect(body.success).toBe(true);
@@ -407,7 +552,7 @@ testSuite("Oracle Anvil integration", () => {
             tamperDetected: false,
         });
 
-        const response = await postJson(`${serverUrl}/readings`, payload);
+        const response = await postReading(`${serverUrl}/readings`, payload);
         expect(response.status).toBe(502);
 
         const reading = await publicClient.readContract({
@@ -421,26 +566,26 @@ testSuite("Oracle Anvil integration", () => {
     });
 
     it("rejects unknown meters before sending a transaction", async () => {
-        const response = await postJson(`${serverUrl}/readings`, signedPayload({ meterId: 999, deviceId: "ESP-001", sequence: 2, timestamp: 2, voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: false }));
+        const response = await postReading(`${serverUrl}/readings`, signedPayload({ meterId: 999, deviceId: "ESP-001", sequence: 2, timestamp: 2, voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: false }));
         expect(response.status).toBe(422);
     });
 
     it("rejects inactive meters before sending a transaction", async () => {
         const block = await publicClient.getBlock();
-        const response = await postJson(`${serverUrl}/readings`, signedPayload({ meterId: 2, deviceId: "ESP-002", sequence: 1, timestamp: Number(block.timestamp), voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: false }));
+        const response = await postReading(`${serverUrl}/readings`, signedPayload({ meterId: 2, deviceId: "ESP-002", sequence: 1, timestamp: Number(block.timestamp), voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: false }), "ESP-002");
         expect(response.status).toBe(422);
     });
 
     it("returns blockchain error for a non-increasing sequence", async () => {
         const block = await publicClient.getBlock();
-        const response = await postJson(`${serverUrl}/readings`, signedPayload({ meterId: 1, deviceId: "ESP-001", sequence: 1, timestamp: Number(block.timestamp), voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: true }));
+        const response = await postReading(`${serverUrl}/readings`, signedPayload({ meterId: 1, deviceId: "ESP-001", sequence: 1, timestamp: Number(block.timestamp), voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: true }));
         expect(response.status).toBe(409);
     });
 
     it("returns authorization error after Oracle is revoked", async () => {
         await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "revokeOracle", args: [oracle.address] });
         const block = await publicClient.getBlock();
-        const response = await postJson(`${serverUrl}/readings`, signedPayload({ meterId: 1, deviceId: "ESP-001", sequence: 2, timestamp: Number(block.timestamp), voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: true }));
+        const response = await postReading(`${serverUrl}/readings`, signedPayload({ meterId: 1, deviceId: "ESP-001", sequence: 2, timestamp: Number(block.timestamp), voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: true }));
         expect(response.status).toBe(502);
     });
 });

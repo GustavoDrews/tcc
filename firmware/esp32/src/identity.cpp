@@ -39,7 +39,9 @@ bool Identity::generateAndStore() {
 const uint8_t *Identity::privateKey() const { return ready ? privateKeyBytes : nullptr; }
 const uint8_t *Identity::publicKey() const { return ready ? publicKeyBytes : nullptr; }
 bool Identity::isProvisioned() const { return provisioning.isProvisioned(); }
+bool Identity::isTlsProvisioned() const { return provisioning.isTlsProvisioned(); }
 bool Identity::markProvisioned() { return ready && provisioning.markProvisioned(); }
+bool Identity::markTlsProvisioned() { return ready && provisioning.markTlsProvisioned(); }
 
 bool Identity::read(uint8_t &value, bool &found) {
     found = preferences.isKey(provisionedKey);
