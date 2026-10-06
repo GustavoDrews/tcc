@@ -39,6 +39,9 @@ export interface OracleConfig {
     privateKey: Hex;
     registryAddress: Address;
     port: number;
+    bindHost: string;
+    tlsCertPath: string;
+    tlsKeyPath: string;
     devices: Map<string, DeviceRegistration>;
 }
 

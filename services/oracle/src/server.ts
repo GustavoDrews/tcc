@@ -1,4 +1,6 @@
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { readFileSync } from "node:fs";
+import { createServer as createHttpServer, type IncomingMessage, type RequestListener, type ServerResponse } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
 import { verifyDeviceSignature } from "./authentication.js";
 import {
     assertOracleAuthorized,
@@ -14,10 +16,10 @@ import { validateReadingPayload, ValidationError } from "./validation.js";
 const maxBodyBytes = 32 * 1024;
 const deviceLocks = new Map<string, Promise<void>>();
 
-export function createOracleServer(config: OracleConfig) {
+export function createOracleHandler(config: OracleConfig): RequestListener {
     const blockchain = createBlockchain(config);
 
-    return createServer(async (request, response) => {
+    return async (request, response) => {
         try {
             if (request.method !== "POST" || request.url !== "/readings") {
                 sendJson(response, 404, { success: false, error: "Not found" });
@@ -54,7 +56,18 @@ export function createOracleServer(config: OracleConfig) {
             sendJson(response, status, body);
             console.error(`[Oracle] Request failed: ${message}`);
         }
-    });
+    };
+}
+
+export function createOracleHttpServer(config: OracleConfig) {
+    return createHttpServer(createOracleHandler(config));
+}
+
+export function createOracleServer(config: OracleConfig) {
+    return createHttpsServer({
+        cert: readFileSync(config.tlsCertPath),
+        key: readFileSync(config.tlsKeyPath),
+    }, createOracleHandler(config));
 }
 
 async function withDeviceLock(deviceId: string, operation: () => Promise<void>): Promise<void> {
@@ -105,8 +118,8 @@ export async function startServer() {
     await assertRegistryAvailable(blockchain);
 
     const server = createOracleServer(config);
-    server.listen(config.port, "0.0.0.0", () => {
-        console.log(`[Oracle] Server started on port ${config.port}`);
+    server.listen(config.port, config.bindHost, () => {
+        console.log(`[Oracle] HTTPS server started on ${config.bindHost}:${config.port}`);
         console.log(`[Oracle] Wallet: ${blockchain.account.address}`);
         console.log(`[Oracle] EnergyRegistry: ${config.registryAddress}`);
     });

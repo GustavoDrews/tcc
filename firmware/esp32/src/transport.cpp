@@ -1,8 +1,9 @@
 #include "transport.h"
 
 #include "config.h"
-#include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 #include <WiFi.h>
+#include <time.h>
 
 bool connectWiFi() {
     if (WiFi.status() == WL_CONNECTED) return true;
@@ -23,23 +24,51 @@ bool connectWiFi() {
 }
 
 int postReading(const String &payload) {
-    WiFiClient client;
-    if (!client.connect(ORACLE_HOST, ORACLE_PORT)) {
-        Serial.printf("[HTTP] TCP connection failed: %s:%d\n", ORACLE_HOST, ORACLE_PORT);
+    if (time(nullptr) < Config::minimumValidEpoch) {
+        Serial.println("[NTP] Time is not synchronized; TLS send skipped");
+        return -1002;
+    }
+
+    WiFiClientSecure client;
+    client.setCACert(ORACLE_CA_CERT);
+    client.setTimeout(Config::httpTimeoutMs / 1000);
+    Serial.printf("[TLS] Connecting to Oracle %s:%d\n", ORACLE_HOST, ORACLE_PORT);
+    IPAddress oracleAddress;
+    const bool isIpAddress = oracleAddress.fromString(ORACLE_HOST);
+    const bool connected = isIpAddress
+        ? client.connect(oracleAddress, ORACLE_PORT, ORACLE_TLS_SERVER_NAME, ORACLE_CA_CERT, nullptr, nullptr)
+        : client.connect(ORACLE_HOST, ORACLE_PORT);
+    if (!connected) {
+        char tlsError[96] = {};
+        client.lastError(tlsError, sizeof(tlsError));
+        Serial.printf("[TLS] Handshake or certificate verification failed: %s\n", tlsError);
+        client.stop();
         return -1000;
     }
-    client.stop();
+    Serial.println("[TLS] Certificate verified");
 
-    HTTPClient http;
-    String url = "http://" + String(ORACLE_HOST) + ":" + String(ORACLE_PORT) + Config::oraclePath;
-    if (!http.begin(client, url)) {
-        Serial.println("[HTTP] Client initialization failed");
-        return -1001;
+    Serial.println("[HTTP] POST /readings over HTTPS");
+    client.print("POST ");
+    client.print(Config::oraclePath);
+    client.print(" HTTP/1.1\r\nHost: ");
+    client.print(ORACLE_TLS_SERVER_NAME);
+    client.print(":");
+    client.print(ORACLE_PORT);
+    client.print("\r\nContent-Type: application/json\r\nContent-Length: ");
+    client.print(payload.length());
+    client.print("\r\nConnection: close\r\n\r\n");
+    client.print(payload);
+
+    const String statusLine = client.readStringUntil('\n');
+    const int statusSeparator = statusLine.indexOf(' ');
+    const int status = statusSeparator >= 0
+        ? statusLine.substring(statusSeparator + 1).toInt()
+        : -1003;
+    if (status <= 0) {
+        Serial.println("[HTTP] Invalid response from Oracle");
+    } else {
+        Serial.printf("[ORACLE] HTTPS response: %d\n", status);
     }
-    http.setTimeout(Config::httpTimeoutMs);
-    http.addHeader("Content-Type", "application/json");
-    const int status = http.POST(payload);
-    if (status < 0) Serial.printf("[HTTP] Error: %s\n", http.errorToString(status).c_str());
-    http.end();
+    client.stop();
     return status;
 }

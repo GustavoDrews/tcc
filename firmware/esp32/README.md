@@ -1,19 +1,19 @@
 # Firmware seguro ESP32
 
-Firmware de identidade e autenticacao de medicoes do TCC. Sensores reais, OTA, TLS, Secure Boot e Flash Encryption permanecem fora desta etapa.
+Firmware de identidade e autenticacao de medicoes do TCC. TLS agora protege o canal ESP32 -> Oracle. OTA, Secure Boot e Flash Encryption permanecem fora desta etapa.
 
 ## Arquitetura
 
-`main.cpp` coordena boot, Wi-Fi, NTP, sequence, modos de medicao, assinatura e HTTP.
+`main.cpp` coordena boot, Wi-Fi, NTP, sequence, modos de medicao, assinatura e HTTPS.
 
 - `identity.*`: device ID fixo e identidade Ed25519 persistida em NVS/Preferences.
 - `sequence_store.*`: reserva monotona persistente de sequence.
-- `protocol.*`: serializacao canonica, SHA-256 e JSON HTTP.
+- `protocol.*`: serializacao canonica, SHA-256 e JSON HTTPS.
 - `crypto.*`: chamada a biblioteca `rweather/Crypto`.
 - `measurement.*`: tipos RAW, conversao calibrada e valores simulados do contrato.
 - `sensor_math.*`: offset, RMS, potencia, fator de potencia e energia.
 - `sensors.*`: aquisicao ADC e relatorio serial isolados do protocolo e Oracle.
-- `transport.*`: Wi-Fi e `POST /readings`.
+- `transport.*`: Wi-Fi, NTP gate, TLS validado e `POST /readings`.
 
 Hardware alvo: ESP32-WROOM-32 / DOIT ESP32 DEVKIT V1. Placa configurada: `doit-devkit-v1`.
 
@@ -27,6 +27,15 @@ cp src/secrets.example.h src/secrets.h
 
 Edite `src/secrets.h` com SSID, senha Wi-Fi e endereco LAN do Oracle. `secrets.h` e ignorado pelo Git. Nunca coloque chave privada nesse arquivo.
 
+Gere os certificados no Oracle e copie somente a CA publica para o trust anchor local:
+
+```sh
+cd services/oracle
+CERT_SAN='IP:192.168.0.110,DNS:oracle.local' ./scripts/generate-dev-certs.sh
+```
+
+Copie `services/oracle/certs/ca.crt` para `src/tls_ca.h` conforme `src/tls_ca.example.h`. `tls_ca.h` e ignorado pelo Git. O firmware nunca recebe `ca.key`, `server.key` ou qualquer chave privada. O certificado precisa conter SAN para `ORACLE_HOST`; mudar o IP exige gerar certificado novamente.
+
 ## Modos de firmware
 
 `Config::firmwareMode`, em `src/config.h`, define `SENSOR_TEST`, `SIMULATION` ou `REAL`. `SENSOR_TEST` e modo padrao durante validacao de hardware.
@@ -37,7 +46,7 @@ Inicializa sensores e imprime diagnostico serial. Produz `RawMeasurement` com va
 
 ### SIMULATION
 
-Mantem fluxo validado: `Measurement` simulado em unidades fisicas, serializacao canonica, hash SHA-256, assinatura Ed25519, HTTP para Oracle e processamento posterior da blockchain. Nao depende dos sensores nem da calibracao.
+Mantem fluxo validado: `Measurement` simulado em unidades fisicas, serializacao canonica, hash SHA-256, assinatura Ed25519, HTTPS para Oracle e processamento posterior da blockchain. Nao depende dos sensores nem da calibracao.
 
 ### REAL
 
@@ -145,7 +154,20 @@ Apos primeiro boot, copie a public key hexadecimal para `services/oracle/devices
 
 ## Sequence
 
-Antes de cada transmissao, firmware incrementa e persiste sequence. Falha HTTP consome numero; isso evita reutilizacao acidental. Reboot recupera valor salvo. NVS indisponivel interrompe envio.
+Antes de cada transmissao, firmware incrementa e persiste sequence. Falha HTTPS consome numero; isso evita reutilizacao acidental. Reboot recupera valor salvo. NVS indisponivel interrompe envio.
+
+## TLS e logs
+
+Antes do handshake, firmware exige horario valido via NTP. `WiFiClientSecure` valida cadeia, validade temporal e SAN do Oracle usando CA configurada em `tls_ca.h`. Falha de certificado, timeout ou handshake encerra tentativa sem enviar `POST /readings`.
+
+```text
+[TLS] Connecting to Oracle 192.168.x.x:3001
+[TLS] Certificate verified
+[HTTP] POST /readings over HTTPS
+[ORACLE] HTTPS response: 201
+```
+
+Nunca usar `setInsecure()`. Se CA estiver ausente ou incorreta, conexao deve falhar.
 
 ## Protocolo
 
@@ -192,7 +214,7 @@ Use somente porta retornada por `pio device list`.
 - extracao fisica da chave privada;
 - firmware malicioso;
 - comprometimento fisico do dispositivo;
-- comunicacao sem TLS;
+- comprometimento do canal sem a CA correta;
 - enrollment ou provisionamento seguro;
 - Secure Boot;
 - Flash Encryption.
@@ -201,11 +223,10 @@ Use somente porta retornada por `pio device list`.
 
 1. Calibracao dos sensores
 2. Sensor fisico de tamper e lacre
-3. HTTPS/TLS
-4. Enrollment e provisionamento seguro
-5. Protecao avancada da chave
-6. Secure Boot
-7. Flash Encryption
-8. OTA seguro
-9. Anti-rollback de firmware
-10. Registro de versao e hash do firmware no sistema
+3. Enrollment e provisionamento seguro
+4. Protecao avancada da chave
+5. Secure Boot
+6. Flash Encryption
+7. OTA seguro
+8. Anti-rollback de firmware
+9. Registro de versao e hash do firmware no sistema

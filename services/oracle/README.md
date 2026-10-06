@@ -1,15 +1,15 @@
 # Oracle MVP
 
-Backend service that receives an energy reading over HTTP and publishes it to the existing `EnergyRegistry` contract.
+Backend service that receives an energy reading over HTTPS and publishes it to the existing `EnergyRegistry` contract.
 
 Flow:
 
 ```text
-HTTP POST /readings -> validation -> viem -> EnergyRegistry -> Anvil/EVM
+HTTPS POST /readings -> validation -> viem -> EnergyRegistry -> Anvil/EVM
 ```
 
 The service verifies Ed25519 signatures from registered ESP32 devices before contacting the contract.
-It still does not implement database storage, OTA, HTTPS deployment, or dApps.
+It still does not implement database storage, mTLS, OTA, or dApps.
 
 ## Requirements
 
@@ -37,6 +37,9 @@ ORACLE_RPC_URL=http://127.0.0.1:8545
 ORACLE_PRIVATE_KEY=0x...
 ENERGY_REGISTRY_ADDRESS=0x...
 ORACLE_PORT=3001
+ORACLE_BIND_HOST=0.0.0.0
+TLS_CERT_PATH=./certs/server.crt
+TLS_KEY_PATH=./certs/server.key
 ORACLE_DEVICE_REGISTRY_PATH=./devices.json
 ```
 
@@ -48,6 +51,16 @@ The registry contains no private keys and maps `deviceId` to `meterId` and Ed255
 Numeric reading fields may be JSON safe integers or decimal strings. Decimal strings are recommended for values that may exceed JavaScript's safe integer range.
 
 The request includes `meterId` because the current contract has no `deviceId -> meterId` lookup. `deviceId` is encoded as UTF-8 into 32 bytes and must match the registered meter.
+
+The endpoint is HTTPS only. The server certificate must contain a SAN matching every address used by the ESP32. If the LAN IP changes, regenerate the certificate with a new `CERT_SAN` value.
+
+Generate a local CA and server certificate with OpenSSL:
+
+```sh
+CERT_SAN='IP:192.168.0.110,DNS:oracle.local' ./scripts/generate-dev-certs.sh
+```
+
+The script refuses to overwrite existing certificates. CA and server private keys remain ignored by Git. Copy only public `certs/ca.crt` into the firmware trust anchor.
 
 ## Local Anvil workflow
 
@@ -106,12 +119,12 @@ cp .env.example .env
 npm run dev
 ```
 
-Expected startup logs include Oracle wallet and contract address, never the private key.
+Expected startup logs include HTTPS bind address, Oracle wallet and contract address, never private keys.
 
 ## Submit reading
 
 ```sh
-curl -i -X POST http://127.0.0.1:3001/readings \
+curl --cacert ./certs/ca.crt -i -X POST https://127.0.0.1:3001/readings \
   -H 'Content-Type: application/json' \
   -d '{
     "meterId": 1,
@@ -167,7 +180,7 @@ Validation tests run without a blockchain:
 npm test
 ```
 
-The integration suite uses the real Anvil RPC, deploys `EnergyRegistry`, configures a meter and firmware, starts the HTTP server, and verifies the receipt, event, hash, and stored reading:
+The integration suite uses the real Anvil RPC, deploys `EnergyRegistry`, configures a meter and firmware, starts the HTTPS server with ephemeral certificates, and verifies the receipt, event, hash, and stored reading:
 
 ```sh
 cd ../../contracts
@@ -177,6 +190,8 @@ npm run test:integration
 ```
 
 Anvil must already be running on `http://127.0.0.1:8545`. The integration test uses Anvil's first two default private keys and does not modify contract source files.
+
+The integration suite also verifies that an untrusted CA fails the TLS handshake before `POST /readings` reaches the Oracle. Plain `http://` on port `3001` is not supported.
 
 ## Troubleshooting
 
@@ -188,3 +203,9 @@ Anvil must already be running on `http://127.0.0.1:8545`. The integration test u
 - `SequenceNotIncreasing()` or `TimestampInvalid()`: send strictly increasing sequence and timestamp values.
 - `PowerFactorInvalid()`: use a value from 0 through 1000.
 - `DataHashMismatch()`: the service computes the hash; check that request fields match the contract ABI and units.
+
+## TLS model and limitations
+
+TLS authenticates the Oracle server and protects confidentiality and transport integrity. Ed25519 plus canonical serialization and SHA-256 authenticate the device measurement itself. TLS does not replace device signatures.
+
+Development uses a local CA and LAN certificate. Production requires trusted certificate issuance, key protection and rotation. This stage does not implement mTLS, secure enrollment, Secure Boot, Flash Encryption, secure OTA, anti-rollback or physical private-key protection.

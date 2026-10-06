@@ -51,6 +51,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): OracleConfig {
     const privateKey = env.ORACLE_PRIVATE_KEY?.trim();
     const registryAddress = env.ENERGY_REGISTRY_ADDRESS?.trim();
     const portText = env.ORACLE_PORT?.trim() || "3001";
+    const bindHost = env.ORACLE_BIND_HOST?.trim() || "0.0.0.0";
+    const tlsCertPath = env.TLS_CERT_PATH?.trim();
+    const tlsKeyPath = env.TLS_KEY_PATH?.trim();
     const devicesPath = env.ORACLE_DEVICE_REGISTRY_PATH?.trim();
 
     if (!rpcUrl) throw new Error("Missing required configuration: ORACLE_RPC_URL");
@@ -65,6 +68,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): OracleConfig {
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
         throw new Error("ORACLE_PORT must be an integer from 1 to 65535");
     }
+    if (!bindHost) throw new Error("ORACLE_BIND_HOST must not be empty");
+    if (!tlsCertPath) throw new Error("Missing required configuration: TLS_CERT_PATH");
+    if (!tlsKeyPath) throw new Error("Missing required configuration: TLS_KEY_PATH");
     if (!devicesPath) throw new Error("Missing required configuration: ORACLE_DEVICE_REGISTRY_PATH");
 
     return {
@@ -72,6 +78,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): OracleConfig {
         privateKey: privateKey as Hex,
         registryAddress: getAddress(registryAddress),
         port,
+        bindHost,
+        tlsCertPath,
+        tlsKeyPath,
         devices: loadDeviceRegistry(devicesPath),
     };
 }

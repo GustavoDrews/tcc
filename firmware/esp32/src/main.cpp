@@ -103,8 +103,8 @@ void loop() {
     }
 
     const time_t now = time(nullptr);
-    if (now <= 0) {
-        Serial.println("[TIME] NTP time unavailable");
+    if (now < Config::minimumValidEpoch) {
+        Serial.println("[NTP] Time unavailable; waiting before TLS");
         return;
     }
 
@@ -132,7 +132,6 @@ void loop() {
 
     const String payload = buildPayload(sequence, measurement, signature);
     Serial.println("[CRYPTO] Signature generated");
-    Serial.println("[HTTP] POST /readings");
     const int status = postReading(payload);
-    Serial.printf("[HTTP] Response: %d\n", status);
+    Serial.printf("[ORACLE] Response: %d\n", status);
 }

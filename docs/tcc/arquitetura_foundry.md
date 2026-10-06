@@ -2208,3 +2208,18 @@ O ponto central da arquitetura é que:
 O lacre físico será implementado posteriormente, mas seu suporte lógico deve existir desde a primeira versão do Smart Contract.
 
 O próximo objetivo imediato é desenvolver e testar o Smart Contract em Foundry sem depender ainda da ESP32 real.
+
+## HTTPS/TLS entre ESP32 e Oracle
+
+O transporte da etapa atual e HTTPS/TLS com `WiFiClientSecure` na ESP32 e `node:https` no Oracle.
+O Oracle escuta somente o endpoint HTTPS configurado; HTTP simples nao e endpoint de producao.
+
+TLS fornece confidencialidade, integridade do canal e autenticacao do servidor por CA confiavel.
+Ed25519 continua vinculando cada medicao a identidade do dispositivo; SHA-256 e canonicalizacao
+continuam inalterados. Sequence permanece mecanismo de replay basico e `tamperDetected` continua
+assinado e registrado pelo contrato.
+
+Desenvolvimento usa CA local e certificado com SAN para IP/hostname da LAN. Producao exige
+certificado emitido por infraestrutura confiavel, protecao e rotacao de chaves. Esta etapa ainda
+nao implementa mTLS, enrollment seguro, Secure Boot, Flash Encryption, OTA seguro, anti-rollback,
+secure element ou protecao contra extracao fisica de chave.

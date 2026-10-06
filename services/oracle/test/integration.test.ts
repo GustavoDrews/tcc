@@ -1,5 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { generateKeyPairSync, sign } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { request as httpsRequest } from "node:https";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createPublicClient, createWalletClient, getAddress, http, parseEventLogs, stringToHex, type Abi, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { anvil } from "viem/chains";
@@ -26,6 +30,51 @@ const ownerClient = createWalletClient({ account: owner, chain: anvil, transport
 let registryAddress: `0x${string}`;
 let server: ReturnType<typeof createOracleServer>;
 let serverUrl: string;
+let certificateDirectory: string;
+let caCertificate: string;
+let untrustedCaCertificate: string;
+
+function postJson(url: string, payload: unknown, ca = caCertificate): Promise<{ status: number; json: <T>() => Promise<T> }> {
+    return new Promise((resolve, reject) => {
+        const request = httpsRequest(url, {
+            method: "POST",
+            ca,
+            headers: { "content-type": "application/json" },
+        }, (response) => {
+            const chunks: Buffer[] = [];
+            response.on("data", (chunk: Buffer) => chunks.push(chunk));
+            response.on("end", () => {
+                const content = Buffer.concat(chunks).toString("utf8");
+                resolve({
+                    status: response.statusCode ?? 0,
+                    json: async <T>() => JSON.parse(content) as T,
+                });
+            });
+        });
+        request.on("error", reject);
+        request.end(JSON.stringify(payload));
+    });
+}
+
+function generateTestCertificates(): { caPath: string; serverCertPath: string; serverKeyPath: string } {
+    certificateDirectory = mkdtempSync(join(tmpdir(), "oracle-tls-"));
+    const caKeyPath = join(certificateDirectory, "ca.key");
+    const caPath = join(certificateDirectory, "ca.crt");
+    const untrustedCaPath = join(certificateDirectory, "untrusted-ca.crt");
+    const serverKeyPath = join(certificateDirectory, "server.key");
+    const serverCsrPath = join(certificateDirectory, "server.csr");
+    const serverCertPath = join(certificateDirectory, "server.crt");
+    const extensionsPath = join(certificateDirectory, "server.ext");
+
+    execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", caKeyPath, "-out", caPath, "-subj", "/CN=Oracle integration CA", "-days", "1"], { stdio: "ignore" });
+    execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", join(certificateDirectory, "untrusted-ca.key"), "-out", untrustedCaPath, "-subj", "/CN=Untrusted integration CA", "-days", "1"], { stdio: "ignore" });
+    execFileSync("openssl", ["req", "-newkey", "rsa:2048", "-nodes", "-keyout", serverKeyPath, "-out", serverCsrPath, "-subj", "/CN=127.0.0.1"], { stdio: "ignore" });
+    writeFileSync(extensionsPath, "subjectAltName=IP:127.0.0.1\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n");
+    execFileSync("openssl", ["x509", "-req", "-in", serverCsrPath, "-CA", caPath, "-CAkey", caKeyPath, "-CAcreateserial", "-out", serverCertPath, "-days", "1", "-sha256", "-extfile", extensionsPath], { stdio: "ignore" });
+    caCertificate = readFileSync(caPath, "utf8");
+    untrustedCaCertificate = readFileSync(untrustedCaPath, "utf8");
+    return { caPath, serverCertPath, serverKeyPath };
+}
 
 function signedPayload<T extends Record<string, unknown>>(payload: T): T & { signature: string } {
     const signatureInput = {
@@ -52,6 +101,7 @@ async function writeAndWait(request: Parameters<typeof ownerClient.writeContract
 
 testSuite("Oracle Anvil integration", () => {
     beforeAll(async () => {
+        const certificates = generateTestCertificates();
         const deploymentHash = await ownerClient.deployContract({ abi: artifact.abi, bytecode: artifact.bytecode.object as Hex });
         const deployment = await publicClient.waitForTransactionReceipt({ hash: deploymentHash });
         if (!deployment.contractAddress) throw new Error("EnergyRegistry deployment returned no address");
@@ -73,18 +123,22 @@ testSuite("Oracle Anvil integration", () => {
             privateKey: oracleKey,
             registryAddress: getAddress(registryAddress),
             port: 0,
+            bindHost: "127.0.0.1",
+            tlsCertPath: certificates.serverCertPath,
+            tlsKeyPath: certificates.serverKeyPath,
             devices: new Map([["ESP-001", { meterId: 1n, publicKey: devicePublicKey }]]),
         };
         server = createOracleServer(config);
         await new Promise<void>((resolve) => server.listen(0, resolve));
         const address = server.address();
         if (!address || typeof address === "string") throw new Error("Oracle server did not expose a port");
-        serverUrl = `http://127.0.0.1:${address.port}`;
+        serverUrl = `https://127.0.0.1:${address.port}`;
     });
 
     afterAll(async () => {
         if (!server) return;
         await new Promise<void>((resolve, reject) => server?.close((error) => (error ? reject(error) : resolve())));
+        if (certificateDirectory) rmSync(certificateDirectory, { recursive: true, force: true });
     });
 
     it("publishes normal reading and persists tamper=false on-chain", async () => {
@@ -102,12 +156,8 @@ testSuite("Oracle Anvil integration", () => {
             tamperDetected: false,
         });
 
-        const response = await fetch(`${serverUrl}/readings`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(payload),
-        });
-        const body = await response.json() as { success: boolean; transactionHash?: string; error?: string };
+        const response = await postJson(`${serverUrl}/readings`, payload);
+        const body = await response.json<{ success: boolean; transactionHash?: string; error?: string }>();
         expect(response.status).toBe(201);
         expect(body.success).toBe(true);
         expect(body.transactionHash).toMatch(/^0x[0-9a-fA-F]{64}$/);
@@ -140,6 +190,10 @@ testSuite("Oracle Anvil integration", () => {
         expect(reading.dataHash).toBe(expectedHash);
     });
 
+    it("rejects a client that does not trust the Oracle CA", async () => {
+        await expect(postJson(`${serverUrl}/readings`, { probe: true }, untrustedCaCertificate)).rejects.toThrow();
+    });
+
     it("publishes tamper detection and records both tamper events", async () => {
         const block = await publicClient.getBlock();
         const payload = signedPayload({
@@ -155,12 +209,8 @@ testSuite("Oracle Anvil integration", () => {
             tamperDetected: true,
         });
 
-        const response = await fetch(`${serverUrl}/readings`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(payload),
-        });
-        const body = await response.json() as { success: boolean; transactionHash?: string };
+        const response = await postJson(`${serverUrl}/readings`, payload);
+        const body = await response.json<{ success: boolean; transactionHash?: string }>();
         expect(response.status).toBe(201);
         expect(body.success).toBe(true);
 
@@ -196,11 +246,7 @@ testSuite("Oracle Anvil integration", () => {
             tamperDetected: false,
         });
 
-        const response = await fetch(`${serverUrl}/readings`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(payload),
-        });
+        const response = await postJson(`${serverUrl}/readings`, payload);
         expect(response.status).toBe(502);
 
         const reading = await publicClient.readContract({
@@ -214,42 +260,26 @@ testSuite("Oracle Anvil integration", () => {
     });
 
     it("rejects unknown meters before sending a transaction", async () => {
-        const response = await fetch(`${serverUrl}/readings`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(signedPayload({ meterId: 999, deviceId: "ESP-001", sequence: 2, timestamp: 2, voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: false })),
-        });
+        const response = await postJson(`${serverUrl}/readings`, signedPayload({ meterId: 999, deviceId: "ESP-001", sequence: 2, timestamp: 2, voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: false }));
         expect(response.status).toBe(422);
     });
 
     it("rejects inactive meters before sending a transaction", async () => {
         const block = await publicClient.getBlock();
-        const response = await fetch(`${serverUrl}/readings`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(signedPayload({ meterId: 2, deviceId: "ESP-002", sequence: 1, timestamp: Number(block.timestamp), voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: false })),
-        });
+        const response = await postJson(`${serverUrl}/readings`, signedPayload({ meterId: 2, deviceId: "ESP-002", sequence: 1, timestamp: Number(block.timestamp), voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: false }));
         expect(response.status).toBe(422);
     });
 
     it("returns blockchain error for a non-increasing sequence", async () => {
         const block = await publicClient.getBlock();
-        const response = await fetch(`${serverUrl}/readings`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(signedPayload({ meterId: 1, deviceId: "ESP-001", sequence: 1, timestamp: Number(block.timestamp), voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: true })),
-        });
+        const response = await postJson(`${serverUrl}/readings`, signedPayload({ meterId: 1, deviceId: "ESP-001", sequence: 1, timestamp: Number(block.timestamp), voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: true }));
         expect(response.status).toBe(409);
     });
 
     it("returns authorization error after Oracle is revoked", async () => {
         await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "revokeOracle", args: [oracle.address] });
         const block = await publicClient.getBlock();
-        const response = await fetch(`${serverUrl}/readings`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(signedPayload({ meterId: 1, deviceId: "ESP-001", sequence: 2, timestamp: Number(block.timestamp), voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: true })),
-        });
+        const response = await postJson(`${serverUrl}/readings`, signedPayload({ meterId: 1, deviceId: "ESP-001", sequence: 2, timestamp: Number(block.timestamp), voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: true }));
         expect(response.status).toBe(502);
     });
 });

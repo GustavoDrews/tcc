@@ -1,5 +1,16 @@
 # Protocolo ESP32 -> Oracle
 
+## Transporte TLS
+
+O endpoint oficial e `POST https://<oracle-host>:<port>/readings`. O Oracle usa certificado TLS
+emitido por uma CA local no desenvolvimento; a ESP32 incorpora somente o certificado publico dessa
+CA como trust anchor. A ESP32 valida cadeia, validade temporal e SAN do host/IP antes de enviar o
+payload. Certificado invalido, CA incorreta, hostname/IP divergente ou horario NTP indisponivel
+impedem o POST.
+
+TLS protege confidencialidade, integridade do canal e autenticacao do servidor. Ele nao autentica a
+medicao como dispositivo: essa funcao continua sendo de canonical serialization, SHA-256 e Ed25519.
+
 ## Identidade
 
 Cada dispositivo possui `deviceId` lógico, `meterId` on-chain e public key Ed25519.

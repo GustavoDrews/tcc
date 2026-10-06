@@ -11,10 +11,12 @@ broadcast/
 firmware/**/.pio/
 firmware/**/.vscode/
 firmware/esp32/src/secrets.h
+firmware/esp32/src/tls_ca.h
 
 # Node
 node_modules/
 services/oracle/dist/
+services/oracle/certs/
 
 # Dotenv file
 .env

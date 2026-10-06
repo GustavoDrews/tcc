@@ -7,6 +7,12 @@
 #include "secrets.h"
 #endif
 
+#if __has_include("tls_ca.h")
+#include "tls_ca.h"
+#else
+#include "tls_ca.example.h"
+#endif
+
 #ifndef WIFI_SSID
 #define WIFI_SSID "CHANGE_ME"
 #endif
@@ -23,6 +29,10 @@
 #define ORACLE_PORT 3001
 #endif
 
+#ifndef ORACLE_TLS_SERVER_NAME
+#define ORACLE_TLS_SERVER_NAME ORACLE_HOST
+#endif
+
 namespace Config {
 enum class FirmwareMode {
 	SENSOR_TEST,
@@ -34,9 +44,10 @@ constexpr char deviceId[] = "ESP32-001";
 constexpr uint64_t meterId = 1;
 constexpr uint32_t measurementIntervalMs = 10000;
 constexpr uint32_t httpTimeoutMs = 5000;
+constexpr time_t minimumValidEpoch = 1700000000;
 constexpr char oraclePath[] = "/readings";
 
-constexpr FirmwareMode firmwareMode = FirmwareMode::SENSOR_TEST;
+constexpr FirmwareMode firmwareMode = FirmwareMode::SIMULATION;
 constexpr bool calibrationValid = false;
 constexpr uint8_t voltageAdcPin = 35;
 constexpr uint8_t currentAdcPin = 34;
