@@ -309,6 +309,26 @@ energia
 
 Somente os resultados necessários serão enviados para o Oracle.
 
+## Tamper simulado nesta etapa
+
+O campo `tamperDetected` acompanha cada `Measurement` e percorre o mesmo fluxo criptografico da
+medicao:
+
+```text
+ESP32 -> tamperDetected -> assinatura Ed25519 -> Oracle -> EnergyRegistry
+```
+
+Como ainda nao existe sensor fisico de lacre ou violacao, o estado e simulado por software usando
+comandos do Serial Monitor. `t` alterna o estado e `r` mostra o estado atual. Nenhum GPIO novo,
+componente ou alteracao na fiação dos sensores foi introduzido.
+
+O campo participa da serializacao canonica, do SHA-256 e da assinatura Ed25519. O Oracle verifica
+a assinatura antes de publicar a transacao, e o contrato registra o estado recebido. O contrato
+trata deteccao como estado latched: depois de `true`, uma leitura posterior com `false` e rejeitada.
+
+Esta etapa valida somente o fluxo de software e integridade criptografica. A deteccao fisica sera
+implementada posteriormente com um sensor especifico de lacre/violacao.
+
 Exemplo:
 
 ```json

@@ -38,6 +38,30 @@ Private keys não aparecem no registry.
 
 Campos inteiros também aceitam strings decimais para preservar `uint256`. `powerFactor` varia de 0 a 1000.
 
+## Tamper simulado
+
+Nesta etapa, a ESP32 ainda nao possui sensor fisico de lacre. O estado `tamperDetected` e fornecido
+por um simulador controlado pelo Serial Monitor: `t` alterna o estado e `r` mostra o estado atual.
+O estado inicial e `false`.
+
+O fluxo completo e:
+
+```text
+ESP32
+  -> tamperDetected
+  -> Measurement
+  -> canonical serialization
+  -> SHA-256
+  -> assinatura Ed25519
+  -> Oracle
+  -> EnergyRegistry
+```
+
+`tamperDetected` faz parte da mesma mensagem assinada e do `dataHash` enviado ao contrato. Alterar
+somente esse campo sem gerar nova assinatura invalida a leitura. A simulacao nao representa
+deteccao fisica real; futuramente `TamperSimulator` sera substituido por uma fonte fisica, sem
+alterar o restante do fluxo.
+
 ## Canonical serialization e assinatura
 
 Construir UTF-8 ASCII sem JSON, usando ordem fixa, `\n` entre linhas e sem newline final:

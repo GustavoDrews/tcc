@@ -50,6 +50,26 @@ Coleta sensores em `RawMeasurement`, converte usando `CalibrationConfig`, assina
 
 Nesse estado nao cria nem envia `Measurement` oficial, nao envia Oracle e nao envia blockchain.
 
+## Tamper simulation
+
+Ainda nao existe sensor fisico de lacre ou violacao. Nesta etapa, `tamperDetected` vem de um
+simulador de software, sem GPIO novo e sem alterar a fiação, o ZMPT101B ou o ZMCT103C.
+
+No Serial Monitor:
+
+```text
+t -> alterna NORMAL/DETECTED
+r -> mostra o estado atual
+```
+
+O estado inicial e `false` e aparece como `[TAMPER] State: NORMAL`. O estado atual e copiado para
+`Measurement`, incluido na serializacao canonica e protegido pelo mesmo SHA-256 e assinatura
+Ed25519 da medicao. A implementacao usa `TamperSource`, portanto um sensor fisico futuro podera
+substituir `TamperSimulator` sem alterar `Measurement`, protocolo, assinatura ou Oracle.
+
+Esta simulacao valida o fluxo de integridade, mas nao representa deteccao fisica real. O contrato
+mantem tamper detectado como estado latched e rejeita leituras posteriores com `false`.
+
 ## RAW e calibrated
 
 Valores ADC nao sao automaticamente mV, mA, W ou Wh. A conversao ocorre somente em `convertRawMeasurement`, usando `voltageFactor` e `currentFactor`. Potencia usa produto dos dois fatores. Energia oficial usa somente potencia calibrada. `Measurement` continua contendo campos esperados pelo Oracle; `RawMeasurement` nunca e serializado como payload oficial.
@@ -180,7 +200,7 @@ Use somente porta retornada por `pio device list`.
 ## Firmware Security Roadmap
 
 1. Calibracao dos sensores
-2. Tamper e lacre fisico
+2. Sensor fisico de tamper e lacre
 3. HTTPS/TLS
 4. Enrollment e provisionamento seguro
 5. Protecao avancada da chave

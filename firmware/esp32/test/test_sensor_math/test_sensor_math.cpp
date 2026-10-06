@@ -87,6 +87,15 @@ void test_same_raw_input_and_calibration_are_deterministic() {
     TEST_ASSERT_EQUAL_MEMORY(&first, &second, sizeof(first));
 }
 
+void test_tamper_state_is_propagated_to_measurement() {
+    const RawMeasurement raw = { 7, 0.0, 0.0, 2.0, 3.0, 4.0, 6.0, 0.75, 1.0, true };
+    const CalibrationConfig calibration = { 100.0, 10.0, true };
+    Measurement measurement = {};
+
+    TEST_ASSERT_TRUE(convertRawMeasurement(raw, calibration, measurement));
+    TEST_ASSERT_TRUE(measurement.tamperDetected);
+}
+
 void test_invalid_calibration_blocks_real_transmission_and_conversion() {
     const RawMeasurement raw = { 7, 0.0, 0.0, 2.0, 3.0, 4.0, 6.0, 0.75, 1.0, false };
     const CalibrationConfig calibration = { 100.0, 10.0, false };
@@ -112,6 +121,7 @@ int main() {
     RUN_TEST(test_raw_measurement_is_distinct_from_measurement);
     RUN_TEST(test_calibration_converts_voltage_current_power_and_energy);
     RUN_TEST(test_same_raw_input_and_calibration_are_deterministic);
+    RUN_TEST(test_tamper_state_is_propagated_to_measurement);
     RUN_TEST(test_invalid_calibration_blocks_real_transmission_and_conversion);
     RUN_TEST(test_valid_calibration_allows_real_transmission);
     return UNITY_END();

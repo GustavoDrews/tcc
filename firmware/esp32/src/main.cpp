@@ -8,18 +8,35 @@
 #include "protocol.h"
 #include "sequence_store.h"
 #include "sensors.h"
+#include "tamper_simulator.h"
 #include "transport.h"
 
 namespace {
 Identity identity;
 SequenceStore sequenceStore;
+TamperSimulator tamperSimulator;
+TamperSource &tamperSource = tamperSimulator;
 uint32_t nextMeasurementAt = 0;
+
+void printTamperState() {
+    Serial.printf("[TAMPER] State: %s\n", tamperSource.read() ? "DETECTED" : "NORMAL");
+}
+
+void processTamperSerial() {
+    while (Serial.available() > 0) {
+        const char command = static_cast<char>(Serial.read());
+        if (tamperSource.processCommand(command)) {
+            printTamperState();
+        }
+    }
+}
 }
 
 void setup() {
     Serial.begin(115200);
     delay(500);
     Serial.println("[BOOT] ESP32 starting");
+    printTamperState();
 
     if (!identity.begin()) {
         Serial.println("[IDENTITY] Initialization failed");
@@ -54,6 +71,8 @@ void setup() {
 }
 
 void loop() {
+    processTamperSerial();
+
     if (Config::firmwareMode == Config::FirmwareMode::SENSOR_TEST) {
         runSensorTest();
         return;
@@ -102,6 +121,9 @@ void loop() {
             return;
         }
     }
+    measurement.tamperDetected = tamperSource.read();
+    Serial.printf("[MEASUREMENT] tamperDetected=%s\n",
+                  measurement.tamperDetected ? "true" : "false");
     uint8_t signature[64] = {};
     if (!signReading(sequence, measurement, identity.privateKey(), identity.publicKey(), signature)) {
         Serial.println("[CRYPTO] Signature failed");

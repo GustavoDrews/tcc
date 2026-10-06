@@ -87,19 +87,19 @@ testSuite("Oracle Anvil integration", () => {
         await new Promise<void>((resolve, reject) => server?.close((error) => (error ? reject(error) : resolve())));
     });
 
-    it("publishes HTTP reading and persists exact values/hash on-chain", async () => {
+    it("publishes normal reading and persists tamper=false on-chain", async () => {
         const block = await publicClient.getBlock();
         const payload = signedPayload({
             meterId: 1,
             deviceId: "ESP-001",
             sequence: 1,
-            timestamp: Number(block.timestamp),
+            timestamp: Number(block.timestamp) + 1,
             voltageMv: 220400,
             currentMa: 2310,
             activePowerMw: 498200000,
             energyWh: 15432,
             powerFactor: 979,
-            tamperDetected: true,
+            tamperDetected: false,
         });
 
         const response = await fetch(`${serverUrl}/readings`, {
@@ -130,14 +130,87 @@ testSuite("Oracle Anvil integration", () => {
         expect(reading.energyWh).toBe(15432n);
         expect(reading.powerFactor).toBe(979);
         expect(reading.sequence).toBe(1n);
-        expect(reading.tamperDetected).toBe(true);
+        expect(reading.tamperDetected).toBe(false);
         const expectedHash = await publicClient.readContract({
             address: registryAddress,
             abi: artifact.abi,
             functionName: "computeDataHash",
-            args: [1n, BigInt(payload.timestamp), 220400n, 2310n, 498200000n, 15432n, 979, 1n, true],
+            args: [1n, BigInt(payload.timestamp), 220400n, 2310n, 498200000n, 15432n, 979, 1n, false],
         });
         expect(reading.dataHash).toBe(expectedHash);
+    });
+
+    it("publishes tamper detection and records both tamper events", async () => {
+        const block = await publicClient.getBlock();
+        const payload = signedPayload({
+            meterId: 1,
+            deviceId: "ESP-001",
+            sequence: 2,
+            timestamp: Number(block.timestamp) + 2,
+            voltageMv: 220400,
+            currentMa: 2310,
+            activePowerMw: 498200000,
+            energyWh: 15432,
+            powerFactor: 979,
+            tamperDetected: true,
+        });
+
+        const response = await fetch(`${serverUrl}/readings`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(payload),
+        });
+        const body = await response.json() as { success: boolean; transactionHash?: string };
+        expect(response.status).toBe(201);
+        expect(body.success).toBe(true);
+
+        const receipt = await publicClient.getTransactionReceipt({ hash: body.transactionHash as Hex });
+        const readingEvents = parseEventLogs({ abi: artifact.abi, logs: receipt.logs, eventName: "ReadingRecorded" });
+        const tamperEvents = parseEventLogs({ abi: artifact.abi, logs: receipt.logs, eventName: "TamperDetected" });
+        expect(readingEvents).toHaveLength(1);
+        expect((readingEvents[0] as { args: { tamperDetected: boolean } }).args.tamperDetected).toBe(true);
+        expect(tamperEvents).toHaveLength(1);
+
+        const reading = await publicClient.readContract({
+            address: registryAddress,
+            abi: artifact.abi,
+            functionName: "getLatestReading",
+            args: [1n],
+        }) as { sequence: bigint; tamperDetected: boolean };
+        expect(reading.sequence).toBe(2n);
+        expect(reading.tamperDetected).toBe(true);
+    });
+
+    it("rejects return to normal after tamper is latched", async () => {
+        const block = await publicClient.getBlock();
+        const payload = signedPayload({
+            meterId: 1,
+            deviceId: "ESP-001",
+            sequence: 3,
+            timestamp: Number(block.timestamp) + 3,
+            voltageMv: 220400,
+            currentMa: 2310,
+            activePowerMw: 498200000,
+            energyWh: 15432,
+            powerFactor: 979,
+            tamperDetected: false,
+        });
+
+        const response = await fetch(`${serverUrl}/readings`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(payload),
+        });
+        expect(response.status).toBe(502);
+
+        const reading = await publicClient.readContract({
+            address: registryAddress,
+            abi: artifact.abi,
+            functionName: "getLatestReading",
+            args: [1n],
+        }) as { sequence: bigint; tamperDetected: boolean };
+        expect(reading.sequence).toBe(2n);
+        expect(reading.tamperDetected).toBe(true);
     });
 
     it("rejects unknown meters before sending a transaction", async () => {

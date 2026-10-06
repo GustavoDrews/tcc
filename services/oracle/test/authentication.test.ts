@@ -39,4 +39,31 @@ describe("device authentication", () => {
         const registration: DeviceRegistration = { meterId: 1n, publicKey };
         expect(() => verifyDeviceSignature(changed, registration)).toThrow("invalid device signature");
     });
+
+    it("rejects tamper changes without a new signature", () => {
+        const changed = { ...reading(), tamperDetected: true };
+        const registration: DeviceRegistration = { meterId: 1n, publicKey };
+
+        expect(() => verifyDeviceSignature(changed, registration)).toThrow("invalid device signature");
+    });
+
+    it("rejects a detected tamper payload changed back to normal", () => {
+        const detected = reading();
+        detected.tamperDetected = true;
+        detected.signature = `0x${sign(null, canonicalDigest(detected), keys.privateKey).toString("hex")}`;
+        const changed = { ...detected, tamperDetected: false };
+        const registration: DeviceRegistration = { meterId: 1n, publicKey };
+
+        expect(() => verifyDeviceSignature(changed, registration)).toThrow("invalid device signature");
+    });
+
+    it("produces different signatures for normal and detected tamper states", () => {
+        const normal = reading();
+        const detected = { ...normal, tamperDetected: true };
+
+        const normalSignature = sign(null, canonicalDigest(normal), keys.privateKey);
+        const detectedSignature = sign(null, canonicalDigest(detected), keys.privateKey);
+
+        expect(normalSignature).not.toEqual(detectedSignature);
+    });
 });
