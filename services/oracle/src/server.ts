@@ -1,28 +1,58 @@
 import { readFileSync } from "node:fs";
 import { createServer as createHttpServer, type IncomingMessage, type RequestListener, type ServerResponse } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
+import { TLSSocket } from "node:tls";
 import { verifyDeviceSignature } from "./authentication.js";
 import {
     assertOracleAuthorized,
     assertRegistryAvailable,
     BlockchainError,
     createBlockchain,
+    getDeviceIdentity,
     loadConfig,
+    provisionDevice,
     recordReading,
 } from "./blockchain.js";
-import type { ErrorResponse, OracleConfig, ReadingResponse } from "./types.js";
-import { validateReadingPayload, ValidationError } from "./validation.js";
+import { EnrollmentTokenStore } from "./enrollment-tokens.js";
+import { verifyEnrollmentProof } from "./enrollment.js";
+import type { ErrorResponse, OracleConfig, ReadingResponse, ValidatedEnrollment } from "./types.js";
+import { validateEnrollmentPayload, validateReadingPayload, ValidationError } from "./validation.js";
 
 const maxBodyBytes = 32 * 1024;
 const deviceLocks = new Map<string, Promise<void>>();
 
+class EnrollmentError extends Error {
+    constructor(message: string, public readonly statusCode: number) {
+        super(message);
+        this.name = "EnrollmentError";
+    }
+}
+
 export function createOracleHandler(config: OracleConfig): RequestListener {
     const blockchain = createBlockchain(config);
+    const tokenStore = new EnrollmentTokenStore(config.enrollmentTokenPath);
 
     return async (request, response) => {
         try {
-            if (request.method !== "POST" || request.url !== "/readings") {
+            if (request.method !== "POST" || (request.url !== "/readings" && request.url !== "/enrollment")) {
                 sendJson(response, 404, { success: false, error: "Not found" });
+                return;
+            }
+
+            if (request.url === "/enrollment") {
+                if (!(request.socket instanceof TLSSocket) || !request.socket.encrypted) {
+                    throw new EnrollmentError("enrollment requires HTTPS", 400);
+                }
+                const enrollment = validateEnrollmentPayload(await readJson(request));
+                await withDeviceLock(`meter:${enrollment.meterId}`, async () => {
+                    await enrollDevice(blockchain, tokenStore, enrollment);
+                    sendJson(response, 201, {
+                        success: true,
+                        deviceId: enrollment.deviceId,
+                        meterId: enrollment.meterId.toString(),
+                        provisioned: true,
+                    });
+                });
                 return;
             }
 
@@ -30,13 +60,18 @@ export function createOracleHandler(config: OracleConfig): RequestListener {
             const reading = validateReadingPayload(payload);
             console.log(`[Oracle] Reading received: meter=${reading.meterId} device=${reading.deviceId} sequence=${reading.sequence}`);
 
-            const registration = config.devices.get(reading.deviceId);
-            if (!registration) throw new ValidationError("unknown deviceId");
-            verifyDeviceSignature(reading, registration);
-            console.log(`[Oracle] Device signature verified: device=${reading.deviceId}`);
-
             await withDeviceLock(reading.deviceId, async () => {
                 await assertOracleAuthorized(blockchain);
+                const identity = await getDeviceIdentity(blockchain, reading.meterId);
+                if (identity.deviceId.toLowerCase() !== reading.deviceIdBytes32.toLowerCase()) {
+                    throw new ValidationError("deviceId does not match registered meterId");
+                }
+                if (!identity.active) throw new ValidationError("meter is inactive");
+                if (identity.publicKey === `0x${"00".repeat(32)}`) {
+                    throw new ValidationError("device is not provisioned");
+                }
+                verifyDeviceSignature(reading, identity.publicKey);
+                console.log(`[Oracle] Device signature verified: device=${reading.deviceId}`);
                 console.log("[Oracle] Sending transaction...");
                 const result = await recordReading(blockchain, reading);
                 console.log(`[Oracle] Transaction confirmed: ${result.transactionHash}`);
@@ -50,13 +85,40 @@ export function createOracleHandler(config: OracleConfig): RequestListener {
                 sendJson(response, 201, body);
             });
         } catch (error) {
-            const status = error instanceof ValidationError ? 422 : error instanceof BlockchainError ? error.statusCode : 400;
+            const status = error instanceof EnrollmentError ? error.statusCode
+                : error instanceof ValidationError ? 422
+                    : error instanceof BlockchainError ? error.statusCode : 400;
             const message = error instanceof Error ? error.message : "Unexpected request error";
             const body: ErrorResponse = { success: false, error: message };
             sendJson(response, status, body);
             console.error(`[Oracle] Request failed: ${message}`);
         }
     };
+}
+
+async function enrollDevice(
+    blockchain: ReturnType<typeof createBlockchain>,
+    tokenStore: EnrollmentTokenStore,
+    enrollment: ValidatedEnrollment,
+): Promise<void> {
+    const token = tokenStore.find(enrollment.enrollmentToken);
+    if (!token) throw new EnrollmentError("enrollment token is invalid, expired, or already used", 401);
+    if (token.meterId !== enrollment.meterId) throw new ValidationError("enrollment token does not match meterId");
+
+    const identity = await getDeviceIdentity(blockchain, enrollment.meterId);
+    if (!identity.active) throw new ValidationError("meter is inactive");
+    if (identity.deviceId.toLowerCase() !== enrollment.deviceIdBytes32.toLowerCase()) {
+        throw new ValidationError("deviceId does not match registered meterId");
+    }
+    if (identity.publicKey !== `0x${"00".repeat(32)}`) {
+        throw new EnrollmentError("meter is already provisioned", 409);
+    }
+
+    verifyEnrollmentProof(enrollment);
+    await assertOracleAuthorized(blockchain);
+    await provisionDevice(blockchain, enrollment.meterId, enrollment.publicKey);
+    tokenStore.consume(enrollment.enrollmentToken);
+    console.log(`[Oracle] Device provisioned: meter=${enrollment.meterId} device=${enrollment.deviceId}`);
 }
 
 export function createOracleHttpServer(config: OracleConfig) {
@@ -103,7 +165,7 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
     }
 }
 
-function sendJson(response: ServerResponse, statusCode: number, body: ReadingResponse | ErrorResponse | { success: false; error: string }) {
+function sendJson(response: ServerResponse, statusCode: number, body: ReadingResponse | ErrorResponse | { success: true; deviceId: string; meterId: string; provisioned: true } | { success: false; error: string }) {
     const content = JSON.stringify(body);
     response.writeHead(statusCode, {
         "content-type": "application/json; charset=utf-8",

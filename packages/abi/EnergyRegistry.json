@@ -323,6 +323,11 @@
             "internalType": "bytes32"
           },
           {
+            "name": "publicKey",
+            "type": "bytes32",
+            "internalType": "bytes32"
+          },
+          {
             "name": "active",
             "type": "bool",
             "internalType": "bool"
@@ -449,6 +454,44 @@
   },
   {
     "type": "function",
+    "name": "meterForDeviceId",
+    "inputs": [
+      {
+        "name": "",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "meterForPublicKey",
+    "inputs": [
+      {
+        "name": "",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "nextMeterId",
     "inputs": [],
     "outputs": [
@@ -492,6 +535,24 @@
       }
     ],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "provisionDevice",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "publicKey",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
@@ -679,6 +740,31 @@
       },
       {
         "name": "deviceIdentity",
+        "type": "bytes32",
+        "indexed": false,
+        "internalType": "bytes32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "DeviceProvisioned",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "deviceId",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "publicKey",
         "type": "bytes32",
         "indexed": false,
         "internalType": "bytes32"
@@ -927,6 +1013,16 @@
   },
   {
     "type": "error",
+    "name": "DeviceAlreadyProvisioned",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "DeviceAlreadyRegistered",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "FirmwareAlreadyAuthorized",
     "inputs": []
   },
@@ -978,6 +1074,11 @@
   {
     "type": "error",
     "name": "PowerFactorInvalid",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "PublicKeyAlreadyRegistered",
     "inputs": []
   },
   {

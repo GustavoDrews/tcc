@@ -40,17 +40,23 @@ ORACLE_PORT=3001
 ORACLE_BIND_HOST=0.0.0.0
 TLS_CERT_PATH=./certs/server.crt
 TLS_KEY_PATH=./certs/server.key
-ORACLE_DEVICE_REGISTRY_PATH=./devices.json
+ORACLE_ENROLLMENT_TOKEN_PATH=./data/enrollment-tokens.json
+ORACLE_ENROLLMENT_TOKEN_TTL_SECONDS=900
 ```
 
 `ORACLE_PRIVATE_KEY` is never logged or returned. The wallet address is printed at startup.
 
-Copy `devices.example.json` to `devices.json` and replace its public key with the key printed by the ESP32.
-The registry contains no private keys and maps `deviceId` to `meterId` and Ed25519 public key.
+### Fonte de verdade da identidade
+
+`EnergyRegistry` is the permanent source of truth for `meterId`, `deviceId`, Ed25519 `publicKey`, and active status. The owner registers a meter/device ID; an authorized Oracle writes its first public key using `provisionDevice`. Oracle reads the current meter directly from the contract for every enrollment and reading. It does not keep an identity registry or cache.
+
+`deviceIdentity` is an existing administrative field and is not the Ed25519 public key. The contract's `publicKey == bytes32(0)` means `UNPROVISIONED`; a nonzero key means `PROVISIONED`. Provisioning is immutable through this interface. To change identity in development, deploy a fresh contract and enroll a fresh device identity.
+
+Enrollment tokens are temporary bootstrap credentials, not a device registry. The CLI stores only SHA-256 token hashes, meter IDs and expiration timestamps in `services/oracle/data/enrollment-tokens.json`; the directory is ignored by Git. Default validity is 900 seconds. Creating a new token for a meter invalidates its previous pending token. The token is removed after the confirmed on-chain provisioning transaction.
 
 Numeric reading fields may be JSON safe integers or decimal strings. Decimal strings are recommended for values that may exceed JavaScript's safe integer range.
 
-The request includes `meterId` because the current contract has no `deviceId -> meterId` lookup. `deviceId` is encoded as UTF-8 into 32 bytes and must match the registered meter.
+The request includes `meterId`; Oracle verifies that the presented `deviceId` matches the meter's on-chain `bytes32` value. A device ID is a label, not an authenticator: readings are accepted only when their Ed25519 signature verifies against the on-chain public key and the meter is active and provisioned.
 
 The endpoint is HTTPS only. The server certificate must contain a SAN matching every address used by the ESP32. If the LAN IP changes, regenerate the certificate with a new `CERT_SAN` value.
 
@@ -85,7 +91,7 @@ Set the deployed address in `ENERGY_REGISTRY_ADDRESS`. Set Oracle private key to
 cast wallet address --private-key "$ORACLE_PRIVATE_KEY"
 ```
 
-The owner must authorize that address. The owner must also register a meter and configure authorized firmware before readings can be recorded:
+The owner must authorize that address. The owner must also register a meter and configure authorized firmware before readings can be recorded. Use the exact device ID expected by firmware:
 
 ```sh
 cast send "$ENERGY_REGISTRY_ADDRESS" \
@@ -94,12 +100,12 @@ cast send "$ENERGY_REGISTRY_ADDRESS" \
 
 cast send "$ENERGY_REGISTRY_ADDRESS" \
   "registerMeter(bytes32,bytes32)" \
-  "$(cast to-bytes32 ESP-001)" "$(cast to-bytes32 identity-001)" \
+  "$(cast format-bytes32-string ESP-001)" "$(cast format-bytes32-string identity-001)" \
   --private-key "$ANVIL_OWNER_KEY" --rpc-url http://127.0.0.1:8545
 
 cast send "$ENERGY_REGISTRY_ADDRESS" \
   "registerFirmware(uint256,bytes32,uint256)" 1 \
-  "$(cast to-bytes32 firmware-1)" 1 \
+  "$(cast format-bytes32-string firmware-1)" 1 \
   --private-key "$ANVIL_OWNER_KEY" --rpc-url http://127.0.0.1:8545
 
 cast send "$ENERGY_REGISTRY_ADDRESS" \
@@ -120,6 +126,18 @@ npm run dev
 ```
 
 Expected startup logs include HTTPS bind address, Oracle wallet and contract address, never private keys.
+
+### Enroll an ESP32
+
+With the Oracle running and its account authorized, create a one-time token:
+
+```sh
+npm run enrollment:create -- --meter-id 1
+```
+
+The command rejects missing, inactive or already-provisioned meters. It prints a 256-bit token once. In the ESP32 Serial Monitor, send `e:<token>` followed by Enter. The device sends `deviceId`, `meterId`, its existing Ed25519 public key, token and an Ed25519 proof of possession to `POST /enrollment` over verified HTTPS. Private key is never sent. Oracle checks token/expiry, on-chain meter state and device ID, proof signature and Oracle authorization, then calls `provisionDevice`; token is consumed after the receipt succeeds. Firmware stores `PROVISIONED` in NVS only after HTTP 201 and reuses the same key after reboot.
+
+Use a newly deployed development contract and deliberately erased ESP32 NVS to reset a prototype. Both sides must be reset together; clearing the device key while retaining its on-chain registration makes enrollment with the new key correctly fail. There is no production identity-reset operation.
 
 ## Submit reading
 
@@ -180,7 +198,7 @@ Validation tests run without a blockchain:
 npm test
 ```
 
-The integration suite uses the real Anvil RPC, deploys `EnergyRegistry`, configures a meter and firmware, starts the HTTPS server with ephemeral certificates, and verifies the receipt, event, hash, and stored reading:
+The integration suite uses the real Anvil RPC, deploys `EnergyRegistry`, configures meters and firmware, starts HTTPS with ephemeral certificates, verifies one-time enrollment and on-chain identity, then verifies reading receipts, events, hash and stored reading:
 
 ```sh
 cd ../../contracts
@@ -191,7 +209,7 @@ npm run test:integration
 
 Anvil must already be running on `http://127.0.0.1:8545`. The integration test uses Anvil's first two default private keys and does not modify contract source files.
 
-The integration suite also verifies that an untrusted CA fails the TLS handshake before `POST /readings` reaches the Oracle. Plain `http://` on port `3001` is not supported.
+The integration suite also verifies expired/reused token rejection, key replacement rejection, plain HTTP rejection and an untrusted CA failure before the request reaches Oracle. Plain `http://` is not supported.
 
 ## Troubleshooting
 
@@ -208,4 +226,4 @@ The integration suite also verifies that an untrusted CA fails the TLS handshake
 
 TLS authenticates the Oracle server and protects confidentiality and transport integrity. Ed25519 plus canonical serialization and SHA-256 authenticate the device measurement itself. TLS does not replace device signatures.
 
-Development uses a local CA and LAN certificate. Production requires trusted certificate issuance, key protection and rotation. This stage does not implement mTLS, secure enrollment, Secure Boot, Flash Encryption, secure OTA, anti-rollback or physical private-key protection.
+Development uses a local CA and LAN certificate. Production requires trusted certificate issuance and key protection. Enrollment establishes an on-chain Ed25519 identity, but does not protect against physical private-key extraction or malicious firmware. This stage does not implement mTLS, Secure Boot, Flash Encryption, secure OTA, anti-rollback or secure-element storage. The identity/provisioning flow leaves room for a future client certificate without implementing mTLS now.

@@ -1,6 +1,5 @@
 import energyRegistryAbiJson from "@tcc/abi/EnergyRegistry.json" with { type: "json" };
 import "dotenv/config";
-import { readFileSync } from "node:fs";
 import {
     createPublicClient,
     createWalletClient,
@@ -17,7 +16,7 @@ import {
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { anvil } from "viem/chains";
-import type { DeviceRegistration, OracleConfig, ValidatedReading } from "./types.js";
+import type { OracleConfig, ValidatedReading } from "./types.js";
 
 const energyRegistryAbi = energyRegistryAbiJson as Abi;
 const dataHashParameters = parseAbiParameters(
@@ -27,6 +26,7 @@ const dataHashParameters = parseAbiParameters(
 interface MeterState {
     id: bigint;
     deviceId: Hex;
+    publicKey: Hex;
     active: boolean;
     firmwareVersion: bigint;
     tamperDetected: boolean;
@@ -54,7 +54,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): OracleConfig {
     const bindHost = env.ORACLE_BIND_HOST?.trim() || "0.0.0.0";
     const tlsCertPath = env.TLS_CERT_PATH?.trim();
     const tlsKeyPath = env.TLS_KEY_PATH?.trim();
-    const devicesPath = env.ORACLE_DEVICE_REGISTRY_PATH?.trim();
+    const enrollmentTokenPath = env.ORACLE_ENROLLMENT_TOKEN_PATH?.trim() || "./data/enrollment-tokens.json";
+    const enrollmentTokenTtlSeconds = Number(env.ORACLE_ENROLLMENT_TOKEN_TTL_SECONDS?.trim() || "900");
 
     if (!rpcUrl) throw new Error("Missing required configuration: ORACLE_RPC_URL");
     if (!privateKey || !/^0x[0-9a-fA-F]{64}$/.test(privateKey)) {
@@ -71,7 +72,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): OracleConfig {
     if (!bindHost) throw new Error("ORACLE_BIND_HOST must not be empty");
     if (!tlsCertPath) throw new Error("Missing required configuration: TLS_CERT_PATH");
     if (!tlsKeyPath) throw new Error("Missing required configuration: TLS_KEY_PATH");
-    if (!devicesPath) throw new Error("Missing required configuration: ORACLE_DEVICE_REGISTRY_PATH");
+    if (!Number.isSafeInteger(enrollmentTokenTtlSeconds) || enrollmentTokenTtlSeconds < 1) {
+        throw new Error("ORACLE_ENROLLMENT_TOKEN_TTL_SECONDS must be a positive integer");
+    }
 
     return {
         rpcUrl,
@@ -81,36 +84,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): OracleConfig {
         bindHost,
         tlsCertPath,
         tlsKeyPath,
-        devices: loadDeviceRegistry(devicesPath),
+        enrollmentTokenPath,
+        enrollmentTokenTtlSeconds,
     };
-}
-
-function loadDeviceRegistry(path: string): Map<string, DeviceRegistration> {
-    let entries: unknown;
-    try {
-        entries = JSON.parse(readFileSync(path, "utf8"));
-    } catch (error) {
-        throw new Error(`Unable to read device registry: ${formatError(error)}`);
-    }
-    if (entries === null || typeof entries !== "object" || Array.isArray(entries)) {
-        throw new Error("Device registry must be a JSON object");
-    }
-
-    const registry = new Map<string, DeviceRegistration>();
-    for (const [deviceId, value] of Object.entries(entries)) {
-        if (value === null || typeof value !== "object" || Array.isArray(value)) {
-            throw new Error(`Invalid device registry entry: ${deviceId}`);
-        }
-        const entry = value as { meterId?: unknown; publicKey?: unknown };
-        if (typeof entry.meterId !== "string" || !/^\d+$/.test(entry.meterId) || BigInt(entry.meterId) === 0n) {
-            throw new Error(`Invalid meterId for registered device: ${deviceId}`);
-        }
-        if (typeof entry.publicKey !== "string") {
-            throw new Error(`Missing publicKey for registered device: ${deviceId}`);
-        }
-        registry.set(deviceId, { meterId: BigInt(entry.meterId), publicKey: entry.publicKey });
-    }
-    return registry;
 }
 
 export function createBlockchain(config: OracleConfig) {
@@ -160,11 +136,12 @@ export async function recordReading(
     blockchain: ReturnType<typeof createBlockchain>,
     reading: ValidatedReading,
 ): Promise<RecordedReading> {
-    const meter = await readMeter(blockchain, reading.meterId);
+    const meter = await getDeviceIdentity(blockchain, reading.meterId);
     if (meter.deviceId.toLowerCase() !== reading.deviceIdBytes32.toLowerCase()) {
-        throw new BlockchainError("deviceId does not match the configured meter", 422);
+        throw new BlockchainError("deviceId does not match the registered meter", 422);
     }
     if (!meter.active) throw new BlockchainError("meter is inactive", 422);
+    if (meter.publicKey === `0x${"00".repeat(32)}`) throw new BlockchainError("device is not provisioned", 422);
     if (meter.firmwareVersion === 0n) throw new BlockchainError("meter has no firmware configured", 422);
     if (reading.sequence <= meter.lastSequence) {
         throw new BlockchainError("sequence was already accepted", 409);
@@ -218,7 +195,7 @@ export async function recordReading(
     }
 }
 
-async function readMeter(
+export async function getDeviceIdentity(
     blockchain: ReturnType<typeof createBlockchain>,
     meterId: bigint,
 ): Promise<MeterState> {
@@ -232,6 +209,31 @@ async function readMeter(
         return meter as MeterState;
     } catch (error) {
         throw new BlockchainError(`Unable to read meter ${meterId}: ${formatError(error)}`, 422);
+    }
+}
+
+export async function provisionDevice(
+    blockchain: ReturnType<typeof createBlockchain>,
+    meterId: bigint,
+    publicKey: Hex,
+): Promise<Hash> {
+    try {
+        const { request } = await blockchain.walletClient.simulateContract({
+            address: blockchain.registryAddress,
+            abi: energyRegistryAbi,
+            functionName: "provisionDevice",
+            account: blockchain.account,
+            args: [meterId, publicKey],
+        });
+        const transactionHash = await blockchain.walletClient.writeContract(request);
+        const receipt = await blockchain.publicClient.waitForTransactionReceipt({ hash: transactionHash });
+        if (receipt.status !== "success") {
+            throw new BlockchainError(`EnergyRegistry enrollment transaction reverted: ${transactionHash}`);
+        }
+        return transactionHash;
+    } catch (error) {
+        if (error instanceof BlockchainError) throw error;
+        throw new BlockchainError(`EnergyRegistry rejected enrollment: ${formatError(error)}`);
     }
 }
 

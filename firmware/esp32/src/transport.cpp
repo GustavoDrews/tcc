@@ -23,7 +23,8 @@ bool connectWiFi() {
     return true;
 }
 
-int postReading(const String &payload) {
+namespace {
+int postPayload(const char *path, const String &payload) {
     if (time(nullptr) < Config::minimumValidEpoch) {
         Serial.println("[NTP] Time is not synchronized; TLS send skipped");
         return -1002;
@@ -47,9 +48,9 @@ int postReading(const String &payload) {
     }
     Serial.println("[TLS] Certificate verified");
 
-    Serial.println("[HTTP] POST /readings over HTTPS");
+    Serial.printf("[HTTP] POST %s over HTTPS\n", path);
     client.print("POST ");
-    client.print(Config::oraclePath);
+    client.print(path);
     client.print(" HTTP/1.1\r\nHost: ");
     client.print(ORACLE_TLS_SERVER_NAME);
     client.print(":");
@@ -71,4 +72,13 @@ int postReading(const String &payload) {
     }
     client.stop();
     return status;
+}
+}
+
+int postReading(const String &payload) {
+    return postPayload(Config::oraclePath, payload);
+}
+
+int postEnrollment(const String &payload) {
+    return postPayload(Config::enrollmentPath, payload);
 }

@@ -46,6 +46,7 @@ constexpr uint32_t measurementIntervalMs = 10000;
 constexpr uint32_t httpTimeoutMs = 5000;
 constexpr time_t minimumValidEpoch = 1700000000;
 constexpr char oraclePath[] = "/readings";
+constexpr char enrollmentPath[] = "/enrollment";
 
 constexpr FirmwareMode firmwareMode = FirmwareMode::SIMULATION;
 constexpr bool calibrationValid = false;

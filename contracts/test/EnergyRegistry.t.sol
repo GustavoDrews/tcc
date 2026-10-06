@@ -14,6 +14,11 @@ contract EnergyRegistryTest is Test {
         uint256 indexed meterId,
         bytes32 deviceIdentity
     );
+    event DeviceProvisioned(
+        uint256 indexed meterId,
+        bytes32 indexed deviceId,
+        bytes32 publicKey
+    );
     event FirmwareRevoked(uint256 indexed version);
 
     EnergyRegistry private registry;
@@ -40,6 +45,7 @@ contract EnergyRegistryTest is Test {
 
         assertTrue(meter.active);
         assertEq(meter.deviceId, bytes32("ESP-001"));
+        assertEq(meter.publicKey, bytes32(0));
         assertEq(meter.firmwareVersion, 1);
         assertTrue(firmware.authorized);
         assertEq(firmware.firmwareHash, bytes32("firmware-1"));
@@ -49,6 +55,10 @@ contract EnergyRegistryTest is Test {
         vm.prank(stranger);
         vm.expectRevert(EnergyRegistry.NotOwner.selector);
         registry.authorizeOracle(stranger);
+
+        vm.prank(stranger);
+        vm.expectRevert(EnergyRegistry.OracleNotAuthorized.selector);
+        registry.provisionDevice(meterId, bytes32("public-key-1"));
 
         vm.prank(stranger);
         vm.expectRevert(EnergyRegistry.OracleNotAuthorized.selector);
@@ -80,6 +90,61 @@ contract EnergyRegistryTest is Test {
             false,
             bytes32(0)
         );
+    }
+
+    function test_OracleCanProvisionMeterOnce() public {
+        bytes32 publicKey = bytes32("public-key-1");
+        vm.expectEmit(true, true, false, true);
+        emit DeviceProvisioned(meterId, bytes32("ESP-001"), publicKey);
+
+        vm.prank(oracle);
+        registry.provisionDevice(meterId, publicKey);
+
+        EnergyRegistry.Meter memory meter = registry.getMeter(meterId);
+        assertEq(meter.deviceId, bytes32("ESP-001"));
+        assertEq(meter.publicKey, publicKey);
+        assertEq(registry.meterForDeviceId(bytes32("ESP-001")), meterId);
+        assertEq(registry.meterForPublicKey(publicKey), meterId);
+    }
+
+    function test_ProvisioningRejectsKeyReplacementAndDuplicateKey() public {
+        bytes32 publicKey = bytes32("public-key-1");
+        vm.prank(oracle);
+        registry.provisionDevice(meterId, publicKey);
+
+        vm.prank(oracle);
+        vm.expectRevert(EnergyRegistry.DeviceAlreadyProvisioned.selector);
+        registry.provisionDevice(meterId, bytes32("public-key-2"));
+
+        uint256 secondMeterId = registry.registerMeter(
+            bytes32("ESP-002"),
+            bytes32("identity-002")
+        );
+        vm.prank(oracle);
+        vm.expectRevert(EnergyRegistry.PublicKeyAlreadyRegistered.selector);
+        registry.provisionDevice(secondMeterId, publicKey);
+    }
+
+    function test_RegistrationAndProvisioningRejectConflicts() public {
+        vm.expectRevert(EnergyRegistry.DeviceAlreadyRegistered.selector);
+        registry.registerMeter(bytes32("ESP-001"), bytes32("identity-002"));
+
+        uint256 secondMeterId = registry.registerMeter(
+            bytes32("ESP-002"),
+            bytes32("identity-002")
+        );
+        registry.deactivateMeter(secondMeterId);
+        vm.prank(oracle);
+        vm.expectRevert(EnergyRegistry.MeterInactive.selector);
+        registry.provisionDevice(secondMeterId, bytes32("public-key-2"));
+
+        vm.prank(oracle);
+        vm.expectRevert(EnergyRegistry.ZeroValue.selector);
+        registry.provisionDevice(meterId, bytes32(0));
+
+        vm.prank(oracle);
+        vm.expectRevert(EnergyRegistry.InvalidMeter.selector);
+        registry.provisionDevice(999, bytes32("public-key-3"));
     }
 
     function test_RecordReadingAndCanonicalHash() public {

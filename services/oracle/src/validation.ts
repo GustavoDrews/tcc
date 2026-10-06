@@ -1,5 +1,5 @@
 import { stringToHex } from "viem";
-import type { ValidatedReading } from "./types.js";
+import type { ValidatedEnrollment, ValidatedReading } from "./types.js";
 
 export class ValidationError extends Error {
     constructor(message: string) {
@@ -89,5 +89,38 @@ export function validateReadingPayload(payload: unknown): ValidatedReading {
         powerFactor: input.powerFactor,
         tamperDetected: input.tamperDetected,
         signature: input.signature as string,
+    };
+}
+
+export function validateEnrollmentPayload(payload: unknown): ValidatedEnrollment {
+    if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+        throw new ValidationError("payload must be a JSON object");
+    }
+
+    const input = payload as Record<string, unknown>;
+    if ("privateKey" in input) throw new ValidationError("privateKey is not accepted");
+    for (const field of ["deviceId", "meterId", "publicKey", "enrollmentToken", "proof"]) {
+        if (!(field in input)) throw new ValidationError(`missing field: ${field}`);
+    }
+
+    const deviceId = encodeDeviceId(input.deviceId);
+    const meterId = parseUnsignedInteger(input.meterId, "meterId", { positive: true });
+    if (typeof input.publicKey !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(input.publicKey)) {
+        throw new ValidationError("publicKey must be 0x-prefixed 32-byte hex");
+    }
+    if (typeof input.enrollmentToken !== "string" || !/^[0-9a-fA-F]{64}$/.test(input.enrollmentToken)) {
+        throw new ValidationError("enrollmentToken must be 32-byte hex");
+    }
+    if (typeof input.proof !== "string" || !/^0x[0-9a-fA-F]{128}$/.test(input.proof)) {
+        throw new ValidationError("proof must be a 0x-prefixed 64-byte signature");
+    }
+
+    return {
+        meterId,
+        deviceId: deviceId.text,
+        deviceIdBytes32: deviceId.bytes32,
+        publicKey: input.publicKey as `0x${string}`,
+        enrollmentToken: input.enrollmentToken,
+        proof: input.proof,
     };
 }

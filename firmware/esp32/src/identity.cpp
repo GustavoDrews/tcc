@@ -9,11 +9,14 @@ Preferences preferences;
 constexpr char namespaceName[] = "identity";
 constexpr char privateKeyKey[] = "private";
 constexpr char publicKeyKey[] = "public";
+constexpr char provisionedKey[] = "provisioned";
 }
 
 bool Identity::begin() {
     if (!preferences.begin(namespaceName, false)) return false;
+    if (!provisioning.begin(*this)) return false;
     ready = load();
+    if (!ready && provisioning.isProvisioned()) return false;
     if (!ready) ready = generateAndStore();
     return ready;
 }
@@ -35,6 +38,18 @@ bool Identity::generateAndStore() {
 
 const uint8_t *Identity::privateKey() const { return ready ? privateKeyBytes : nullptr; }
 const uint8_t *Identity::publicKey() const { return ready ? publicKeyBytes : nullptr; }
+bool Identity::isProvisioned() const { return provisioning.isProvisioned(); }
+bool Identity::markProvisioned() { return ready && provisioning.markProvisioned(); }
+
+bool Identity::read(uint8_t &value, bool &found) {
+    found = preferences.isKey(provisionedKey);
+    value = found ? preferences.getUChar(provisionedKey, 0) : 0;
+    return true;
+}
+
+bool Identity::write(uint8_t value) {
+    return preferences.putUChar(provisionedKey, value) == sizeof(value);
+}
 
 void Identity::printPublicIdentity() const {
     Serial.printf("[IDENTITY] Device ID: %s\n", Config::deviceId);

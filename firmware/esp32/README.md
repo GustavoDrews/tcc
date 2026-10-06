@@ -150,7 +150,15 @@ Ed25519 e usado por interoperabilidade ESP32/Node. A ESP32 gera chave na primeir
 
 A private key nao e enviada, serializada ou impressa. NVS nao e secure element.
 
-Apos primeiro boot, copie a public key hexadecimal para `services/oracle/devices.json`, seguindo `devices.example.json`. O registro associa `deviceId` a `meterId` e public key.
+### Enrollment e estado
+
+`EnergyRegistry` e fonte de verdade permanente para `meterId`, `deviceId`, public key Ed25519 e estado ativo. `deviceIdentity` e campo administrativo antigo; nao substitui public key. `publicKey == 0` representa `UNPROVISIONED`; chave registrada representa `PROVISIONED`.
+
+Com Oracle HTTPS em execucao, operador gera token de uso unico com `npm run enrollment:create -- --meter-id 1`. Token tem 256 bits aleatorios, validade configuravel (`ORACLE_ENROLLMENT_TOKEN_TTL_SECONDS`, padrao 900 s) e fica em memoria volatil da ESP32. No Serial Monitor, enviar `e:<token>` e Enter. ESP32 assina transcript `tcc-enrollment-v1` com sua chave ja persistida e envia deviceId, meterId, publicKey, token e prova via HTTPS. Private key nunca entra no payload. Token e removido da RAM e estado `PROVISIONED` gravado em NVS somente apos HTTP 201.
+
+Boots seguintes carregam a mesma private/public key e estado provisionado. Leituras so sao enviadas em `PROVISIONED`; Oracle consulta `EnergyRegistry` a cada leitura e valida assinatura contra a chave oficial. Nao existe mais copia de identidade em arquivo local Oracle.
+
+Reset de desenvolvimento exige redeploy de contrato e apagamento deliberado da NVS/flash do prototipo; faca ambos juntos e gere nova identidade/token. Nao limpar apenas a ESP32 mantendo meter provisionado. Nao existe reset de identidade para producao.
 
 ## Sequence
 
@@ -163,7 +171,7 @@ Antes do handshake, firmware exige horario valido via NTP. `WiFiClientSecure` va
 ```text
 [TLS] Connecting to Oracle 192.168.x.x:3001
 [TLS] Certificate verified
-[HTTP] POST /readings over HTTPS
+[HTTP] POST /enrollment over HTTPS
 [ORACLE] HTTPS response: 201
 ```
 
@@ -207,7 +215,9 @@ Use somente porta retornada por `pio device list`.
 
 - integridade da mensagem;
 - autenticidade do dispositivo via assinatura Ed25519;
-- replay basico atraves de sequence persistente.
+- replay basico atraves de sequence persistente;
+- associacao on-chain entre deviceId, meterId e chave publica;
+- bootstrap controlado por token expiravel e prova de posse.
 
 ### Ainda nao protege
 
@@ -215,7 +225,6 @@ Use somente porta retornada por `pio device list`.
 - firmware malicioso;
 - comprometimento fisico do dispositivo;
 - comprometimento do canal sem a CA correta;
-- enrollment ou provisionamento seguro;
 - Secure Boot;
 - Flash Encryption.
 
@@ -223,10 +232,9 @@ Use somente porta retornada por `pio device list`.
 
 1. Calibracao dos sensores
 2. Sensor fisico de tamper e lacre
-3. Enrollment e provisionamento seguro
-4. Protecao avancada da chave
-5. Secure Boot
-6. Flash Encryption
-7. OTA seguro
-8. Anti-rollback de firmware
-9. Registro de versao e hash do firmware no sistema
+3. Protecao avancada da chave
+4. Secure Boot
+5. Flash Encryption
+6. OTA seguro
+7. Anti-rollback de firmware
+8. Registro de versao e hash do firmware no sistema

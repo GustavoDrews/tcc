@@ -1,6 +1,6 @@
 import { createPublicKey, verify } from "node:crypto";
 import { canonicalDigest } from "./canonical.js";
-import type { DeviceRegistration, ValidatedReading } from "./types.js";
+import type { ValidatedReading } from "./types.js";
 import { ValidationError } from "./validation.js";
 
 const ed25519SpkiPrefix = Buffer.from("302a300506032b6570032100", "hex");
@@ -21,15 +21,12 @@ function publicKeyObject(publicKey: string): ReturnType<typeof createPublicKey> 
     });
 }
 
-export function verifyDeviceSignature(
-    reading: ValidatedReading,
-    registration: DeviceRegistration,
-): void {
-    if (registration.meterId !== reading.meterId) {
-        throw new ValidationError("deviceId does not match registered meterId");
-    }
+export function verifyEd25519Signature(publicKey: string, message: Uint8Array, signatureHex: string, errorMessage: string): void {
+    const signature = decodeHex(signatureHex, "signature", 64);
+    const valid = verify(null, message, publicKeyObject(publicKey), signature);
+    if (!valid) throw new ValidationError(errorMessage);
+}
 
-    const signature = decodeHex(reading.signature, "signature", 64);
-    const valid = verify(null, canonicalDigest(reading), publicKeyObject(registration.publicKey), signature);
-    if (!valid) throw new ValidationError("invalid device signature");
+export function verifyDeviceSignature(reading: ValidatedReading, publicKey: string): void {
+    verifyEd25519Signature(publicKey, canonicalDigest(reading), reading.signature, "invalid device signature");
 }

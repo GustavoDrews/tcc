@@ -29,9 +29,13 @@ export interface ValidatedReading {
     signature: string;
 }
 
-export interface DeviceRegistration {
+export interface ValidatedEnrollment {
     meterId: bigint;
-    publicKey: string;
+    deviceId: string;
+    deviceIdBytes32: Hex;
+    publicKey: Hex;
+    enrollmentToken: string;
+    proof: string;
 }
 
 export interface OracleConfig {
@@ -42,7 +46,8 @@ export interface OracleConfig {
     bindHost: string;
     tlsCertPath: string;
     tlsKeyPath: string;
-    devices: Map<string, DeviceRegistration>;
+    enrollmentTokenPath: string;
+    enrollmentTokenTtlSeconds: number;
 }
 
 export interface ReadingResponse {

@@ -782,7 +782,7 @@ struct Meter {
 }
 ```
 
-Pode incluir futuramente uma referência à chave pública/identidade criptográfica.
+Inclui `publicKey` Ed25519 gravada uma vez por Oracle autorizado via `provisionDevice`; `bytes32(0)` indica `UNPROVISIONED`. Ver seção 48 para o fluxo de enrollment.
 
 ---
 
@@ -1241,7 +1241,8 @@ activateMeter(...)
 deactivateMeter(...)
 
 setDeviceIdentity(...)
-getDeviceIdentity(...)
+getMeter(...)
+provisionDevice(meterId, publicKey)
 
 authorizeOracle(...)
 revokeOracle(...)
@@ -1516,26 +1517,18 @@ O contrato não deve assumir que uma assinatura arbitrária de qualquer algoritm
 
 ---
 
-# 48. Plataforma de provisionamento
+# 48. Enrollment e fonte de verdade da identidade
 
-Deve existir conceitualmente uma plataforma administrativa separada do Smart Contract.
+`EnergyRegistry` e a fonte de verdade permanente para associacao `meterId`, `deviceId`, public key Ed25519 e estado ativo. Oracle e intermediario/validador e consulta o contrato diretamente em enrollment e em cada leitura. `devices.json` foi removido e nao existe registry permanente substituto.
 
-Ela poderá armazenar:
+Owner registra meter/deviceId e autoriza Oracle. O meter inicia `UNPROVISIONED`, indicado por public key zero. Um CLI verifica meter ativo e ainda sem chave, gera token aleatorio de 256 bits, define expiracao configuravel (900 segundos por padrao), imprime-o uma vez e persiste somente hash, meterId e expiracao em storage temporario ignorado pelo Git.
 
-```text
-deviceId
-meterId
-serial
-firmwareVersion
-firmwareHash
 devicePublicKey / identity
-status
-securityVersion
-```
+ESP32 recebe token temporariamente por serial, usa a chave Ed25519 ja persistida para assinar prova de posse e envia `deviceId`, `meterId`, public key, token e prova via HTTPS. Oracle valida token, expiracao, prova e identidade/estado consultados on-chain, chama `provisionDevice` e consome token apos receipt. Reuso e troca de public key sao rejeitados. Firmware persiste `PROVISIONED` em NVS somente apos HTTP 201 e preserva a mesma chave em reboot.
 
-Essa plataforma será responsável pela operação de provisionamento e gestão.
+Storage local guarda apenas bootstrap temporario; nunca associacao permanente. Reset de desenvolvimento requer novo deploy e apagamento deliberado da NVS/flash da ESP32 em conjunto. Nao ha reset/rotacao automatica de identidade nesta etapa.
 
-A blockchain armazenará os dados que precisam de registro e auditoria.
+Esta etapa nao implementa mTLS, Secure Boot, Flash Encryption, OTA seguro, anti-rollback, secure element ou protecao contra extracao fisica da chave. Arquitetura pode receber certificado cliente futuramente sem mudar a fonte de verdade on-chain.
 
 ---
 

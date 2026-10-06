@@ -9,6 +9,9 @@ contract EnergyRegistry {
     error ZeroValue();
     error InvalidMeter();
     error MeterAlreadyRegistered();
+    error DeviceAlreadyRegistered();
+    error DeviceAlreadyProvisioned();
+    error PublicKeyAlreadyRegistered();
     error MeterInactive();
     error FirmwareAlreadyRegistered();
     error FirmwareNotFound();
@@ -28,6 +31,7 @@ contract EnergyRegistry {
         uint256 id;
         bytes32 deviceId;
         bytes32 deviceIdentity;
+        bytes32 publicKey;
         bool active;
         uint256 registeredAt;
         uint256 firmwareVersion;
@@ -62,22 +66,47 @@ contract EnergyRegistry {
 
     mapping(address => bool) public authorizedOracles;
     mapping(uint256 => Meter) private meters;
+    mapping(bytes32 => uint256) public meterForDeviceId;
+    mapping(bytes32 => uint256) public meterForPublicKey;
     mapping(uint256 => Firmware) private firmwares;
     mapping(uint256 => Reading[]) private readings;
     uint256[] private firmwareVersions;
 
-    event MeterRegistered(uint256 indexed meterId, bytes32 indexed deviceId, bytes32 deviceIdentity);
+    event MeterRegistered(
+        uint256 indexed meterId,
+        bytes32 indexed deviceId,
+        bytes32 deviceIdentity
+    );
     event MeterActivated(uint256 indexed meterId);
     event MeterDeactivated(uint256 indexed meterId);
-    event DeviceIdentityUpdated(uint256 indexed meterId, bytes32 deviceIdentity);
+    event DeviceIdentityUpdated(
+        uint256 indexed meterId,
+        bytes32 deviceIdentity
+    );
+    event DeviceProvisioned(
+        uint256 indexed meterId,
+        bytes32 indexed deviceId,
+        bytes32 publicKey
+    );
     event OracleAuthorized(address indexed oracle);
     event OracleRevoked(address indexed oracle);
-    event FirmwareRegistered(uint256 indexed version, bytes32 indexed firmwareHash, uint256 securityVersion);
+    event FirmwareRegistered(
+        uint256 indexed version,
+        bytes32 indexed firmwareHash,
+        uint256 securityVersion
+    );
     event FirmwareAuthorized(uint256 indexed version);
     event FirmwareRevoked(uint256 indexed version);
-    event MeterFirmwareUpdated(uint256 indexed meterId, uint256 indexed version);
+    event MeterFirmwareUpdated(
+        uint256 indexed meterId,
+        uint256 indexed version
+    );
     event ReadingRecorded(
-        uint256 indexed meterId, uint256 indexed sequence, uint256 timestamp, bytes32 dataHash, bool tamperDetected
+        uint256 indexed meterId,
+        uint256 indexed sequence,
+        uint256 timestamp,
+        bytes32 dataHash,
+        bool tamperDetected
     );
     event TamperDetected(uint256 indexed meterId, uint256 timestamp);
     event Paused(address indexed account);
@@ -128,16 +157,22 @@ contract EnergyRegistry {
         emit OracleRevoked(oracle);
     }
 
-    function registerMeter(bytes32 deviceId, bytes32 deviceIdentity) external onlyOwner returns (uint256 meterId) {
+    function registerMeter(
+        bytes32 deviceId,
+        bytes32 deviceIdentity
+    ) external onlyOwner returns (uint256 meterId) {
         if (deviceId == bytes32(0) || deviceIdentity == bytes32(0)) {
             revert ZeroValue();
         }
+        if (meterForDeviceId[deviceId] != 0) revert DeviceAlreadyRegistered();
 
         meterId = nextMeterId++;
+        meterForDeviceId[deviceId] = meterId;
         meters[meterId] = Meter({
             id: meterId,
             deviceId: deviceId,
             deviceIdentity: deviceIdentity,
+            publicKey: bytes32(0),
             active: true,
             registeredAt: block.timestamp,
             firmwareVersion: 0,
@@ -147,6 +182,22 @@ contract EnergyRegistry {
         });
 
         emit MeterRegistered(meterId, deviceId, deviceIdentity);
+    }
+
+    function provisionDevice(
+        uint256 meterId,
+        bytes32 publicKey
+    ) external onlyOracle whenNotPaused {
+        Meter storage meter = _meterOrRevert(meterId);
+        if (!meter.active) revert MeterInactive();
+        if (publicKey == bytes32(0)) revert ZeroValue();
+        if (meter.publicKey != bytes32(0)) revert DeviceAlreadyProvisioned();
+        if (meterForPublicKey[publicKey] != 0)
+            revert PublicKeyAlreadyRegistered();
+
+        meter.publicKey = publicKey;
+        meterForPublicKey[publicKey] = meterId;
+        emit DeviceProvisioned(meterId, meter.deviceId, publicKey);
     }
 
     function activateMeter(uint256 meterId) external onlyOwner {
@@ -161,15 +212,24 @@ contract EnergyRegistry {
         emit MeterDeactivated(meterId);
     }
 
-    function setDeviceIdentity(uint256 meterId, bytes32 deviceIdentity) external onlyOwner {
+    function setDeviceIdentity(
+        uint256 meterId,
+        bytes32 deviceIdentity
+    ) external onlyOwner {
         if (deviceIdentity == bytes32(0)) revert ZeroValue();
         Meter storage meter = _meterOrRevert(meterId);
         meter.deviceIdentity = deviceIdentity;
         emit DeviceIdentityUpdated(meterId, deviceIdentity);
     }
 
-    function registerFirmware(uint256 version, bytes32 firmwareHash, uint256 securityVersion) external onlyOwner {
-        if (version == 0 || firmwareHash == bytes32(0) || securityVersion == 0) {
+    function registerFirmware(
+        uint256 version,
+        bytes32 firmwareHash,
+        uint256 securityVersion
+    ) external onlyOwner {
+        if (
+            version == 0 || firmwareHash == bytes32(0) || securityVersion == 0
+        ) {
             revert ZeroValue();
         }
         if (firmwares[version].registeredAt != 0) {
@@ -201,11 +261,18 @@ contract EnergyRegistry {
         emit FirmwareRevoked(version);
     }
 
-    function setMeterFirmware(uint256 meterId, uint256 version) external onlyOwner {
+    function setMeterFirmware(
+        uint256 meterId,
+        uint256 version
+    ) external onlyOwner {
         Meter storage meter = _meterOrRevert(meterId);
         Firmware storage firmware = _firmwareOrRevert(version);
         if (!firmware.authorized) revert FirmwareNotAuthorized();
-        if (meter.firmwareVersion != 0 && firmware.securityVersion < firmwares[meter.firmwareVersion].securityVersion) {
+        if (
+            meter.firmwareVersion != 0 &&
+            firmware.securityVersion <
+            firmwares[meter.firmwareVersion].securityVersion
+        ) {
             revert SecurityVersionRegression();
         }
         meter.firmwareVersion = version;
@@ -226,13 +293,17 @@ contract EnergyRegistry {
     ) external onlyOracle whenNotPaused {
         Meter storage meter = _meterOrRevert(meterId);
         if (!meter.active) revert MeterInactive();
-        if (meter.firmwareVersion == 0 || !firmwares[meter.firmwareVersion].authorized) {
+        if (
+            meter.firmwareVersion == 0 ||
+            !firmwares[meter.firmwareVersion].authorized
+        ) {
             revert FirmwareNotAuthorized();
         }
         if (sequence <= meter.lastSequence) revert SequenceNotIncreasing();
         if (
-            timestamp == 0 || timestamp > block.timestamp + MAX_FUTURE_TIMESTAMP_SKEW
-                || timestamp <= meter.lastTimestamp
+            timestamp == 0 ||
+            timestamp > block.timestamp + MAX_FUTURE_TIMESTAMP_SKEW ||
+            timestamp <= meter.lastTimestamp
         ) {
             revert TimestampInvalid();
         }
@@ -243,7 +314,15 @@ contract EnergyRegistry {
 
         bytes32 expectedHash = keccak256(
             abi.encode(
-                meterId, timestamp, voltageMv, currentMa, activePowerMw, energyWh, powerFactor, sequence, tamperDetected
+                meterId,
+                timestamp,
+                voltageMv,
+                currentMa,
+                activePowerMw,
+                energyWh,
+                powerFactor,
+                sequence,
+                tamperDetected
             )
         );
         if (dataHash != expectedHash) revert DataHashMismatch();
@@ -269,14 +348,22 @@ contract EnergyRegistry {
             })
         );
 
-        emit ReadingRecorded(meterId, sequence, timestamp, dataHash, tamperDetected);
+        emit ReadingRecorded(
+            meterId,
+            sequence,
+            timestamp,
+            dataHash,
+            tamperDetected
+        );
     }
 
     function getMeter(uint256 meterId) external view returns (Meter memory) {
         return _meterOrRevert(meterId);
     }
 
-    function getFirmware(uint256 version) external view returns (Firmware memory) {
+    function getFirmware(
+        uint256 version
+    ) external view returns (Firmware memory) {
         return _firmwareOrRevert(version);
     }
 
@@ -289,12 +376,17 @@ contract EnergyRegistry {
         return readings[meterId].length;
     }
 
-    function getReading(uint256 meterId, uint256 index) external view returns (Reading memory) {
+    function getReading(
+        uint256 meterId,
+        uint256 index
+    ) external view returns (Reading memory) {
         _meterOrRevert(meterId);
         return readings[meterId][index];
     }
 
-    function getLatestReading(uint256 meterId) external view returns (Reading memory) {
+    function getLatestReading(
+        uint256 meterId
+    ) external view returns (Reading memory) {
         _meterOrRevert(meterId);
         uint256 count = readings[meterId].length;
         if (count == 0) revert InvalidMeter();
@@ -316,19 +408,32 @@ contract EnergyRegistry {
         uint256 sequence,
         bool tamperDetected
     ) public pure returns (bytes32) {
-        return keccak256(
-            abi.encode(
-                meterId, timestamp, voltageMv, currentMa, activePowerMw, energyWh, powerFactor, sequence, tamperDetected
-            )
-        );
+        return
+            keccak256(
+                abi.encode(
+                    meterId,
+                    timestamp,
+                    voltageMv,
+                    currentMa,
+                    activePowerMw,
+                    energyWh,
+                    powerFactor,
+                    sequence,
+                    tamperDetected
+                )
+            );
     }
 
-    function _meterOrRevert(uint256 meterId) internal view returns (Meter storage meter) {
+    function _meterOrRevert(
+        uint256 meterId
+    ) internal view returns (Meter storage meter) {
         meter = meters[meterId];
         if (meter.id == 0) revert InvalidMeter();
     }
 
-    function _firmwareOrRevert(uint256 version) internal view returns (Firmware storage firmware) {
+    function _firmwareOrRevert(
+        uint256 version
+    ) internal view returns (Firmware storage firmware) {
         firmware = firmwares[version];
         if (firmware.registeredAt == 0) revert FirmwareNotFound();
     }

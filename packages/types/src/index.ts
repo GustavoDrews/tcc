@@ -14,6 +14,7 @@ export interface Meter {
     id: bigint;
     deviceId: `0x${string}`;
     deviceIdentity: `0x${string}`;
+    publicKey: `0x${string}`;
     active: boolean;
     registeredAt: bigint;
     firmwareVersion: bigint;

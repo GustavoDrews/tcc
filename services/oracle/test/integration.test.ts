@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { generateKeyPairSync, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,8 +10,11 @@ import { privateKeyToAccount } from "viem/accounts";
 import { anvil } from "viem/chains";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { canonicalDigest } from "../src/canonical.js";
-import { createOracleServer } from "../src/server.js";
+import { EnrollmentTokenStore } from "../src/enrollment-tokens.js";
+import { canonicalEnrollment } from "../src/enrollment.js";
+import { createOracleHttpServer, createOracleServer } from "../src/server.js";
 import type { OracleConfig } from "../src/types.js";
+import { validateEnrollmentPayload } from "../src/validation.js";
 
 const runIntegration = process.env.ORACLE_INTEGRATION === "1";
 const testSuite = runIntegration ? describe : describe.skip;
@@ -19,9 +23,13 @@ const oracleKey = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b7
 const rpcUrl = process.env.ORACLE_RPC_URL ?? "http://127.0.0.1:8545";
 const owner = privateKeyToAccount(ownerKey);
 const oracle = privateKeyToAccount(oracleKey);
+const oracleClient = createWalletClient({ account: oracle, chain: anvil, transport: http(rpcUrl) });
 const deviceKeys = generateKeyPairSync("ed25519");
 const devicePublicKeyDer = deviceKeys.publicKey.export({ format: "der", type: "spki" });
 const devicePublicKey = `0x${devicePublicKeyDer.subarray(-32).toString("hex")}`;
+const enrollmentKeys = generateKeyPairSync("ed25519");
+const enrollmentPublicKeyDer = enrollmentKeys.publicKey.export({ format: "der", type: "spki" });
+const enrollmentPublicKey = `0x${enrollmentPublicKeyDer.subarray(-32).toString("hex")}`;
 const artifactPath = new URL("../../../contracts/out/EnergyRegistry.sol/EnergyRegistry.json", import.meta.url);
 const artifact = JSON.parse(readFileSync(artifactPath, "utf8")) as { abi: Abi; bytecode: { object: string } };
 const publicClient = createPublicClient({ chain: anvil, transport: http(rpcUrl) });
@@ -33,6 +41,7 @@ let serverUrl: string;
 let certificateDirectory: string;
 let caCertificate: string;
 let untrustedCaCertificate: string;
+let tokenStorePath: string;
 
 function postJson(url: string, payload: unknown, ca = caCertificate): Promise<{ status: number; json: <T>() => Promise<T> }> {
     return new Promise((resolve, reject) => {
@@ -50,6 +59,17 @@ function postJson(url: string, payload: unknown, ca = caCertificate): Promise<{ 
                     json: async <T>() => JSON.parse(content) as T,
                 });
             });
+        });
+        request.on("error", reject);
+        request.end(JSON.stringify(payload));
+    });
+}
+
+function postPlainJson(url: string, payload: unknown): Promise<{ status: number }> {
+    return new Promise((resolve, reject) => {
+        const request = httpRequest(url, { method: "POST", headers: { "content-type": "application/json" } }, (response) => {
+            response.resume();
+            response.on("end", () => resolve({ status: response.statusCode ?? 0 }));
         });
         request.on("error", reject);
         request.end(JSON.stringify(payload));
@@ -76,7 +96,7 @@ function generateTestCertificates(): { caPath: string; serverCertPath: string; s
     return { caPath, serverCertPath, serverKeyPath };
 }
 
-function signedPayload<T extends Record<string, unknown>>(payload: T): T & { signature: string } {
+function signedPayload<T extends Record<string, unknown>>(payload: T, keys = deviceKeys): T & { signature: string } {
     const signatureInput = {
         ...payload,
         meterId: BigInt(String(payload.meterId)),
@@ -90,8 +110,14 @@ function signedPayload<T extends Record<string, unknown>>(payload: T): T & { sig
         tamperDetected: Boolean(payload.tamperDetected),
         deviceId: String(payload.deviceId),
     };
-    const signature = sign(null, canonicalDigest(signatureInput), deviceKeys.privateKey);
+    const signature = sign(null, canonicalDigest(signatureInput), keys.privateKey);
     return { ...payload, signature: `0x${signature.toString("hex")}` };
+}
+
+function signedEnrollment(payload: { meterId: number; deviceId: string; publicKey: string; enrollmentToken: string }, keys = enrollmentKeys) {
+    const enrollment = validateEnrollmentPayload({ ...payload, proof: `0x${"00".repeat(64)}` });
+    const digest = createHash("sha256").update(canonicalEnrollment(enrollment), "utf8").digest();
+    return { ...payload, proof: `0x${sign(null, digest, keys.privateKey).toString("hex")}` };
 }
 
 async function writeAndWait(request: Parameters<typeof ownerClient.writeContract>[0]) {
@@ -114,10 +140,20 @@ testSuite("Oracle Anvil integration", () => {
         await writeAndWait({ address: registryAddress, abi, functionName: "registerFirmware", args: [1n, stringToHex("firmware-1", { size: 32 }), 1n] });
         await writeAndWait({ address: registryAddress, abi, functionName: "authorizeFirmware", args: [1n] });
         await writeAndWait({ address: registryAddress, abi, functionName: "setMeterFirmware", args: [meterId, 1n] });
+        const provisionHash = await oracleClient.writeContract({
+            address: registryAddress,
+            abi,
+            functionName: "provisionDevice",
+            args: [meterId, devicePublicKey as Hex],
+        });
+        await publicClient.waitForTransactionReceipt({ hash: provisionHash });
         await writeAndWait({ address: registryAddress, abi, functionName: "registerMeter", args: [stringToHex("ESP-002", { size: 32 }), stringToHex("identity-002", { size: 32 })] });
         await writeAndWait({ address: registryAddress, abi, functionName: "setMeterFirmware", args: [2n, 1n] });
         await writeAndWait({ address: registryAddress, abi, functionName: "deactivateMeter", args: [2n] });
+        await writeAndWait({ address: registryAddress, abi, functionName: "registerMeter", args: [stringToHex("ESP-003", { size: 32 }), stringToHex("identity-003", { size: 32 })] });
+        await writeAndWait({ address: registryAddress, abi, functionName: "setMeterFirmware", args: [3n, 1n] });
 
+        tokenStorePath = join(certificateDirectory, "enrollment-tokens.json");
         const config: OracleConfig = {
             rpcUrl,
             privateKey: oracleKey,
@@ -126,13 +162,138 @@ testSuite("Oracle Anvil integration", () => {
             bindHost: "127.0.0.1",
             tlsCertPath: certificates.serverCertPath,
             tlsKeyPath: certificates.serverKeyPath,
-            devices: new Map([["ESP-001", { meterId: 1n, publicKey: devicePublicKey }]]),
+            enrollmentTokenPath: tokenStorePath,
+            enrollmentTokenTtlSeconds: 60,
         };
         server = createOracleServer(config);
         await new Promise<void>((resolve) => server.listen(0, resolve));
         const address = server.address();
         if (!address || typeof address === "string") throw new Error("Oracle server did not expose a port");
         serverUrl = `https://127.0.0.1:${address.port}`;
+    });
+
+    it("enrolls over HTTPS once and rejects token reuse and key replacement", async () => {
+        const tokenStore = new EnrollmentTokenStore(tokenStorePath);
+        const expiredToken = tokenStore.create(3n, 1, Date.now() - 2000);
+        const expiredResponse = await postJson(`${serverUrl}/enrollment`, signedEnrollment({
+            meterId: 3,
+            deviceId: "ESP-003",
+            publicKey: enrollmentPublicKey,
+            enrollmentToken: expiredToken,
+        }));
+        expect(expiredResponse.status).toBe(401);
+
+        const token = tokenStore.create(3n, 60);
+        const payload = signedEnrollment({
+            meterId: 3,
+            deviceId: "ESP-003",
+            publicKey: enrollmentPublicKey,
+            enrollmentToken: token,
+        });
+        const response = await postJson(`${serverUrl}/enrollment`, payload);
+        expect(response.status).toBe(201);
+
+        const identity = await publicClient.readContract({
+            address: registryAddress,
+            abi: artifact.abi,
+            functionName: "getMeter",
+            args: [3n],
+        }) as { deviceId: Hex; publicKey: Hex; active: boolean };
+        expect(identity.deviceId).toBe(stringToHex("ESP-003", { size: 32 }));
+        expect(identity.publicKey).toBe(enrollmentPublicKey);
+        expect(identity.active).toBe(true);
+
+        const block = await publicClient.getBlock();
+        const reading = signedPayload({
+            meterId: 3,
+            deviceId: "ESP-003",
+            sequence: 1,
+            timestamp: Number(block.timestamp) + 1,
+            voltageMv: 220000,
+            currentMa: 1000,
+            activePowerMw: 220000000,
+            energyWh: 1,
+            powerFactor: 1000,
+            tamperDetected: false,
+        }, enrollmentKeys);
+        expect((await postJson(`${serverUrl}/readings`, reading)).status).toBe(201);
+
+        expect((await postJson(`${serverUrl}/enrollment`, payload)).status).toBe(401);
+
+        const anotherKeys = generateKeyPairSync("ed25519");
+        const anotherPublicKeyDer = anotherKeys.publicKey.export({ format: "der", type: "spki" });
+        const anotherPublicKey = `0x${anotherPublicKeyDer.subarray(-32).toString("hex")}`;
+        const replacementToken = tokenStore.create(3n, 60);
+        const replacement = signedEnrollment({
+            meterId: 3,
+            deviceId: "ESP-003",
+            publicKey: anotherPublicKey,
+            enrollmentToken: replacementToken,
+        }, anotherKeys);
+        expect((await postJson(`${serverUrl}/enrollment`, replacement)).status).toBe(409);
+    });
+
+    it("rejects a meter mismatch, inactive meter, and unknown meter during enrollment", async () => {
+        const tokenStore = new EnrollmentTokenStore(tokenStorePath);
+        const mismatchToken = tokenStore.create(3n, 60);
+        const mismatch = signedEnrollment({
+            meterId: 3,
+            deviceId: "ESP-OTHER",
+            publicKey: enrollmentPublicKey,
+            enrollmentToken: mismatchToken,
+        });
+        expect((await postJson(`${serverUrl}/enrollment`, mismatch)).status).toBe(422);
+
+        const inactiveToken = tokenStore.create(2n, 60);
+        const inactive = signedEnrollment({
+            meterId: 2,
+            deviceId: "ESP-002",
+            publicKey: enrollmentPublicKey,
+            enrollmentToken: inactiveToken,
+        });
+        expect((await postJson(`${serverUrl}/enrollment`, inactive)).status).toBe(422);
+
+        const unknownToken = tokenStore.create(999n, 60);
+        const unknown = signedEnrollment({
+            meterId: 999,
+            deviceId: "ESP-999",
+            publicKey: enrollmentPublicKey,
+            enrollmentToken: unknownToken,
+        });
+        expect((await postJson(`${serverUrl}/enrollment`, unknown)).status).toBe(422);
+    });
+
+    it("rejects enrollment over plain HTTP", async () => {
+        const httpServer = createOracleHttpServer({
+            rpcUrl,
+            privateKey: oracleKey,
+            registryAddress: getAddress(registryAddress),
+            port: 0,
+            bindHost: "127.0.0.1",
+            tlsCertPath: "unused",
+            tlsKeyPath: "unused",
+            enrollmentTokenPath: tokenStorePath,
+            enrollmentTokenTtlSeconds: 60,
+        });
+        await new Promise<void>((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
+        const address = httpServer.address();
+        if (!address || typeof address === "string") throw new Error("HTTP server did not expose a port");
+        const tokenStore = new EnrollmentTokenStore(tokenStorePath);
+        const token = tokenStore.create(3n, 60);
+        const payload = signedEnrollment({
+            meterId: 3,
+            deviceId: "ESP-003",
+            publicKey: enrollmentPublicKey,
+            enrollmentToken: token,
+        });
+
+        try {
+            const response = await postPlainJson(`http://127.0.0.1:${address.port}/enrollment`, payload);
+            expect(response.status).toBe(400);
+            expect(tokenStore.find(token)).toBeDefined();
+        } finally {
+            await new Promise<void>((resolve, reject) => httpServer.close((error) => error ? reject(error) : resolve()));
+        }
     });
 
     afterAll(async () => {
