@@ -7,6 +7,7 @@
 #include "enrollment_protocol.h"
 #include "identity.h"
 #include "measurement.h"
+#include "ota.h"
 #include "protocol.h"
 #include "sequence_store.h"
 #include "sensors.h"
@@ -24,6 +25,8 @@ TamperSimulator tamperSimulator;
 TamperSource &tamperSource = tamperSimulator;
 uint32_t nextMeasurementAt = 0;
 uint32_t nextEnrollmentAttemptAt = 0;
+uint32_t nextOtaCheckAt = 0;
+bool otaRequested = false;
 String serialLine;
 String pendingEnrollmentToken;
 
@@ -63,6 +66,10 @@ void processSerialCommands() {
                 }
             }
             serialLine = "";
+            continue;
+        }
+        if (serialLine.length() == 0 && command == 'o') {
+            otaRequested = true;
             continue;
         }
         if (serialLine.length() == 0 && (command == 't' || command == 'r')) {
@@ -128,6 +135,7 @@ void setup() {
     Serial.begin(115200);
     delay(500);
     Serial.println("[BOOT] ESP32 starting");
+    Serial.printf("[BOOT] Firmware version: %s\n", Config::firmwareVersion);
     printTamperState();
 
     if (!identity.begin()) {
@@ -175,6 +183,7 @@ void setup() {
     }
     nextMeasurementAt = millis();
     nextEnrollmentAttemptAt = millis();
+    nextOtaCheckAt = millis() + 60000;
 }
 
 void loop() {
@@ -206,6 +215,11 @@ void loop() {
         connectWiFi();
         delay(1000);
         return;
+    }
+    if (otaRequested || static_cast<int32_t>(millis() - nextOtaCheckAt) >= 0) {
+        otaRequested = false;
+        nextOtaCheckAt = millis() + Config::otaCheckIntervalMs;
+        checkAndApplyOta();
     }
     if (static_cast<int32_t>(millis() - nextMeasurementAt) < 0) {
         delay(10);
