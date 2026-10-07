@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getAddress, isAddress, stringToHex, type Address, type Hash } from "viem";
-import { createRegistryPublicClient, createRegistryWalletClient } from "./blockchain/clients";
+import { getAddress, isAddress, stringToHex, type Hash } from "viem";
+import { createRegistryPublicClient } from "./blockchain/clients";
 import { resolveBlockchainConfig, type BlockchainConfig } from "./blockchain/config";
 import {
   loadRegistrySnapshot,
@@ -8,6 +8,13 @@ import {
   type RegistrySnapshot,
   type RegistryWrite
 } from "./blockchain/registry";
+import {
+  applyAccountsChanged,
+  connectWalletWithAccountPicker,
+  detectAuthorizedWallet,
+  isOwnerWallet,
+  type ConnectedWallet
+} from "./blockchain/wallet";
 import { TransactionFeedback, type TransactionState } from "./components/TransactionFeedback";
 import { Bills } from "./pages/Bills";
 import { Consumption } from "./pages/Consumption";
@@ -16,10 +23,6 @@ import { Devices } from "./pages/Devices";
 import { Meters } from "./pages/Meters";
 
 type Page = "dashboard" | "meters" | "consumption" | "bills" | "devices";
-interface ConnectedWallet {
-  address: Address;
-  chainId: number;
-}
 
 const navigation: Array<{ id: Page; label: string; icon: string }> = [
   { id: "dashboard", label: "Dashboard", icon: "⌂" },
@@ -91,17 +94,18 @@ export default function App() {
       setWallet((current) => current ? { ...current, chainId: Number(chainId) } : current);
     };
     const handleAccountsChanged = (accounts: string[]) => {
-      if (!accounts[0]) {
-        setWallet(null);
-        return;
-      }
       try {
-        const address = getAddress(accounts[0]);
-        setWallet((current) => current ? { ...current, address } : current);
+        setWalletError("");
+        setTransaction({ phase: "idle" });
+        setWallet((current) => applyAccountsChanged(current, accounts));
       } catch (error) {
         setWalletError(messageFromError(error));
       }
     };
+
+    void detectAuthorizedWallet(provider)
+      .then((detected) => setWallet((current) => current ?? detected))
+      .catch(() => undefined);
 
     provider.on("chainChanged", handleChainChanged);
     provider.on("accountsChanged", handleAccountsChanged);
@@ -112,12 +116,7 @@ export default function App() {
   }, []);
 
   const isAdmin = useMemo(
-    () => Boolean(
-      wallet
-      && snapshot
-      && wallet.chainId === 31337
-      && wallet.address.toLowerCase() === snapshot.owner.toLowerCase()
-    ),
+    () => isOwnerWallet(wallet, snapshot?.owner, 31337),
     [wallet, snapshot]
   );
   const walletOnLocalNetwork = wallet?.chainId === 31337;
@@ -130,11 +129,8 @@ export default function App() {
     }
     try {
       setWalletError("");
-      const client = createRegistryWalletClient(undefined, provider);
-      const addresses = await client.requestAddresses();
-      if (!addresses[0]) throw new Error("A carteira não retornou uma conta autorizada.");
-      const chainId = await client.getChainId();
-      setWallet({ address: getAddress(addresses[0]), chainId });
+      setWallet(await connectWalletWithAccountPicker(provider));
+      setTransaction({ phase: "idle" });
     } catch (error) {
       setWalletError(messageFromError(error));
     }
