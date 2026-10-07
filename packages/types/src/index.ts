@@ -30,3 +30,20 @@ export interface Firmware {
     registeredAt: bigint;
     authorized: boolean;
 }
+
+export interface Bill {
+    id: bigint;
+    meterId: bigint;
+    customer: `0x${string}`;
+    periodStart: bigint;
+    periodEnd: bigint;
+    startReadingIndex: bigint;
+    endReadingIndex: bigint;
+    consumptionWh: bigint;
+    tariffWeiPerWh: bigint;
+    amountWei: bigint;
+    dueDate: bigint;
+    paid: boolean;
+    createdAt: bigint;
+    paidAt: bigint;
+}

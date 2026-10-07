@@ -17,7 +17,9 @@ O contrato implementado controla:
 - sequência monotônica contra replay;
 - timestamps crescentes;
 - estado de tamper;
-- eventos de auditoria;
+- associação de carteiras de cliente e medidor;
+- tarifa simples e cobranças em ETH nativo;
+- eventos de auditoria para medidores, firmware, leituras, tamper e cobranças;
 - pausa emergencial.
 
 O contrato **não** armazena firmware binário, executa OTA, lê sensores, calcula RMS, processa dados brutos ou guarda chaves privadas.
@@ -72,7 +74,8 @@ O Oracle não distribui firmware. O contrato registra hash e metadados de firmwa
 │   └── EnergyRegistry.t.sol
 ├── script/
 │   ├── Counter.s.sol
-│   └── Deploy.s.sol
+│   ├── Deploy.s.sol
+│   └── Seed.s.sol
 ├── lib/forge-std/
 └── tcc_arquitetura_completa_foundry.md
 ```
@@ -90,9 +93,10 @@ O endereço que implanta o contrato torna-se `owner`. Apenas ele pode:
 - autorizar e revogar Oracles;
 - registrar, autorizar e revogar firmware;
 - associar firmware a medidor;
+- associar carteira de cliente, definir tarifa e criar cobranças;
 - pausar e despausar o contrato.
 
-Não existe arquitetura de upgrade, token, NFT, pagamento, DAO ou governança nesta etapa.
+Não existe arquitetura de upgrade, token, NFT, DAO ou governança. Cobranças usam ETH nativo diretamente no contrato, sem token ou intermediário.
 
 ### Oracle
 
@@ -131,6 +135,7 @@ activateMeter(uint256 meterId)
 deactivateMeter(uint256 meterId)
 setDeviceIdentity(uint256 meterId, bytes32 deviceIdentity)
 getMeter(uint256 meterId)
+customerForMeter(uint256 meterId)
 ```
 
 ### Firmware
@@ -259,9 +264,21 @@ TamperDetected(uint256 indexed meterId, uint256 timestamp)
 
 Depois disso, leituras com `tamperDetected = false` são rejeitadas. O sensor físico do lacre ainda não faz parte deste repositório.
 
+## Cobranças e pagamento em ETH
+
+`setMeterCustomer(meterId, customer)` associa a carteira do cliente pelo administrador. `setTariff(weiPerWh)` define uma tarifa global inteira em wei/Wh. Cada cobrança registra o cliente e congela a tarifa vigente, além dos índices/timestamps das leituras, consumo Wh, valor wei, vencimento e estado/timestamps de pagamento.
+
+`createBill(meterId, startReadingIndex, endReadingIndex, dueDate)` calcula consumo diretamente das leituras existentes (`energia final - energia inicial`). O índice final deve ser posterior ao inicial, o consumo precisa ser positivo e cada par de índices pode ser faturado uma vez por medidor. Períodos com contador decrescente são rejeitados; o acumulador atual da ESP32 pode reiniciar após reboot, então períodos atravessando esse reset não são faturáveis nesta etapa.
+
+`getBill`, `getBillIdsForMeter` e `getBillIdsForCustomer` consultam cobranças. `payBill(billId)` exige a carteira associada e o valor exato; marca como paga e transfere ETH diretamente ao `owner` (distribuidora). Uma falha na transferência reverte a operação. Eventos `CustomerAssigned`, `TariffUpdated`, `BillCreated` e `BillPaid` registram as mudanças.
+
+### Seed local
+
+`script/Seed.s.sol` é exclusivo para Anvil local. Em uma implantação vazia, autoriza temporariamente a carteira administrativa como Oracle, registra firmware e 3 medidores, associa as contas Anvil 1–3 (clientes A, B, C), publica leituras acumulativas e cria 3 cobranças pendentes (tarifa 100 e depois 150 wei/Wh). `test/DemoScenario.t.sol` valida o cenário. Não usar em rede pública.
+
 ## Eventos
 
-O contrato emite eventos para cadastro, ativação e desativação de medidores; alteração de identidade; autorização e revogação de Oracle; registro, autorização e revogação de firmware; associação firmware-medidor; leituras; tamper; pause e unpause.
+O contrato emite eventos para cadastro, ativação e desativação de medidores; alteração de identidade; autorização e revogação de Oracle; registro, autorização e revogação de firmware; associação firmware-medidor; leituras; tamper; associação de cliente; atualização de tarifa; criação e pagamento de cobranças; pause e unpause.
 
 Esses eventos são a base para indexação, monitoramento e auditoria externa.
 
@@ -283,7 +300,8 @@ A suíte testa:
 - timestamp futuro inválido;
 - tamper latched;
 - regressão de `securityVersion`;
-- pausa e retomada do contrato.
+- pausa e retomada do contrato;
+- associação cliente-medidor, tarifa, criação/duplicidade de cobranças e pagamentos ETH.
 
 Os arquivos `Counter.t.sol` e `Counter.s.sol` continuam sendo testes e script do exemplo padrão criado pelo Foundry.
 
@@ -322,12 +340,15 @@ anvil
 
 ### Deploy local
 
-Em outro terminal, usando uma chave privada fornecida pelo Anvil:
+Em outro terminal, usando uma conta desbloqueada pelo Anvil:
 
 ```shell
+export ANVIL_ADMIN_ADDRESS=0x... # endereço público desbloqueado pelo Anvil
 forge script script/Deploy.s.sol:DeployScript \
     --rpc-url http://127.0.0.1:8545 \
-    --private-key <ANVIL_PRIVATE_KEY> \
+    --sender "$ANVIL_ADMIN_ADDRESS" \
+    --unlocked \
+    --slow \
     --broadcast
 ```
 
@@ -335,13 +356,26 @@ Arquivo: [script/Deploy.s.sol](script/Deploy.s.sol)
 
 O script apenas implanta `EnergyRegistry`. Cadastro de medidores, firmware e Oracle será feito em etapa posterior por script de seed ou pelo Oracle administrativo.
 
+Para popular uma implantação local vazia, exporte `ENERGY_REGISTRY_ADDRESS` (opcionalmente `DEMO_CLIENT_A_ADDRESS`, `DEMO_CLIENT_B_ADDRESS`, `DEMO_CLIENT_C_ADDRESS`; padrão: contas Anvil 1–3) e execute:
+
+```shell
+forge script script/Seed.s.sol:SeedScript \
+    --rpc-url http://127.0.0.1:8545 \
+    --sender "$ANVIL_ADMIN_ADDRESS" \
+    --unlocked \
+    --slow \
+    --broadcast
+```
+
+`ANVIL_ADMIN_ADDRESS` deve ser a conta administrativa desbloqueada pelo Anvil. Nenhuma private key é necessária no script ou no app.
+
 ## Estado de validação
 
 Última validação desta etapa:
 
 ```text
 forge build: sucesso
-forge test: 10 testes aprovados, 0 falhas
+forge test: 20 testes aprovados, 0 falhas
 ```
 
 O compilador pode emitir warnings de lint para casts `bytes32` usados nos dados fixos dos testes e para a natureza manipulável de `block.timestamp`. Esses warnings não impedem compilação nem execução.

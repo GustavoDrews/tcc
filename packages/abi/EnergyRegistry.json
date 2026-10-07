@@ -136,6 +136,59 @@
   },
   {
     "type": "function",
+    "name": "createBill",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "startReadingIndex",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "endReadingIndex",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "dueDate",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "billId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "customerForMeter",
+    "inputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "deactivateMeter",
     "inputs": [
       {
@@ -146,6 +199,135 @@
     ],
     "outputs": [],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "getBill",
+    "inputs": [
+      {
+        "name": "billId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "internalType": "struct EnergyRegistry.Bill",
+        "components": [
+          {
+            "name": "id",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "meterId",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "customer",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "periodStart",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "periodEnd",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "startReadingIndex",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "endReadingIndex",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "consumptionWh",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "tariffWeiPerWh",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "amountWei",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "dueDate",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "paid",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "createdAt",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "paidAt",
+            "type": "uint256",
+            "internalType": "uint256"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getBillIdsForCustomer",
+    "inputs": [
+      {
+        "name": "customer",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256[]",
+        "internalType": "uint256[]"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getBillIdsForMeter",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256[]",
+        "internalType": "uint256[]"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -492,6 +674,19 @@
   },
   {
     "type": "function",
+    "name": "nextBillId",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "nextMeterId",
     "inputs": [],
     "outputs": [
@@ -535,6 +730,19 @@
       }
     ],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "payBill",
+    "inputs": [
+      {
+        "name": "billId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "payable"
   },
   {
     "type": "function",
@@ -705,6 +913,24 @@
   },
   {
     "type": "function",
+    "name": "setMeterCustomer",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "customer",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "setMeterFirmware",
     "inputs": [
       {
@@ -723,10 +949,153 @@
   },
   {
     "type": "function",
+    "name": "setTariff",
+    "inputs": [
+      {
+        "name": "weiPerWh",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "tariffWeiPerWh",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "unpause",
     "inputs": [],
     "outputs": [],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "event",
+    "name": "BillCreated",
+    "inputs": [
+      {
+        "name": "billId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "customer",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "periodStart",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "periodEnd",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "consumptionWh",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "tariffWeiPerWh",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "amountWei",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "dueDate",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "BillPaid",
+    "inputs": [
+      {
+        "name": "billId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "customer",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "amountWei",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "paidAt",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "CustomerAssigned",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "customer",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
   },
   {
     "type": "event",
@@ -990,6 +1359,19 @@
   },
   {
     "type": "event",
+    "name": "TariffUpdated",
+    "inputs": [
+      {
+        "name": "weiPerWh",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "Unpaused",
     "inputs": [
       {
@@ -1003,7 +1385,32 @@
   },
   {
     "type": "error",
+    "name": "BillAlreadyExists",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "BillAlreadyPaid",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "BillAmountOverflow",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "BillNotFound",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "ContractPaused",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "CustomerNotAssigned",
     "inputs": []
   },
   {
@@ -1019,6 +1426,11 @@
   {
     "type": "error",
     "name": "DeviceAlreadyRegistered",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "EnergyCounterDecreased",
     "inputs": []
   },
   {
@@ -1048,6 +1460,21 @@
   },
   {
     "type": "error",
+    "name": "IncorrectPaymentAmount",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidBillPeriod",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidDueDate",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "InvalidMeter",
     "inputs": []
   },
@@ -1063,12 +1490,22 @@
   },
   {
     "type": "error",
+    "name": "NotBillCustomer",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "NotOwner",
     "inputs": []
   },
   {
     "type": "error",
     "name": "OracleNotAuthorized",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "PaymentTransferFailed",
     "inputs": []
   },
   {
@@ -1098,12 +1535,22 @@
   },
   {
     "type": "error",
+    "name": "TariffNotSet",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "TimestampInvalid",
     "inputs": []
   },
   {
     "type": "error",
     "name": "ZeroAddress",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ZeroConsumption",
     "inputs": []
   },
   {

@@ -26,6 +26,19 @@ contract EnergyRegistry {
     error DataHashMismatch();
     error TamperAlreadyDetected();
     error ContractPaused();
+    error CustomerNotAssigned();
+    error TariffNotSet();
+    error InvalidBillPeriod();
+    error EnergyCounterDecreased();
+    error ZeroConsumption();
+    error BillAlreadyExists();
+    error BillNotFound();
+    error BillAlreadyPaid();
+    error NotBillCustomer();
+    error IncorrectPaymentAmount();
+    error PaymentTransferFailed();
+    error InvalidDueDate();
+    error BillAmountOverflow();
 
     struct Meter {
         uint256 id;
@@ -60,55 +73,73 @@ contract EnergyRegistry {
         bytes32 dataHash;
     }
 
+    struct Bill {
+        uint256 id;
+        uint256 meterId;
+        address customer;
+        uint256 periodStart;
+        uint256 periodEnd;
+        uint256 startReadingIndex;
+        uint256 endReadingIndex;
+        uint256 consumptionWh;
+        uint256 tariffWeiPerWh;
+        uint256 amountWei;
+        uint256 dueDate;
+        bool paid;
+        uint256 createdAt;
+        uint256 paidAt;
+    }
+
     address public immutable owner;
     bool public paused;
     uint256 public nextMeterId = 1;
+    uint256 public nextBillId = 1;
+    uint256 public tariffWeiPerWh;
 
     mapping(address => bool) public authorizedOracles;
+    mapping(uint256 => address) public customerForMeter;
     mapping(uint256 => Meter) private meters;
     mapping(bytes32 => uint256) public meterForDeviceId;
     mapping(bytes32 => uint256) public meterForPublicKey;
     mapping(uint256 => Firmware) private firmwares;
     mapping(uint256 => Reading[]) private readings;
+    mapping(uint256 => Bill) private bills;
+    mapping(uint256 => uint256[]) private billIdsForMeter;
+    mapping(address => uint256[]) private billIdsForCustomer;
+    mapping(bytes32 => bool) private billedReadingPeriods;
     uint256[] private firmwareVersions;
 
-    event MeterRegistered(
-        uint256 indexed meterId,
-        bytes32 indexed deviceId,
-        bytes32 deviceIdentity
-    );
+    event MeterRegistered(uint256 indexed meterId, bytes32 indexed deviceId, bytes32 deviceIdentity);
     event MeterActivated(uint256 indexed meterId);
     event MeterDeactivated(uint256 indexed meterId);
-    event DeviceIdentityUpdated(
-        uint256 indexed meterId,
-        bytes32 deviceIdentity
-    );
-    event DeviceProvisioned(
-        uint256 indexed meterId,
-        bytes32 indexed deviceId,
-        bytes32 publicKey
-    );
+    event DeviceIdentityUpdated(uint256 indexed meterId, bytes32 deviceIdentity);
+    event DeviceProvisioned(uint256 indexed meterId, bytes32 indexed deviceId, bytes32 publicKey);
     event OracleAuthorized(address indexed oracle);
     event OracleRevoked(address indexed oracle);
-    event FirmwareRegistered(
-        uint256 indexed version,
-        bytes32 indexed firmwareHash,
-        uint256 securityVersion
-    );
+    event FirmwareRegistered(uint256 indexed version, bytes32 indexed firmwareHash, uint256 securityVersion);
     event FirmwareAuthorized(uint256 indexed version);
     event FirmwareRevoked(uint256 indexed version);
-    event MeterFirmwareUpdated(
-        uint256 indexed meterId,
-        uint256 indexed version
-    );
+    event MeterFirmwareUpdated(uint256 indexed meterId, uint256 indexed version);
     event ReadingRecorded(
-        uint256 indexed meterId,
-        uint256 indexed sequence,
-        uint256 timestamp,
-        bytes32 dataHash,
-        bool tamperDetected
+        uint256 indexed meterId, uint256 indexed sequence, uint256 timestamp, bytes32 dataHash, bool tamperDetected
     );
     event TamperDetected(uint256 indexed meterId, uint256 timestamp);
+    event CustomerAssigned(uint256 indexed meterId, address indexed customer);
+    event TariffUpdated(uint256 weiPerWh);
+    event BillCreated(
+        uint256 indexed billId,
+        uint256 indexed meterId,
+        address indexed customer,
+        uint256 periodStart,
+        uint256 periodEnd,
+        uint256 consumptionWh,
+        uint256 tariffWeiPerWh,
+        uint256 amountWei,
+        uint256 dueDate
+    );
+    event BillPaid(
+        uint256 indexed billId, uint256 indexed meterId, address indexed customer, uint256 amountWei, uint256 paidAt
+    );
     event Paused(address indexed account);
     event Unpaused(address indexed account);
 
@@ -157,10 +188,7 @@ contract EnergyRegistry {
         emit OracleRevoked(oracle);
     }
 
-    function registerMeter(
-        bytes32 deviceId,
-        bytes32 deviceIdentity
-    ) external onlyOwner returns (uint256 meterId) {
+    function registerMeter(bytes32 deviceId, bytes32 deviceIdentity) external onlyOwner returns (uint256 meterId) {
         if (deviceId == bytes32(0) || deviceIdentity == bytes32(0)) {
             revert ZeroValue();
         }
@@ -184,16 +212,14 @@ contract EnergyRegistry {
         emit MeterRegistered(meterId, deviceId, deviceIdentity);
     }
 
-    function provisionDevice(
-        uint256 meterId,
-        bytes32 publicKey
-    ) external onlyOracle whenNotPaused {
+    function provisionDevice(uint256 meterId, bytes32 publicKey) external onlyOracle whenNotPaused {
         Meter storage meter = _meterOrRevert(meterId);
         if (!meter.active) revert MeterInactive();
         if (publicKey == bytes32(0)) revert ZeroValue();
         if (meter.publicKey != bytes32(0)) revert DeviceAlreadyProvisioned();
-        if (meterForPublicKey[publicKey] != 0)
+        if (meterForPublicKey[publicKey] != 0) {
             revert PublicKeyAlreadyRegistered();
+        }
 
         meter.publicKey = publicKey;
         meterForPublicKey[publicKey] = meterId;
@@ -212,24 +238,114 @@ contract EnergyRegistry {
         emit MeterDeactivated(meterId);
     }
 
-    function setDeviceIdentity(
-        uint256 meterId,
-        bytes32 deviceIdentity
-    ) external onlyOwner {
+    function setDeviceIdentity(uint256 meterId, bytes32 deviceIdentity) external onlyOwner {
         if (deviceIdentity == bytes32(0)) revert ZeroValue();
         Meter storage meter = _meterOrRevert(meterId);
         meter.deviceIdentity = deviceIdentity;
         emit DeviceIdentityUpdated(meterId, deviceIdentity);
     }
 
-    function registerFirmware(
-        uint256 version,
-        bytes32 firmwareHash,
-        uint256 securityVersion
-    ) external onlyOwner {
-        if (
-            version == 0 || firmwareHash == bytes32(0) || securityVersion == 0
-        ) {
+    function setMeterCustomer(uint256 meterId, address customer) external onlyOwner {
+        _meterOrRevert(meterId);
+        if (customer == address(0)) revert ZeroAddress();
+        customerForMeter[meterId] = customer;
+        emit CustomerAssigned(meterId, customer);
+    }
+
+    function setTariff(uint256 weiPerWh) external onlyOwner {
+        if (weiPerWh == 0) revert ZeroValue();
+        tariffWeiPerWh = weiPerWh;
+        emit TariffUpdated(weiPerWh);
+    }
+
+    function createBill(uint256 meterId, uint256 startReadingIndex, uint256 endReadingIndex, uint256 dueDate)
+        external
+        onlyOwner
+        returns (uint256 billId)
+    {
+        return _createBill(meterId, startReadingIndex, endReadingIndex, dueDate);
+    }
+
+    function _createBill(uint256 meterId, uint256 startReadingIndex, uint256 endReadingIndex, uint256 dueDate)
+        private
+        returns (uint256 billId)
+    {
+        Bill memory bill = _buildBill(meterId, startReadingIndex, endReadingIndex, dueDate);
+        bytes32 periodKey = keccak256(abi.encode(meterId, startReadingIndex, endReadingIndex));
+        if (billedReadingPeriods[periodKey]) revert BillAlreadyExists();
+        if (bill.consumptionWh > type(uint256).max / bill.tariffWeiPerWh) {
+            revert BillAmountOverflow();
+        }
+        bill.id = nextBillId++;
+        bill.amountWei = bill.consumptionWh * bill.tariffWeiPerWh;
+        bill.createdAt = block.timestamp;
+        billId = bill.id;
+        bills[billId] = bill;
+        billedReadingPeriods[periodKey] = true;
+        billIdsForMeter[meterId].push(billId);
+        billIdsForCustomer[bill.customer].push(billId);
+
+        emit BillCreated(
+            billId,
+            meterId,
+            bill.customer,
+            bill.periodStart,
+            bill.periodEnd,
+            bill.consumptionWh,
+            bill.tariffWeiPerWh,
+            bill.amountWei,
+            dueDate
+        );
+    }
+
+    function _buildBill(uint256 meterId, uint256 startReadingIndex, uint256 endReadingIndex, uint256 dueDate)
+        private
+        view
+        returns (Bill memory bill)
+    {
+        _meterOrRevert(meterId);
+        bill.customer = customerForMeter[meterId];
+        if (bill.customer == address(0)) revert CustomerNotAssigned();
+        bill.tariffWeiPerWh = tariffWeiPerWh;
+        if (bill.tariffWeiPerWh == 0) revert TariffNotSet();
+
+        Reading[] storage meterReadings = readings[meterId];
+        if (startReadingIndex >= endReadingIndex || endReadingIndex >= meterReadings.length) {
+            revert InvalidBillPeriod();
+        }
+        if (dueDate <= block.timestamp) revert InvalidDueDate();
+
+        uint256 startEnergyWh = meterReadings[startReadingIndex].energyWh;
+        uint256 endEnergyWh = meterReadings[endReadingIndex].energyWh;
+        if (endEnergyWh < startEnergyWh) revert EnergyCounterDecreased();
+        bill.consumptionWh = endEnergyWh - startEnergyWh;
+        if (bill.consumptionWh == 0) revert ZeroConsumption();
+
+        bill.meterId = meterId;
+        bill.periodStart = meterReadings[startReadingIndex].timestamp;
+        bill.periodEnd = meterReadings[endReadingIndex].timestamp;
+        bill.startReadingIndex = startReadingIndex;
+        bill.endReadingIndex = endReadingIndex;
+        bill.dueDate = dueDate;
+    }
+
+    function payBill(uint256 billId) external payable {
+        Bill storage bill = _billOrRevert(billId);
+        if (bill.paid) revert BillAlreadyPaid();
+        if (msg.sender != bill.customer) revert NotBillCustomer();
+        if (msg.value != bill.amountWei) revert IncorrectPaymentAmount();
+
+        bill.paid = true;
+        bill.paidAt = block.timestamp;
+
+        (bool transferred,) = payable(owner).call{value: msg.value}("");
+        if (!transferred) revert PaymentTransferFailed();
+
+        emit BillPaid(billId, bill.meterId, bill.customer, msg.value, bill.paidAt);
+    }
+
+    function registerFirmware(uint256 version, bytes32 firmwareHash, uint256 securityVersion) external onlyOwner {
+        if (version == 0 || firmwareHash == bytes32(0) || securityVersion == 0) {
             revert ZeroValue();
         }
         if (firmwares[version].registeredAt != 0) {
@@ -261,18 +377,11 @@ contract EnergyRegistry {
         emit FirmwareRevoked(version);
     }
 
-    function setMeterFirmware(
-        uint256 meterId,
-        uint256 version
-    ) external onlyOwner {
+    function setMeterFirmware(uint256 meterId, uint256 version) external onlyOwner {
         Meter storage meter = _meterOrRevert(meterId);
         Firmware storage firmware = _firmwareOrRevert(version);
         if (!firmware.authorized) revert FirmwareNotAuthorized();
-        if (
-            meter.firmwareVersion != 0 &&
-            firmware.securityVersion <
-            firmwares[meter.firmwareVersion].securityVersion
-        ) {
+        if (meter.firmwareVersion != 0 && firmware.securityVersion < firmwares[meter.firmwareVersion].securityVersion) {
             revert SecurityVersionRegression();
         }
         meter.firmwareVersion = version;
@@ -293,17 +402,13 @@ contract EnergyRegistry {
     ) external onlyOracle whenNotPaused {
         Meter storage meter = _meterOrRevert(meterId);
         if (!meter.active) revert MeterInactive();
-        if (
-            meter.firmwareVersion == 0 ||
-            !firmwares[meter.firmwareVersion].authorized
-        ) {
+        if (meter.firmwareVersion == 0 || !firmwares[meter.firmwareVersion].authorized) {
             revert FirmwareNotAuthorized();
         }
         if (sequence <= meter.lastSequence) revert SequenceNotIncreasing();
         if (
-            timestamp == 0 ||
-            timestamp > block.timestamp + MAX_FUTURE_TIMESTAMP_SKEW ||
-            timestamp <= meter.lastTimestamp
+            timestamp == 0 || timestamp > block.timestamp + MAX_FUTURE_TIMESTAMP_SKEW
+                || timestamp <= meter.lastTimestamp
         ) {
             revert TimestampInvalid();
         }
@@ -314,15 +419,7 @@ contract EnergyRegistry {
 
         bytes32 expectedHash = keccak256(
             abi.encode(
-                meterId,
-                timestamp,
-                voltageMv,
-                currentMa,
-                activePowerMw,
-                energyWh,
-                powerFactor,
-                sequence,
-                tamperDetected
+                meterId, timestamp, voltageMv, currentMa, activePowerMw, energyWh, powerFactor, sequence, tamperDetected
             )
         );
         if (dataHash != expectedHash) revert DataHashMismatch();
@@ -348,22 +445,14 @@ contract EnergyRegistry {
             })
         );
 
-        emit ReadingRecorded(
-            meterId,
-            sequence,
-            timestamp,
-            dataHash,
-            tamperDetected
-        );
+        emit ReadingRecorded(meterId, sequence, timestamp, dataHash, tamperDetected);
     }
 
     function getMeter(uint256 meterId) external view returns (Meter memory) {
         return _meterOrRevert(meterId);
     }
 
-    function getFirmware(
-        uint256 version
-    ) external view returns (Firmware memory) {
+    function getFirmware(uint256 version) external view returns (Firmware memory) {
         return _firmwareOrRevert(version);
     }
 
@@ -376,17 +465,12 @@ contract EnergyRegistry {
         return readings[meterId].length;
     }
 
-    function getReading(
-        uint256 meterId,
-        uint256 index
-    ) external view returns (Reading memory) {
+    function getReading(uint256 meterId, uint256 index) external view returns (Reading memory) {
         _meterOrRevert(meterId);
         return readings[meterId][index];
     }
 
-    function getLatestReading(
-        uint256 meterId
-    ) external view returns (Reading memory) {
+    function getLatestReading(uint256 meterId) external view returns (Reading memory) {
         _meterOrRevert(meterId);
         uint256 count = readings[meterId].length;
         if (count == 0) revert InvalidMeter();
@@ -395,6 +479,19 @@ contract EnergyRegistry {
 
     function getLastSequence(uint256 meterId) external view returns (uint256) {
         return _meterOrRevert(meterId).lastSequence;
+    }
+
+    function getBill(uint256 billId) external view returns (Bill memory) {
+        return _billOrRevert(billId);
+    }
+
+    function getBillIdsForMeter(uint256 meterId) external view returns (uint256[] memory) {
+        _meterOrRevert(meterId);
+        return billIdsForMeter[meterId];
+    }
+
+    function getBillIdsForCustomer(address customer) external view returns (uint256[] memory) {
+        return billIdsForCustomer[customer];
     }
 
     function computeDataHash(
@@ -408,32 +505,24 @@ contract EnergyRegistry {
         uint256 sequence,
         bool tamperDetected
     ) public pure returns (bytes32) {
-        return
-            keccak256(
-                abi.encode(
-                    meterId,
-                    timestamp,
-                    voltageMv,
-                    currentMa,
-                    activePowerMw,
-                    energyWh,
-                    powerFactor,
-                    sequence,
-                    tamperDetected
-                )
-            );
+        return keccak256(
+            abi.encode(
+                meterId, timestamp, voltageMv, currentMa, activePowerMw, energyWh, powerFactor, sequence, tamperDetected
+            )
+        );
     }
 
-    function _meterOrRevert(
-        uint256 meterId
-    ) internal view returns (Meter storage meter) {
+    function _meterOrRevert(uint256 meterId) internal view returns (Meter storage meter) {
         meter = meters[meterId];
         if (meter.id == 0) revert InvalidMeter();
     }
 
-    function _firmwareOrRevert(
-        uint256 version
-    ) internal view returns (Firmware storage firmware) {
+    function _billOrRevert(uint256 billId) internal view returns (Bill storage bill) {
+        bill = bills[billId];
+        if (bill.id == 0) revert BillNotFound();
+    }
+
+    function _firmwareOrRevert(uint256 version) internal view returns (Firmware storage firmware) {
         firmware = firmwares[version];
         if (firmware.registeredAt == 0) revert FirmwareNotFound();
     }
