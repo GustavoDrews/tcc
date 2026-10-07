@@ -1,6 +1,21 @@
 # Firmware seguro ESP32
 
-Firmware de identidade e autenticacao de medicoes do TCC. TLS agora protege o canal ESP32 -> Oracle. OTA, Secure Boot e Flash Encryption permanecem fora desta etapa.
+Firmware de identidade e autenticacao de medicoes do TCC. TLS agora protege o canal ESP32 -> Oracle. Secure Boot V2 esta preparado (assinatura de imagem, sem ativacao em hardware). OTA e Flash Encryption permanecem fora desta etapa.
+
+## Secure Boot V2 (preparacao)
+
+Env `esp32dev_secureboot` (Arduino como componente do ESP-IDF) gera bootloader e aplicacao assinados com RSA-3072:
+
+```sh
+pio run -e esp32dev_secureboot
+```
+
+Saidas em `.pio/build/esp32dev_secureboot/`: `bootloader-signed.bin` e `firmware-signed.bin` (blocos de assinatura Secure Boot V2 verificados com `espsecure.py verify_signature --version 2`). `partitions-signed.bin` e `partitions.bin` preenchido ate 4 KB mais um bloco de assinatura V2, anexado pelo script de build do PlatformIO; nao ha evidencia local de que o boot verifique essa assinatura.
+
+- A chave privada RSA-3072 fica fora do projeto: `/home/gustavodrews/.local/share/tcc-security/secure-boot/secure_boot_signing_key.pem` (nunca versionar; backup externo realizado). SHA-256 do arquivo: `01b67bdde0e4ad2ee983ec7d08b7ed5603df333236862251a6a74d0b8ebf9dcd`. O caminho e referenciado em `sdkconfig.defaults`.
+- A ESP32 recebe apenas o material de verificacao (digest SHA-256 da chave publica: `f96e40a308fabd1d493760900cb148d5f1f794087c160907c088c9dd660fb55f`), gravado no eFuse so no provisionamento definitivo.
+- Estado: Secure Boot PREPARADO, NAO ATIVO. ESP32 NAO provisionada, nenhum eFuse gravado (`burn_key_digest`, `ABS_DONE_1`, `JTAG_DISABLE` e `CONSOLE_DEBUG_DISABLE` nao executados). A placa continua com o env `esp32dev`.
+- Provisionamento (T2, irreversivel, exige autorizacao): gravar o digest em `BLOCK2` com `espefuse burn_key_digest` e gravar as imagens assinadas; apos ativar, so imagens assinadas com esta chave sao aceitas (nao ha rotacao no ESP32) e `-e esp32dev_secureboot` passa a ser obrigatorio nos uploads.
 
 ## Arquitetura
 

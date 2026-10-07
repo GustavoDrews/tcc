@@ -31,3 +31,7 @@ services/oracle/data/
 secrets/
 secrets.*
 !secrets.example
+
+firmware/esp32/sdkconfig.esp32dev_secureboot
+firmware/esp32/CMakeLists.txt
+firmware/esp32/src/CMakeLists.txt
