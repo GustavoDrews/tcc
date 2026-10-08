@@ -1,0 +1,167 @@
+name: tcc
+
+# Rede Docker interna: containers falam entre si por nome de serviço (ex.: http://anvil:8545).
+# O navegador do host usa as portas publicadas (ex.: http://127.0.0.1:8545).
+services:
+  anvil:
+    image: ghcr.io/foundry-rs/foundry:${FOUNDRY_VERSION:-stable}
+    entrypoint: ["anvil"]
+    command: ["--host", "0.0.0.0", "--port", "8545", "--chain-id", "31337"]
+    ports:
+      - "127.0.0.1:8545:8545"
+    healthcheck:
+      test: ["CMD", "cast", "chain-id", "--rpc-url", "http://127.0.0.1:8545"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    networks: [tcc]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  certs-init:
+    image: alpine:3.22
+    # Instala bash/openssl a cada execução; usa apenas os scripts já existentes do Oracle.
+    entrypoint: ["sh", "-c", "apk add --no-cache -q bash openssl && exec bash /gen/gen-certs.sh"]
+    environment:
+      RUNTIME_UID: "1000"
+    volumes:
+      - ./docker/scripts/gen-certs.sh:/gen/gen-certs.sh:ro
+      - ./services/oracle/scripts:/scripts/oracle:ro
+      - oracle-certs:/certs/oracle
+      - ota-certs:/certs/ota
+      - client-ca:/certs/client-ca
+    networks: [tcc]
+    restart: "no"
+
+  contracts-init:
+    profiles: [init]
+    build:
+      context: .
+      dockerfile: contracts/Dockerfile
+      args:
+        FOUNDRY_VERSION: ${FOUNDRY_VERSION:-stable}
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      RPC_URL: http://anvil:8545
+      OUTPUT_FILE: /out/local.env
+    volumes:
+      - ./.docker:/out
+    depends_on:
+      anvil:
+        condition: service_healthy
+    networks: [tcc]
+    restart: "no"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  oracle:
+    build:
+      context: .
+      dockerfile: services/oracle/Dockerfile
+    environment:
+      ORACLE_RPC_URL: http://anvil:8545
+      ORACLE_PRIVATE_KEY: ${ORACLE_PRIVATE_KEY:-}
+      ENERGY_REGISTRY_ADDRESS: ${ENERGY_REGISTRY_ADDRESS:-}
+      ORACLE_PORT: "3001"
+      ORACLE_ENROLLMENT_PORT: "3002"
+      ORACLE_BIND_HOST: 0.0.0.0
+      TLS_CERT_PATH: /certs/server.crt
+      TLS_KEY_PATH: /certs/server.key
+      TLS_CLIENT_CA_PATH: /certs/client-ca.crt
+      ORACLE_ENROLLMENT_TOKEN_PATH: /repo/services/oracle/data/enrollment-tokens.json
+      ORACLE_ENROLLMENT_CSR_DIR: /repo/services/oracle/data/client-csrs
+    volumes:
+      - oracle-certs:/certs:ro
+      - oracle-data:/repo/services/oracle/data
+    ports:
+      - "${PUBLISH_HOST:-127.0.0.1}:3001:3001"
+      - "${PUBLISH_HOST:-127.0.0.1}:3002:3002"
+    depends_on:
+      anvil:
+        condition: service_healthy
+      certs-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(3002,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    networks: [tcc]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  ota:
+    build:
+      context: .
+      dockerfile: services/ota/Dockerfile
+    environment:
+      OTA_PORT: "3443"
+      OTA_BIND_HOST: 0.0.0.0
+      OTA_FIRMWARE_DIR: /data/firmware
+      OTA_CERT_DIR: /certs
+    volumes:
+      - ota-certs:/certs:ro
+      - ./services/ota/firmware:/data/firmware:ro
+    ports:
+      - "${PUBLISH_HOST:-127.0.0.1}:3443:3443"
+    depends_on:
+      certs-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket,ssl,sys; c=ssl.create_default_context(); c.check_hostname=False; c.verify_mode=ssl.CERT_NONE; c.wrap_socket(socket.create_connection(('127.0.0.1',3443),3)).close()"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    networks: [tcc]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  client:
+    build:
+      context: .
+      dockerfile: apps/client/Dockerfile
+      args:
+        VITE_ANVIL_RPC_URL: ${BROWSER_RPC_URL:-http://127.0.0.1:8545}
+        VITE_ENERGY_REGISTRY_ADDRESS: ${ENERGY_REGISTRY_ADDRESS:-}
+    ports:
+      - "${PUBLISH_HOST:-127.0.0.1}:5173:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    networks: [tcc]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  distributor:
+    build:
+      context: .
+      dockerfile: apps/distributor/Dockerfile
+      args:
+        VITE_ANVIL_RPC_URL: ${BROWSER_RPC_URL:-http://127.0.0.1:8545}
+        VITE_ENERGY_REGISTRY_ADDRESS: ${ENERGY_REGISTRY_ADDRESS:-}
+    ports:
+      - "${PUBLISH_HOST:-127.0.0.1}:5174:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    networks: [tcc]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+networks:
+  tcc:
+
+volumes:
+  oracle-certs:
+  ota-certs:
+  client-ca:
+  oracle-data:

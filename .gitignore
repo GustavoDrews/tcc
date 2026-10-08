@@ -41,3 +41,6 @@ secrets.*
 firmware/esp32/sdkconfig.esp32dev_secureboot
 firmware/esp32/CMakeLists.txt
 firmware/esp32/src/CMakeLists.txt
+
+# Docker local (gerado por docker/scripts/up.sh)
+.docker/
