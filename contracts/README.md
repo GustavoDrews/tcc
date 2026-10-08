@@ -64,20 +64,16 @@ O Oracle não distribui firmware. O contrato registra hash e metadados de firmwa
 ## Estrutura do repositório
 
 ```text
-.
+contracts/
 ├── foundry.toml
-├── src/
-│   ├── Counter.sol
-│   └── EnergyRegistry.sol
+├── src/EnergyRegistry.sol
 ├── test/
-│   ├── Counter.t.sol
-│   └── EnergyRegistry.t.sol
+│   ├── EnergyRegistry.t.sol
+│   └── DemoScenario.t.sol
 ├── script/
-│   ├── Counter.s.sol
 │   ├── Deploy.s.sol
 │   └── Seed.s.sol
-├── lib/forge-std/
-└── tcc_arquitetura_completa_foundry.md
+└── lib/forge-std/          # submodule
 ```
 
 ## EnergyRegistry
@@ -303,22 +299,6 @@ A suíte testa:
 - pausa e retomada do contrato;
 - associação cliente-medidor, tarifa, criação/duplicidade de cobranças e pagamentos ETH.
 
-Os arquivos `Counter.t.sol` e `Counter.s.sol` continuam sendo testes e script do exemplo padrão criado pelo Foundry.
-
-## Counter: manter ou remover?
-
-`Counter.sol` é um exemplo educacional mínimo do scaffold Foundry. Ele não participa do sistema de energia e não precisa de melhoria para cumprir o TCC.
-
-Foi mantido para preservar a referência original e validar que o ambiente Foundry continua funcionando. Quando o projeto não precisar mais do exemplo, os três arquivos podem ser removidos juntos:
-
-```text
-src/Counter.sol
-test/Counter.t.sol
-script/Counter.s.sol
-```
-
-Não é recomendado transformar `Counter` em parte do domínio energético. Isso misturaria código de demonstração com o contrato principal sem benefício técnico.
-
 ## Comandos
 
 O projeto usa apenas `forge-std`, já presente em `lib/forge-std`.
@@ -354,7 +334,7 @@ forge script script/Deploy.s.sol:DeployScript \
 
 Arquivo: [script/Deploy.s.sol](script/Deploy.s.sol)
 
-O script apenas implanta `EnergyRegistry`. Cadastro de medidores, firmware e Oracle será feito em etapa posterior por script de seed ou pelo Oracle administrativo.
+O script implanta `EnergyRegistry`. Para a demonstração local, `Seed.s.sol` configura dados de exemplo; não execute seed em rede pública.
 
 Para popular uma implantação local vazia, exporte `ENERGY_REGISTRY_ADDRESS` (opcionalmente `DEMO_CLIENT_A_ADDRESS`, `DEMO_CLIENT_B_ADDRESS`, `DEMO_CLIENT_C_ADDRESS`; padrão: contas Anvil 1–3) e execute:
 
@@ -369,52 +349,21 @@ forge script script/Seed.s.sol:SeedScript \
 
 `ANVIL_ADMIN_ADDRESS` deve ser a conta administrativa desbloqueada pelo Anvil. Nenhuma private key é necessária no script ou no app.
 
-## Estado de validação
-
-Última validação desta etapa:
-
-```text
-forge build: sucesso
-forge test: 20 testes aprovados, 0 falhas
-```
-
-O compilador pode emitir warnings de lint para casts `bytes32` usados nos dados fixos dos testes e para a natureza manipulável de `block.timestamp`. Esses warnings não impedem compilação nem execução.
-
 ## Limitações conhecidas
 
-Ainda não implementado:
-
-- assinatura criptográfica da medição pela ESP32;
-- verificação de assinatura no Oracle;
-- API HTTP/HTTPS;
-- Oracle real;
-- Secure Boot e Flash Encryption;
-- servidor OTA;
-- rollback real na ESP32;
-- sensor físico de tamper;
-- calibração dos sensores;
-- deploy em testnet;
-- script de seed;
-- validação de firmware instalado diretamente pelo dispositivo.
-
-O contrato identifica o Oracle pela carteira que envia a transação. Isso não prova, sozinho, que os valores foram produzidos pela ESP32. A autenticidade do dispositivo será definida na integração, possivelmente com verificação no Oracle e registro da identidade criptográfica no contrato.
+O contrato valida autorização do Oracle, identidade provisionada, sequence/timestamp, firmware associado, dados e hashes on-chain; ele não comprova a origem física ou precisão metrológica dos valores. Assinaturas Ed25519 e autenticação mTLS são verificadas pelo serviço Oracle, não pelo contrato. O firmware atual ainda não tem calibração física validada nem sensor físico de tamper. Secure Boot está preparado no build, mas não ativado no dispositivo. Consulte os guias do firmware, Oracle e OTA para as limitações desses componentes.
 
 ## Próximos passos
 
-1. Adicionar script de seed para medidor, firmware e Oracle.
-2. Definir protocolo canônico entre ESP32 e Oracle.
-3. Implementar autenticação da ESP32 no Oracle.
-4. Decidir se a assinatura será verificada somente no Oracle ou também on-chain.
-5. Criar Oracle simulado contra Anvil.
-6. Adicionar testes de integração.
-7. Implementar API e persistência operacional do Oracle.
-8. Integrar firmware ESP32 e calibração real.
-9. Implementar OTA, Secure Boot, Flash Encryption, rollback e anti-rollback.
-10. Integrar hardware futuro de tamper.
+1. Validar e documentar calibração dos sensores com instrumento de referência.
+2. Integrar detecção física de tamper.
+3. Avaliar ativação de Secure Boot e Flash Encryption em hardware dedicado.
+4. Autenticar criptograficamente imagens OTA e definir política de anti-rollback/recuperação.
+5. Avaliar persistência, backup e recuperação do ambiente de demonstração.
 
 ## Especificação completa
 
-O documento [tcc_arquitetura_completa_foundry.md](tcc_arquitetura_completa_foundry.md) permanece como fonte de verdade para requisitos funcionais, arquitetura, hardware, OTA, Oracle e evolução do TCC.
+Visão atual do sistema: [README principal](../README.md). Material de concepção e evolução acadêmica: [arquitetura do TCC](../docs/tcc/arquitetura_foundry.md). Para operação, consulte os READMEs de Oracle, OTA e firmware.
 
 ## Licença
 

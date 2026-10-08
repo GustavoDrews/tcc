@@ -1,6 +1,8 @@
-// Proxy JSON-RPC mínimo e sem dependências: encaminha somente métodos allowlisted ao Anvil.
+// O Gateway evita expor o RPC administrativo do Anvil: carteiras assinam localmente e enviam
+// transações serializadas, enquanto a allowlist bloqueia métodos de conta desbloqueada e administração.
 import http from "node:http";
 
+// eth_sendRawTransaction permite que a carteira envie uma transação já assinada sem revelar sua chave.
 export const ALLOWED_METHODS = new Set([
   "eth_chainId",
   "net_version",
@@ -80,6 +82,7 @@ async function handleRpc(upstreamUrl, parsed) {
       else results[index] = rpcError(item?.id, -32601, "method not allowed");
     });
     if (allowedIndexes.length > 0) {
+      // Forward only permitted items, then restore input order even if the upstream returns a different order.
       const upstream = await forward(upstreamUrl, allowedIndexes.map((index) => parsed[index]));
       const byId = new Map((Array.isArray(upstream) ? upstream : [upstream]).map((entry) => [entry?.id, entry]));
       for (const index of allowedIndexes) {

@@ -1,4 +1,6 @@
-# TCC — Arquitetura Completa de Monitoramento de Energia com ESP32, OTA, Oracle e Blockchain
+# TCC — Documento de concepção e arquitetura de monitoramento de energia
+
+> Este documento reúne proposta, requisitos e fases de evolução; não é uma descrição integral do estado implementado. Use o [README principal](../../README.md) e a documentação de cada componente para comandos, arquitetura atual, resultados verificados e limitações. Fases e requisitos descritos como futuros não devem ser interpretados como funcionalidades implementadas.
 
 ## 1. Visão geral
 
@@ -1838,7 +1840,9 @@ Blockchain
 
 ---
 
-# 57. Desenvolvimento em fases
+# 57. Fases propostas de desenvolvimento
+
+As fases abaixo são o plano conceitual original, não uma lista de pendências atualizada. O estado e as pendências confirmadas estão no [README principal](../../README.md).
 
 ## Fase 1 — Smart Contract
 
@@ -2210,19 +2214,10 @@ O ponto central da arquitetura é que:
 
 O lacre físico será implementado posteriormente, mas seu suporte lógico deve existir desde a primeira versão do Smart Contract.
 
-O próximo objetivo imediato é desenvolver e testar o Smart Contract em Foundry sem depender ainda da ESP32 real.
+As metas, opções e fases propostas neste documento registram o desenho acadêmico; não representam, por si só, o estado atual do software ou resultados experimentais.
 
-## HTTPS/TLS entre ESP32 e Oracle
+## HTTPS/TLS entre ESP32 e Oracle — estado atual
 
-O transporte da etapa atual e HTTPS/TLS com `WiFiClientSecure` na ESP32 e `node:https` no Oracle.
-O Oracle escuta somente o endpoint HTTPS configurado; HTTP simples nao e endpoint de producao.
+Leituras usam `POST /readings` em listener HTTPS com mTLS obrigatório. Enrollment usa listener HTTPS separado, autenticado por token temporário e prova de posse Ed25519; ele não aceita leituras. A ESP32 valida a CA e identidade do servidor, e o Oracle valida o certificado cliente, resolve sua identidade on-chain e verifica a assinatura Ed25519 do payload antes da transação. Consulte [protocolo ESP32–Oracle](../protocol/esp32-oracle.md) para os detalhes operacionais.
 
-TLS fornece confidencialidade, integridade do canal e autenticacao do servidor por CA confiavel.
-Ed25519 continua vinculando cada medicao a identidade do dispositivo; SHA-256 e canonicalizacao
-continuam inalterados. Sequence permanece mecanismo de replay basico e `tamperDetected` continua
-assinado e registrado pelo contrato.
-
-Desenvolvimento usa CA local e certificado com SAN para IP/hostname da LAN. Producao exige
-certificado emitido por infraestrutura confiavel, protecao e rotacao de chaves. Esta etapa ainda
-nao implementa mTLS, enrollment seguro, Secure Boot, Flash Encryption, OTA seguro, anti-rollback,
-secure element ou protecao contra extracao fisica de chave.
+Secure Boot V2 está preparado, mas não ativado em hardware. O OTA atual usa HTTPS e SHA-256, sem assinatura de firmware verificada pelo dispositivo ou anti-rollback. Calibração validada, sensor físico de tamper, Flash Encryption e proteção contra extração física de chaves permanecem limitações; veja o [README principal](../../README.md) e a documentação do firmware.

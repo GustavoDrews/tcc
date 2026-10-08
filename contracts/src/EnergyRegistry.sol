@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.13;
 
+/// @title EnergyRegistry
+/// @notice Stores auditable meter readings, firmware metadata, customer bills, and access state.
+/// @dev Device signatures and physical measurement trust are verified outside the contract by the Oracle.
 contract EnergyRegistry {
     uint256 public constant MAX_FUTURE_TIMESTAMP_SKEW = 5 minutes;
 
@@ -44,7 +47,7 @@ contract EnergyRegistry {
         uint256 id;
         bytes32 deviceId;
         bytes32 deviceIdentity;
-        bytes32 publicKey;
+        bytes32 publicKey; // Zero until the Oracle provisions the device's Ed25519 public key.
         bool active;
         uint256 registeredAt;
         uint256 firmwareVersion;
@@ -263,6 +266,7 @@ contract EnergyRegistry {
         onlyOwner
         returns (uint256 billId)
     {
+        // The bill snapshots the current tariff and reading range so later tariff changes do not reprice it.
         return _createBill(meterId, startReadingIndex, endReadingIndex, dueDate);
     }
 
@@ -338,6 +342,7 @@ contract EnergyRegistry {
         bill.paid = true;
         bill.paidAt = block.timestamp;
 
+        // A failed transfer reverts the paid state together with this payment.
         (bool transferred,) = payable(owner).call{value: msg.value}("");
         if (!transferred) revert PaymentTransferFailed();
 
@@ -384,6 +389,7 @@ contract EnergyRegistry {
         if (meter.firmwareVersion != 0 && firmware.securityVersion < firmwares[meter.firmwareVersion].securityVersion) {
             revert SecurityVersionRegression();
         }
+        // This on-chain floor records policy; it does not enforce bootloader or OTA verification on the device.
         meter.firmwareVersion = version;
         emit MeterFirmwareUpdated(meterId, version);
     }
@@ -417,6 +423,7 @@ contract EnergyRegistry {
             revert TamperAlreadyDetected();
         }
 
+        // The Oracle verifies device authentication; the contract independently enforces state and hash consistency.
         bytes32 expectedHash = keccak256(
             abi.encode(
                 meterId, timestamp, voltageMv, currentMa, activePowerMw, energyWh, powerFactor, sequence, tamperDetected
@@ -505,6 +512,7 @@ contract EnergyRegistry {
         uint256 sequence,
         bool tamperDetected
     ) public pure returns (bytes32) {
+        // Keep this ABI encoding order aligned with the Oracle's recordReading transaction.
         return keccak256(
             abi.encode(
                 meterId, timestamp, voltageMv, currentMa, activePowerMw, energyWh, powerFactor, sequence, tamperDetected

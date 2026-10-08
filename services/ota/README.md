@@ -1,11 +1,12 @@
-# OTA local
+# Serviço OTA
 
-Servidor OTA de desenvolvimento: Python (somente stdlib), HTTPS na LAN, sem banco, sem Docker. A implementacao e local; o mesmo servico podera ser hospedado depois a partir deste mesmo diretorio.
+Servidor OTA em Python (somente stdlib), sem banco de dados. Pode ser executado diretamente para desenvolvimento local ou como serviço Docker na stack local/VPS. Publica manifesto e firmware por HTTPS.
 
 ## Estado de seguranca
 
 - Secure Boot V2 esta PREPARADO, NAO ATIVO; nenhum eFuse foi gravado. O hardware atual NAO rejeita firmware nao assinado.
 - O OTA usa o env `esp32dev`: imagem `firmware.bin` sem assinatura. A integridade vem de HTTPS (CA pinada no firmware) mais SHA-256 e tamanho do manifesto. Quem controla o servidor controla o firmware instalado.
+- O firmware ignora versões iguais ou menores no fluxo normal; isso não é anti-rollback resistente a adulteração nem rollback por falha de boot.
 - A chave de assinatura Secure Boot fica fora do repositorio (ver `firmware/esp32/README.md`) e nunca vai para o servidor nem para a ESP32.
 
 ## Iniciar

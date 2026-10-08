@@ -1,6 +1,6 @@
 # dApp da distribuidora
 
-SPA local para consultar e administrar `EnergyRegistry` em Anvil. O app usa React, TypeScript, Vite, viem e CSS puro; não tem backend nem banco de dados. Leituras, medidores e cobranças vêm diretamente da blockchain local.
+SPA React + TypeScript + Vite + viem e CSS puro para consultar e administrar `EnergyRegistry`. O app não tem backend nem banco de dados; lê e envia transações por JSON-RPC na chain ID `31337`. Desenvolvimento local usa Anvil; o build de demonstração pode usar o RPC Gateway da VPS.
 
 ## Dependências
 
@@ -66,7 +66,7 @@ O seed cria 3 medidores (clientes A, B, C), leituras acumulativas (medidor 1: 10
 5. Iniciar o Vite: `npm run dev` em `apps/distributor`.
 6. Configurar MetaMask: rede "Anvil local", RPC `http://127.0.0.1:8545`, Chain ID `31337`, moeda `ETH`.
 7. Importar conta de teste: na MetaMask, importe a conta 0 pela private key pública de desenvolvimento exibida pelo próprio Anvil na inicialização (nunca em arquivos do repositório). Para o teste de cliente, importe a conta 1 (Cliente A).
-8. Abrir `http://localhost:5173` e conectar.
+8. Abrir `http://localhost:5173` ao executar Vite diretamente; no Compose local, usar `http://127.0.0.1:5174`. No ambiente de demonstração, usar a URL configurada para a aplicação.
 9. Navegar: Dashboard (3 medidores ativos, cobranças pendentes, total pendente 80500 wei), Medidores, Consumo (130/270/180/250 Wh), Cobranças e Dispositivos. Com a conta de Cliente A, o app indica carteira diferente do owner e bloqueia ações administrativas; o contrato também as rejeitaria.
 
 ## Iniciar e conectar carteira

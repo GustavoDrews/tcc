@@ -1,6 +1,6 @@
 # Firmware seguro ESP32
 
-Firmware de identidade e autenticacao de medicoes do TCC. TLS agora protege o canal ESP32 -> Oracle. Secure Boot V2 esta preparado (assinatura de imagem, sem ativacao em hardware). OTA e Flash Encryption permanecem fora desta etapa.
+Firmware de identidade e autenticacao de medicoes do TCC. TLS protege o canal ESP32 -> Oracle. Secure Boot V2 esta preparado, mas nao ativado em hardware. O fluxo OTA existe, porem nao verifica assinatura criptografica nem oferece anti-rollback resistente a adulteracao; Flash Encryption nao esta implementado.
 
 ## Secure Boot V2 (preparacao)
 
@@ -12,8 +12,8 @@ pio run -e esp32dev_secureboot
 
 Saidas em `.pio/build/esp32dev_secureboot/`: `bootloader-signed.bin` e `firmware-signed.bin` (blocos de assinatura Secure Boot V2 verificados com `espsecure.py verify_signature --version 2`). `partitions-signed.bin` e `partitions.bin` preenchido ate 4 KB mais um bloco de assinatura V2, anexado pelo script de build do PlatformIO; nao ha evidencia local de que o boot verifique essa assinatura.
 
-- A chave privada RSA-3072 fica fora do projeto: `/home/gustavodrews/.local/share/tcc-security/secure-boot/secure_boot_signing_key.pem` (nunca versionar; backup externo realizado). SHA-256 do arquivo: `01b67bdde0e4ad2ee983ec7d08b7ed5603df333236862251a6a74d0b8ebf9dcd`. O caminho e referenciado em `sdkconfig.defaults`.
-- A ESP32 recebe apenas o material de verificacao (digest SHA-256 da chave publica: `f96e40a308fabd1d493760900cb148d5f1f794087c160907c088c9dd660fb55f`), gravado no eFuse so no provisionamento definitivo.
+- A chave privada RSA-3072 de assinatura deve permanecer fora do repositorio e ser configurada localmente para o build secure boot. Nao publique seu caminho local, conteudo ou fingerprint.
+- A ESP32 recebe somente o material publico de verificacao durante provisionamento definitivo; nenhum eFuse e gravado nesta etapa.
 - Estado: Secure Boot PREPARADO, NAO ATIVO. ESP32 NAO provisionada, nenhum eFuse gravado (`burn_key_digest`, `ABS_DONE_1`, `JTAG_DISABLE` e `CONSOLE_DEBUG_DISABLE` nao executados). A placa continua com o env `esp32dev`.
 - Provisionamento (T2, irreversivel, exige autorizacao): gravar o digest em `BLOCK2` com `espefuse burn_key_digest` e gravar as imagens assinadas; apos ativar, so imagens assinadas com esta chave sao aceitas (nao ha rotacao no ESP32) e `-e esp32dev_secureboot` passa a ser obrigatorio nos uploads.
 
@@ -38,10 +38,10 @@ Hardware alvo: ESP32-WROOM-32 / DOIT ESP32 DEVKIT V1. Placa configurada: `doit-d
 Instale PlatformIO CLI ou extensao PlatformIO. Copie configuracao local:
 
 ```sh
-cp src/secrets.example.h src/secrets.h
+cp src/secrets.example.h.template src/secrets.h
 ```
 
-Edite `src/secrets.h` com SSID, senha Wi-Fi e endereco LAN do Oracle. `secrets.h` e ignorado pelo Git. Nunca coloque chave privada nesse arquivo.
+Edite `src/secrets.h` com SSID, senha Wi-Fi e enderecos/nomes TLS do Oracle e OTA. `secrets.h` e ignorado pelo Git; o template versionado contem somente placeholders. Nunca coloque chave privada nesse arquivo.
 
 Gere certificado do servidor no Oracle e copie somente Server CA pública para trust anchor local:
 

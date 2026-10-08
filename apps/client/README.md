@@ -1,6 +1,6 @@
-# dApp do Cliente (local)
+# dApp do Cliente
 
-SPA React + TypeScript + Vite + viem, CSS puro. Roda somente contra o Anvil local (Chain ID 31337) com ETH fictício. Sem backend, banco ou serviços externos.
+SPA React + TypeScript + Vite + viem, CSS puro. A aplicação não tem backend nem banco de dados: lê e envia transações para um endpoint JSON-RPC compatível com a chain ID `31337`. O desenvolvimento usa Anvil local; o build de demonstração pode apontar para o RPC Gateway da VPS.
 
 O cliente consulta seus medidores, consumo e cobranças e paga cobranças com `payBill(billId)` enviando exatamente `amountWei` em ETH nativo. Nenhuma função administrativa é exposta.
 
@@ -18,7 +18,7 @@ cp .env.example .env   # preencher VITE_ENERGY_REGISTRY_ADDRESS
 
 Variáveis: `VITE_ANVIL_RPC_URL` (padrão `http://127.0.0.1:8545`) e `VITE_ENERGY_REGISTRY_ADDRESS`. Nunca coloque private keys no `.env`.
 
-## Ambiente local
+## Ambiente Anvil local
 
 ```bash
 anvil --chain-id 31337
@@ -29,7 +29,11 @@ ENERGY_REGISTRY_ADDRESS=<endereço implantado> forge script script/Seed.s.sol:Se
 cd ../apps/client && npm run dev
 ```
 
-No MetaMask, adicione a rede Anvil (RPC `http://127.0.0.1:8545`, Chain ID 31337, ETH) e importe uma conta de teste usando a chave exibida no terminal do Anvil (contas 1–3 são os Clientes A, B e C do seed). Não registre essas chaves em arquivos do projeto.
+No MetaMask, adicione a rede Anvil (RPC `http://127.0.0.1:8545`, Chain ID 31337, ETH) e importe uma conta de teste usando a chave de desenvolvimento exibida pelo Anvil local (contas 1–3 são os Clientes A, B e C do seed). Use essas chaves somente na chain local e nunca as registre em arquivos do projeto.
+
+## Build de demonstração
+
+Configure `VITE_ANVIL_RPC_URL` e `VITE_ENERGY_REGISTRY_ADDRESS` para a rede de destino antes do build. Em produção, o Dockerfile recebe esses valores como argumentos `VITE_*`; a URL do RPC público e o endereço do contrato não são secrets. O valor do contrato precisa existir na rede configurada, e a chain ID continua `31337`.
 
 ## Uso
 

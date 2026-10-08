@@ -1,7 +1,7 @@
 # Shared packages
 
-Packages shared by future applications and services. This stage keeps them
-framework-neutral and limited to contract-facing data.
+Packages shared by the Client, Distributor, and Oracle. They remain
+framework-neutral and limited to contract-facing data and configuration.
 
 | Package | Purpose |
 | --- | --- |

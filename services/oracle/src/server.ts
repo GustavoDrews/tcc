@@ -149,6 +149,7 @@ export function createOracleHttpServer(config: OracleConfig) {
 }
 
 export function createOracleServer(config: OracleConfig) {
+    // Reading requests require a trusted client certificate; enrollment uses a separate HTTPS listener below.
     return createHttpsServer({
         cert: readFileSync(config.tlsCertPath),
         key: readFileSync(config.tlsKeyPath),
@@ -166,6 +167,7 @@ export function createOracleEnrollmentServer(config: OracleConfig) {
 }
 
 async function withDeviceLock(deviceId: string, operation: () => Promise<void>): Promise<void> {
+    // Serialize identity/sequence checks and transaction submission for one device to prevent concurrent replay races.
     const previous = deviceLocks.get(deviceId) ?? Promise.resolve();
     let release!: () => void;
     const current = new Promise<void>((resolve) => { release = resolve; });

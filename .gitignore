@@ -37,6 +37,7 @@ __pycache__/
 secrets/
 secrets.*
 !secrets.example
+!firmware/esp32/src/secrets.example.h.template
 
 firmware/esp32/sdkconfig.esp32dev_secureboot
 firmware/esp32/CMakeLists.txt

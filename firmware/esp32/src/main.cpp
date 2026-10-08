@@ -163,6 +163,7 @@ void setup() {
     }
     Serial.println("[SEQUENCE] Persistent store ready");
 
+    // Keep SENSOR_TEST on the diagnostics path; it must never reach enrollment or reading transport.
     if (Config::firmwareMode == Config::FirmwareMode::SENSOR_TEST) {
         beginSensorTest();
     } else if (Config::firmwareMode == Config::FirmwareMode::REAL) {
@@ -205,6 +206,7 @@ void loop() {
         return;
     }
 
+    // Block REAL reading submission until physical calibration has been explicitly validated.
     if (Config::firmwareMode == Config::FirmwareMode::REAL
         && !calibrationAllowsRealTransmission(Config::calibration)) {
         delay(1000);

@@ -8,5 +8,6 @@ Generate ABI after compiling contracts:
 npm run generate --prefix packages/abi
 ```
 
-Generated `EnergyRegistry.json` is a build artifact and should be regenerated
-when the contract interface changes.
+`EnergyRegistry.json` is generated from the contract and versioned because the
+Oracle and browser apps consume it. Regenerate it after changing the public
+contract interface, then review and commit the updated JSON with related code.
