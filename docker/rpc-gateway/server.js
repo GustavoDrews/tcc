@@ -94,13 +94,17 @@ async function handleRpc(upstreamUrl, parsed) {
   return forward(upstreamUrl, parsed);
 }
 
+// Extensões de navegador (MetaMask) enviam Origin com esquema próprio; valida formato do ID.
+const EXTENSION_ORIGIN = /^(?:chrome-extension:\/\/[a-p]{32}|moz-extension:\/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+
 export function createGateway({ upstreamUrl, allowedOrigins = [] }) {
   const origins = new Set(allowedOrigins);
+  const isAllowedOrigin = (origin) => origins.has(origin) || EXTENSION_ORIGIN.test(origin);
 
   return http.createServer(async (request, response) => {
     const origin = request.headers.origin;
     const corsHeaders = {};
-    if (origin && origins.has(origin)) {
+    if (origin && isAllowedOrigin(origin)) {
       corsHeaders["access-control-allow-origin"] = origin;
       corsHeaders["vary"] = "Origin";
     }
@@ -124,7 +128,7 @@ export function createGateway({ upstreamUrl, allowedOrigins = [] }) {
       send(404, { error: "not found" });
       return;
     }
-    if (origin && !origins.has(origin)) {
+    if (origin && !isAllowedOrigin(origin)) {
       send(403, { error: "origin not allowed" });
       return;
     }

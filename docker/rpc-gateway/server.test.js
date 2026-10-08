@@ -91,3 +91,23 @@ test("CORS restrito às origens configuradas", async (t) => {
   const preflight = await fetch(`http://127.0.0.1:${env.port}/`, { method: "OPTIONS", headers: { origin: "https://client.example" } });
   assert.equal(preflight.status, 204);
 });
+
+test("CORS permite extensões (chrome/moz) e bloqueia origens web arbitrárias", async (t) => {
+  const env = await setup();
+  t.after(env.close);
+  const call = (origin) => env.call({ jsonrpc: "2.0", id: 1, method: "eth_chainId" }, { origin });
+  const chrome = `chrome-extension://${"a".repeat(32)}`;
+  const moz = "moz-extension://0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0";
+  for (const origin of [chrome, moz]) {
+    const r = await call(origin);
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("access-control-allow-origin"), origin);
+  }
+  const pre = await fetch(`http://127.0.0.1:${env.port}/`, { method: "OPTIONS", headers: { origin: chrome } });
+  assert.equal(pre.status, 204);
+  for (const origin of ["https://example.com", "https://attacker.example", "null", "chrome-extension://evil", "chrome-extension://" + "a".repeat(32) + ".evil.com", "moz-extension://x", "https://" + "a".repeat(32) + ".chrome-extension://"]) {
+    const r = await call(origin);
+    assert.equal(r.status, 403, origin);
+    assert.equal(r.headers.get("access-control-allow-origin"), null);
+  }
+});
