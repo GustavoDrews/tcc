@@ -1,0 +1,114 @@
+# Override de PRODUÇÃO/VPS. Uso: COMPOSE_FILE=compose.yaml:compose.vps.yaml (ou ./docker/scripts/vps-up.sh)
+# Base (compose.yaml) continua sendo o ambiente LOCAL; aqui só o que muda na VPS.
+services:
+  anvil-state-init:
+    image: alpine:3.22
+    command: ["chown", "1000:1000", "/state"]
+    volumes:
+      - anvil-state:/state
+    networks: [tcc]
+    restart: "no"
+
+  anvil:
+    user: "1000:1000"
+    # Persistência: carrega /state/anvil.json se existir e regrava a cada 30s e ao sair.
+    command:
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8545"
+      - --chain-id
+      - "31337"
+      - --state
+      - /state/anvil.json
+      - --state-interval
+      - "30"
+    environment:
+      ANVIL_MNEMONIC: ${ANVIL_MNEMONIC:?Defina ANVIL_MNEMONIC no .env da VPS}
+      HOME: /tmp
+    volumes:
+      - anvil-state:/state
+    ports: !reset []
+    depends_on:
+      anvil-state-init:
+        condition: service_completed_successfully
+    stop_grace_period: 60s
+    restart: unless-stopped
+
+  contracts-init:
+    environment:
+      OUTPUT_FILE: /out/vps.env
+      ORACLE_PRIVATE_KEY: ${ORACLE_PRIVATE_KEY:?Defina ORACLE_PRIVATE_KEY no .env da VPS}
+
+  certs-init:
+    environment:
+      CERT_SAN_ORACLE: DNS:oracle.${PUBLIC_DOMAIN:-gustavodrews.dev},DNS:oracle
+      CERT_SAN_OTA: DNS:ota.${PUBLIC_DOMAIN:-gustavodrews.dev},DNS:ota
+
+  # Oracle/OTA são acessados diretamente pelos ESP32 (DNS-only, sem proxy Cloudflare).
+  oracle:
+    environment:
+      ORACLE_PRIVATE_KEY: ${ORACLE_PRIVATE_KEY:?Defina ORACLE_PRIVATE_KEY no .env da VPS}
+    ports: !override
+      - "${PUBLISH_HOST:-0.0.0.0}:3001:3001"
+      - "${PUBLISH_HOST:-0.0.0.0}:3002:3002"
+
+  ota:
+    ports: !override
+      - "${PUBLISH_HOST:-0.0.0.0}:3443:3443"
+
+  client:
+    ports: !reset []
+
+  distributor:
+    ports: !reset []
+
+  rpc-gateway:
+    build:
+      context: .
+      dockerfile: docker/rpc-gateway/Dockerfile
+    environment:
+      UPSTREAM_RPC_URL: http://anvil:8545
+      ALLOWED_ORIGINS: https://client.${PUBLIC_DOMAIN:-gustavodrews.dev},https://distributor.${PUBLIC_DOMAIN:-gustavodrews.dev}
+    depends_on:
+      anvil:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    networks: [tcc]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Tunnel gerenciado remotamente: hostnames/ingress configurados no dashboard Cloudflare:
+  #   client.<domínio> -> http://client:8080 | distributor.<domínio> -> http://distributor:8080
+  #   rpc.<domínio> -> http://rpc-gateway:8080
+  cloudflared:
+    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-latest}
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Defina CLOUDFLARE_TUNNEL_TOKEN no .env da VPS}
+      TUNNEL_METRICS: 127.0.0.1:2000
+    depends_on:
+      client:
+        condition: service_healthy
+      distributor:
+        condition: service_healthy
+      rpc-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:2000", "ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks: [tcc]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  anvil-state:

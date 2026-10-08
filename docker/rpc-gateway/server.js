@@ -1,0 +1,170 @@
+// Proxy JSON-RPC mínimo e sem dependências: encaminha somente métodos allowlisted ao Anvil.
+import http from "node:http";
+
+export const ALLOWED_METHODS = new Set([
+  "eth_chainId",
+  "net_version",
+  "net_listening",
+  "web3_clientVersion",
+  "eth_blockNumber",
+  "eth_getBalance",
+  "eth_getCode",
+  "eth_getStorageAt",
+  "eth_getTransactionCount",
+  "eth_call",
+  "eth_estimateGas",
+  "eth_gasPrice",
+  "eth_maxPriorityFeePerGas",
+  "eth_feeHistory",
+  "eth_getBlockByNumber",
+  "eth_getBlockByHash",
+  "eth_getBlockReceipts",
+  "eth_getBlockTransactionCountByNumber",
+  "eth_getBlockTransactionCountByHash",
+  "eth_getTransactionByHash",
+  "eth_getTransactionReceipt",
+  "eth_getLogs",
+  "eth_sendRawTransaction",
+]);
+
+const MAX_BODY_BYTES = 100 * 1024;
+const MAX_BATCH = 50;
+
+function rpcError(id, code, message) {
+  return { jsonrpc: "2.0", id: id ?? null, error: { code, message } };
+}
+
+export function isAllowed(method) {
+  return typeof method === "string" && ALLOWED_METHODS.has(method);
+}
+
+function readBody(request) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    let rejected = false;
+    request.on("data", (chunk) => {
+      if (rejected) return;
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        rejected = true;
+        reject(Object.assign(new Error("payload too large"), { status: 413 }));
+        return;
+      }
+      chunks.push(chunk);
+    });
+    request.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    request.on("error", reject);
+  });
+}
+
+async function forward(upstreamUrl, payload) {
+  const response = await fetch(upstreamUrl, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(15000),
+  });
+  return response.json();
+}
+
+async function handleRpc(upstreamUrl, parsed) {
+  if (Array.isArray(parsed)) {
+    if (parsed.length === 0 || parsed.length > MAX_BATCH) {
+      return rpcError(null, -32600, "invalid batch size");
+    }
+    const results = new Array(parsed.length);
+    const allowedIndexes = [];
+    parsed.forEach((item, index) => {
+      if (item && typeof item === "object" && isAllowed(item.method)) allowedIndexes.push(index);
+      else results[index] = rpcError(item?.id, -32601, "method not allowed");
+    });
+    if (allowedIndexes.length > 0) {
+      const upstream = await forward(upstreamUrl, allowedIndexes.map((index) => parsed[index]));
+      const byId = new Map((Array.isArray(upstream) ? upstream : [upstream]).map((entry) => [entry?.id, entry]));
+      for (const index of allowedIndexes) {
+        results[index] = byId.get(parsed[index].id) ?? rpcError(parsed[index].id, -32603, "upstream error");
+      }
+    }
+    return results;
+  }
+  if (!parsed || typeof parsed !== "object" || !isAllowed(parsed.method)) {
+    return rpcError(parsed?.id, -32601, "method not allowed");
+  }
+  return forward(upstreamUrl, parsed);
+}
+
+export function createGateway({ upstreamUrl, allowedOrigins = [] }) {
+  const origins = new Set(allowedOrigins);
+
+  return http.createServer(async (request, response) => {
+    const origin = request.headers.origin;
+    const corsHeaders = {};
+    if (origin && origins.has(origin)) {
+      corsHeaders["access-control-allow-origin"] = origin;
+      corsHeaders["vary"] = "Origin";
+    }
+    const send = (status, body) => {
+      const content = JSON.stringify(body);
+      response.writeHead(status, {
+        "content-type": "application/json; charset=utf-8",
+        "content-length": Buffer.byteLength(content),
+        "x-content-type-options": "nosniff",
+        connection: "close",
+        ...corsHeaders,
+      });
+      response.end(content);
+    };
+
+    if (request.method === "GET" && request.url === "/healthz") {
+      send(200, { status: "ok" });
+      return;
+    }
+    if (request.url !== "/") {
+      send(404, { error: "not found" });
+      return;
+    }
+    if (origin && !origins.has(origin)) {
+      send(403, { error: "origin not allowed" });
+      return;
+    }
+    if (request.method === "OPTIONS") {
+      response.writeHead(204, {
+        ...corsHeaders,
+        "access-control-allow-methods": "POST, OPTIONS",
+        "access-control-allow-headers": "content-type",
+        "access-control-max-age": "600",
+      });
+      response.end();
+      return;
+    }
+    if (request.method !== "POST") {
+      send(405, { error: "method not allowed" });
+      return;
+    }
+
+    try {
+      const raw = await readBody(request);
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        send(400, rpcError(null, -32700, "parse error"));
+        return;
+      }
+      send(200, await handleRpc(upstreamUrl, parsed));
+    } catch (error) {
+      if (error?.status === 413) send(413, { error: "payload too large" });
+      else send(502, { error: "upstream unavailable" });
+    }
+  });
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const upstreamUrl = process.env.UPSTREAM_RPC_URL ?? "http://anvil:8545";
+  const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const port = Number(process.env.PORT ?? "8080");
+  createGateway({ upstreamUrl, allowedOrigins }).listen(port, "0.0.0.0", () => {
+    console.log(`[rpc-gateway] listening on :${port} -> ${upstreamUrl}`);
+  });
+}

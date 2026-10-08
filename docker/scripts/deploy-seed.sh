@@ -11,6 +11,27 @@ if [ -z "$sender" ]; then
     exit 1
 fi
 
+# Se a chave do Oracle foi informada, ela precisa corresponder ao owner (Seed autoriza o owner como Oracle).
+if [ -n "${ORACLE_PRIVATE_KEY:-}" ]; then
+    oracle_address="$(cast wallet address --private-key "$ORACLE_PRIVATE_KEY" 2>/dev/null)" || {
+        echo "[contracts-init] ORACLE_PRIVATE_KEY inválida" >&2
+        exit 1
+    }
+    owner_lower="$(printf '%s' "$sender" | tr 'A-F' 'a-f')"
+    oracle_lower="$(printf '%s' "$oracle_address" | tr 'A-F' 'a-f')"
+    if [ "$owner_lower" != "$oracle_lower" ]; then
+        echo "[contracts-init] ORACLE_PRIVATE_KEY não corresponde à conta #0 do Anvil ($sender); revise ANVIL_MNEMONIC/ORACLE_PRIVATE_KEY" >&2
+        exit 1
+    fi
+fi
+
+# Clientes do cenário de demonstração vêm das contas #1..#3 deste Anvil (padrão ou da mnemonic).
+accounts="$(cast rpc eth_accounts --rpc-url "$RPC_URL" | tr -d '[]" \n')"
+DEMO_CLIENT_A_ADDRESS="$(printf '%s' "$accounts" | cut -d, -f2)"
+DEMO_CLIENT_B_ADDRESS="$(printf '%s' "$accounts" | cut -d, -f3)"
+DEMO_CLIENT_C_ADDRESS="$(printf '%s' "$accounts" | cut -d, -f4)"
+export DEMO_CLIENT_A_ADDRESS DEMO_CLIENT_B_ADDRESS DEMO_CLIENT_C_ADDRESS
+
 echo "[contracts-init] Deploy.s.sol (owner: $sender)"
 deploy_output="$(forge script script/Deploy.s.sol --broadcast --unlocked --sender "$sender" --rpc-url "$RPC_URL" 2>&1)" || {
     printf '%s\n' "$deploy_output" >&2
@@ -25,7 +46,7 @@ fi
 echo "[contracts-init] EnergyRegistry: $address"
 
 echo "[contracts-init] Seed.s.sol"
-ENERGY_REGISTRY_ADDRESS="$address" forge script script/Seed.s.sol --broadcast --unlocked --sender "$sender" --rpc-url "$RPC_URL"
+ENERGY_REGISTRY_ADDRESS="$address" forge script script/Seed.s.sol --broadcast --slow --unlocked --sender "$sender" --rpc-url "$RPC_URL"
 
 printf 'ENERGY_REGISTRY_ADDRESS=%s\n' "$address" > "$OUTPUT_FILE"
 echo "[contracts-init] Endereço gravado em $OUTPUT_FILE"

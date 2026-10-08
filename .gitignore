@@ -44,3 +44,8 @@ firmware/esp32/src/CMakeLists.txt
 
 # Docker local (gerado por docker/scripts/up.sh)
 .docker/
+# VPS / estado e segredos locais
+.env.vps
+*.mnemonic
+anvil-state/
+anvil.json

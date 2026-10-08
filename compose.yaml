@@ -5,8 +5,13 @@ name: tcc
 services:
   anvil:
     image: ghcr.io/foundry-rs/foundry:${FOUNDRY_VERSION:-stable}
-    entrypoint: ["anvil"]
+    entrypoint: ["sh", "/entrypoint.sh"]
     command: ["--host", "0.0.0.0", "--port", "8545", "--chain-id", "31337"]
+    environment:
+      # Vazio = contas padrão do Anvil (somente local). Na VPS vem do .env (não versionado).
+      ANVIL_MNEMONIC: ${ANVIL_MNEMONIC:-}
+    volumes:
+      - ./docker/scripts/anvil-entrypoint.sh:/entrypoint.sh:ro
     ports:
       - "127.0.0.1:8545:8545"
     healthcheck:
@@ -24,6 +29,8 @@ services:
     entrypoint: ["sh", "-c", "apk add --no-cache -q bash openssl && exec bash /gen/gen-certs.sh"]
     environment:
       RUNTIME_UID: "1000"
+      CERT_SAN_ORACLE: ${CERT_SAN_ORACLE:-DNS:localhost,DNS:oracle,IP:127.0.0.1}
+      CERT_SAN_OTA: ${CERT_SAN_OTA:-DNS:localhost,DNS:ota,DNS:ota.local,IP:127.0.0.1}
     volumes:
       - ./docker/scripts/gen-certs.sh:/gen/gen-certs.sh:ro
       - ./services/oracle/scripts:/scripts/oracle:ro
@@ -44,6 +51,8 @@ services:
     environment:
       RPC_URL: http://anvil:8545
       OUTPUT_FILE: /out/local.env
+      # Usada somente para conferir que corresponde ao owner; não é gravada nem impressa.
+      ORACLE_PRIVATE_KEY: ${ORACLE_PRIVATE_KEY:-}
     volumes:
       - ./.docker:/out
     depends_on:

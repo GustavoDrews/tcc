@@ -1,4 +1,4 @@
-# Infraestrutura Docker (ambiente local)
+# Infraestrutura Docker (local e VPS)
 
 Sobe Anvil, deploy/seed do `EnergyRegistry`, Oracle, OTA, Client e Distributor. ESP32 e MetaMask continuam fora dos containers.
 
@@ -68,3 +68,77 @@ docker compose build --no-cache
 - Oracle reinicia com "no bytecode": Anvil foi reiniciado sem novo deploy; rode `up.sh`.
 - Oracle sem `ORACLE_PRIVATE_KEY`: preencha `.env`.
 - MetaMask com nonce/saldo incoerente após reiniciar Anvil: limpe dados da aba de atividade.
+
+---
+
+# VPS (produção)
+
+Mesmo `compose.yaml` + override `compose.vps.yaml`; scripts: `./docker/scripts/vps-up.sh`. O fluxo LOCAL (`./docker/scripts/up.sh`) não muda.
+
+## Arquitetura
+```text
+Internet ─ Cloudflare Tunnel ─> cloudflared ─┬─> client:8080
+                                              ├─> distributor:8080
+                                              └─> rpc-gateway:8080 ─> anvil:8545 (não publicado)
+ESP32 ─ DNS-only ─> oracle.<domínio>:3001/3002 (mTLS/TLS)   ota.<domínio>:3443 (TLS)
+```
+Hostnames (domínio padrão `gustavodrews.dev`, altere com `PUBLIC_DOMAIN`): `client.`, `distributor.`, `rpc.` (via Tunnel, proxied) e `oracle.`, `ota.` (DNS-only, sem proxy Cloudflare). DNS e ingress ficam no dashboard Cloudflare, não no projeto.
+
+## 1. `.env` da VPS (criado manualmente; nunca versionado)
+Chaves (valores nunca aparecem no repositório, nos scripts ou nos logs):
+- `ANVIL_MNEMONIC` — mnemonic própria (gere offline, ex.: `cast wallet new-mnemonic`). Nunca use a mnemonic padrão do Anvil.
+- `ORACLE_PRIVATE_KEY` — chave da conta #0 da mnemonic: `cast wallet private-key --mnemonic "$ANVIL_MNEMONIC" --mnemonic-index 0` (execute no seu terminal, guarde só no `.env`). A conta #0 é owner/distribuidor e Oracle autorizado pelo Seed; `deploy-seed.sh` aborta se a chave não corresponder ao owner. Clientes A/B/C = contas #1..#3 da mnemonic.
+- `CLOUDFLARE_TUNNEL_TOKEN` — token do Tunnel gerenciado remotamente.
+- `BROWSER_RPC_URL=https://rpc.gustavodrews.dev` (`vps-up.sh` recusa localhost).
+- `PUBLISH_HOST` — padrão `0.0.0.0` apenas para Oracle/OTA no modo VPS.
+- Opcional: `PUBLIC_DOMAIN`, `CLOUDFLARED_VERSION`, `FOUNDRY_VERSION`.
+
+A mnemonic fica apenas no ambiente do container do Anvil (passada ao processo em tempo de execução; visível a quem tem acesso root ao Docker na VPS). Restrinja o acesso ao host e use `chmod 600 .env`.
+
+## 2. Tunnel Cloudflare (dashboard, manual)
+Crie um Tunnel gerenciado remotamente e configure Public Hostnames:
+| Hostname | Serviço |
+|---|---|
+| client.gustavodrews.dev | `http://client:8080` |
+| distributor.gustavodrews.dev | `http://distributor:8080` |
+| rpc.gustavodrews.dev | `http://rpc-gateway:8080` |
+Não use `127.0.0.1`/`localhost` (o `cloudflared` está na rede Docker `tcc`). Crie registros DNS-only (cinza) `oracle` e `ota` apontando para o IP da VPS.
+
+## 3. Subir
+```sh
+./docker/scripts/vps-up.sh
+```
+Sequência: Anvil (volume `tcc_anvil-state`, `--state`) → certs com SANs `oracle.<domínio>`/`ota.<domínio>` → Deploy+Seed **somente se o estado real do Anvil exigir** (ver abaixo) → build (endereço embutido nos frontends) → `up -d --wait`.
+
+### Decisão Deploy/Seed (`docker/scripts/vps-decide.sh`)
+O `vps-up.sh` não confia na existência de `.docker/vps.env`. Pula Deploy+Seed somente se **todas** as condições valem: endereço salvo válido, `eth_getCode` com bytecode e `owner()` igual à conta #0 atual do Anvil. Caso contrário executa Deploy+Seed e reescreve `.docker/vps.env`, **sem apagar** o estado do Anvil. Motivos exibidos: `first-init`, `invalid-address`, `no-bytecode`, `owner-call-failed`, `owner-mismatch`, `fresh`. Testes (Anvil real, sem Docker): `./docker/scripts/test-vps-decide.sh`.
+
+## 4. Persistência
+`docker compose down` + `vps-up.sh` preserva o estado (Anvil carrega `/state/anvil.json`, regravado a cada 30 s e ao parar; `stop_grace_period: 60s`). Não use `down -v` se quiser manter estado/certs. Um crash pode perder até 30 s de blocos.
+- **Preservar**: `./docker/scripts/vps-up.sh`.
+- **Ambiente novo** (única operação destrutiva): `./docker/scripts/vps-up.sh --fresh` (pede confirmação, recria o volume do Anvil, remove o endereço salvo e executa Deploy+Seed). Trocar `ANVIL_MNEMONIC` com estado existente não recria contas: use `--fresh`. Reset do ESP32 (NVS) é necessário se o contrato for recriado.
+- Backup: `docker run --rm -v tcc_anvil-state:/s -v "$PWD":/b alpine tar czf /b/anvil-state.tgz -C /s .` (contém o estado da chain; guarde com cuidado).
+
+## 5. Certificados (Oracle/OTA)
+Gerados no primeiro `vps-up.sh` com CA própria (volumes `tcc_oracle-certs`, `tcc_ota-certs`, `tcc_client-ca`); mTLS e Client CA mantidos. Se já existirem certs com SANs diferentes (ex.: os de desenvolvimento), o `certs-init` falha e pede remoção deliberada dos volumes: **não reutilize certs locais na VPS** (use outra máquina/clone, ou `docker compose down -v`). Copie apenas a `ca.crt` pública para o firmware. O firmware hoje usa nomes configuráveis em `src/secrets.h` (`ORACLE_HOST`, `OTA_HOST`, `OTA_TLS_SERVER_NAME`): ajuste-os para os hostnames reais (fora do escopo desta infraestrutura).
+
+## 6. rpc-gateway
+Proxy JSON-RPC mínimo (`docker/rpc-gateway/`): allowlist de métodos (leitura, estimativa, `eth_sendRawTransaction`, receipts/logs/blocos); bloqueia `anvil_*`, `evm_*`, `debug_*`, `hardhat_*`, `personal_*`, `eth_sendTransaction`, `eth_sign*`, `eth_accounts`; batch suportado (itens bloqueados não chegam ao Anvil); corpo ≤ 100 KB; CORS somente para `https://client.<domínio>` e `https://distributor.<domínio>`. Testes: `cd docker/rpc-gateway && npm test`. Limitação: sem autenticação/rate limit.
+
+## 7. Portas
+| Porta | Exposição na VPS |
+|---|---|
+| 3001, 3002 (Oracle) e 3443 (OTA) | **públicas** (ESP32); libere manualmente no firewall/UFW (não é feito automaticamente) |
+| 80/443 | não necessárias (Tunnel é saída) |
+| 8545 (Anvil), 5173/5174, 8080 | **não publicadas**; só rede Docker |
+
+URLs: Client https://client.gustavodrews.dev · Distributor https://distributor.gustavodrews.dev · RPC https://rpc.gustavodrews.dev · Oracle https://oracle.gustavodrews.dev:3001 (readings, mTLS) e :3002 (enrollment) · OTA https://ota.gustavodrews.dev:3443.
+
+MetaMask na VPS: RPC `https://rpc.gustavodrews.dev`, Chain ID `31337`; importe as contas derivadas da **sua** mnemonic. Atenção: Chain ID 31337 é compartilhado com redes locais; use nome de rede distinto.
+
+## 8. Teste MANUAL do Tunnel (não executado localmente)
+1. `docker compose ps` → `cloudflared` healthy; `docker compose logs cloudflared` sem erros de autenticação.
+2. `curl -s -XPOST https://rpc.gustavodrews.dev -H 'content-type: application/json' -H 'origin: https://client.gustavodrews.dev' -d '{"jsonrpc":"2.0","id":1,"method":"eth_chainId"}'` → `0x7a69`.
+3. O mesmo com `anvil_setBalance` ou `evm_mine` → erro `-32601`.
+4. Abrir Client/Distributor, conectar MetaMask e pagar uma cobrança.
+5. `openssl s_client -connect oracle.gustavodrews.dev:3001 -servername oracle.gustavodrews.dev` e `curl --cacert ca.crt https://ota.gustavodrews.dev:3443/api/firmware/latest`.

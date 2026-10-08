@@ -1,0 +1,93 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { createGateway } from "./server.js";
+
+function listen(server) {
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
+}
+
+async function setup() {
+  const seen = [];
+  const upstream = http.createServer((request, response) => {
+    const chunks = [];
+    request.on("data", (c) => chunks.push(c));
+    request.on("end", () => {
+      const body = JSON.parse(Buffer.concat(chunks).toString());
+      seen.push(body);
+      const answer = (item) => ({ jsonrpc: "2.0", id: item.id, result: `ok:${item.method}` });
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify(Array.isArray(body) ? body.map(answer) : answer(body)));
+    });
+  });
+  const upstreamPort = await listen(upstream);
+  const gateway = createGateway({
+    upstreamUrl: `http://127.0.0.1:${upstreamPort}`,
+    allowedOrigins: ["https://client.example"],
+  });
+  const port = await listen(gateway);
+  const call = (body, headers = {}) =>
+    fetch(`http://127.0.0.1:${port}/`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    });
+  return { seen, call, port, close: () => { upstream.closeAllConnections(); gateway.closeAllConnections(); upstream.close(); gateway.close(); } };
+}
+
+test("encaminha métodos permitidos", async (t) => {
+  const env = await setup();
+  t.after(env.close);
+  for (const method of ["eth_chainId", "eth_call", "eth_getLogs", "eth_sendRawTransaction", "eth_getTransactionReceipt", "eth_blockNumber"]) {
+    const body = await (await env.call({ jsonrpc: "2.0", id: 1, method, params: [] })).json();
+    assert.equal(body.result, `ok:${method}`);
+  }
+});
+
+test("bloqueia métodos administrativos e de conta desbloqueada", async (t) => {
+  const env = await setup();
+  t.after(env.close);
+  for (const method of ["anvil_setBalance", "anvil_impersonateAccount", "evm_mine", "evm_increaseTime", "debug_traceTransaction", "hardhat_reset", "eth_sendTransaction", "eth_sign", "personal_sign", "eth_accounts", ""]) {
+    const body = await (await env.call({ jsonrpc: "2.0", id: 7, method, params: [] })).json();
+    assert.equal(body.error.code, -32601, method);
+    assert.equal(body.id, 7);
+  }
+  assert.equal(env.seen.length, 0);
+});
+
+test("batch: bloqueados nunca chegam ao upstream e ordem é preservada", async (t) => {
+  const env = await setup();
+  t.after(env.close);
+  const body = await (await env.call([
+    { jsonrpc: "2.0", id: 1, method: "eth_chainId" },
+    { jsonrpc: "2.0", id: 2, method: "evm_mine" },
+    { jsonrpc: "2.0", id: 3, method: "eth_blockNumber" },
+  ])).json();
+  assert.equal(body[0].result, "ok:eth_chainId");
+  assert.equal(body[1].error.code, -32601);
+  assert.equal(body[2].result, "ok:eth_blockNumber");
+  assert.deepEqual(env.seen[0].map((i) => i.method), ["eth_chainId", "eth_blockNumber"]);
+});
+
+test("JSON inválido, lote vazio, corpo grande e método HTTP", async (t) => {
+  const env = await setup();
+  t.after(env.close);
+  assert.equal((await env.call("{not json")).status, 400);
+  assert.equal((await (await env.call([])).json()).error.code, -32600);
+  const big = await env.call({ jsonrpc: "2.0", id: 1, method: "eth_call", params: ["x".repeat(200 * 1024)] }).catch(() => null);
+  assert.ok(big === null || big.status === 413);
+  assert.equal((await fetch(`http://127.0.0.1:${env.port}/`)).status, 405);
+  assert.equal((await fetch(`http://127.0.0.1:${env.port}/healthz`)).status, 200);
+  assert.equal((await fetch(`http://127.0.0.1:${env.port}/other`)).status, 404);
+});
+
+test("CORS restrito às origens configuradas", async (t) => {
+  const env = await setup();
+  t.after(env.close);
+  const ok = await env.call({ jsonrpc: "2.0", id: 1, method: "eth_chainId" }, { origin: "https://client.example" });
+  assert.equal(ok.headers.get("access-control-allow-origin"), "https://client.example");
+  const denied = await env.call({ jsonrpc: "2.0", id: 1, method: "eth_chainId" }, { origin: "https://evil.example" });
+  assert.equal(denied.status, 403);
+  const preflight = await fetch(`http://127.0.0.1:${env.port}/`, { method: "OPTIONS", headers: { origin: "https://client.example" } });
+  assert.equal(preflight.status, 204);
+});
