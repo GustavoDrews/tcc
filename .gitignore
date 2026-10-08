@@ -18,6 +18,7 @@ firmware/esp32/src/tls_ota_ca.h
 node_modules/
 services/oracle/dist/
 apps/distributor/dist/
+apps/client/dist/
 services/oracle/certs/
 services/oracle/data/
 services/ota/certs/
