@@ -93,6 +93,13 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@v1
+      - name: Build contracts (artefato usado pelos testes do Oracle)
+        working-directory: contracts
+        run: |
+          forge build
+          test -f out/EnergyRegistry.sol/EnergyRegistry.json
       - uses: actions/setup-node@v6
         with:
           node-version: 24
