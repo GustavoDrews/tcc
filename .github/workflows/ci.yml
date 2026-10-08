@@ -1,0 +1,156 @@
+name: CI
+
+# Push em main é coberto pelo workflow Deploy VPS, que chama este workflow antes do deploy.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  PUBLIC_RPC_URL: https://rpc.gustavodrews.dev
+
+jobs:
+  contracts:
+    name: Contracts (Foundry)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Verify submodule
+        run: test -f contracts/lib/forge-std/src/Test.sol
+
+      - uses: foundry-rs/foundry-toolchain@v1
+
+      - run: forge --version
+
+      - name: Forge fmt
+        working-directory: contracts
+        run: forge fmt --check
+
+      - name: Forge build
+        working-directory: contracts
+        run: forge build --sizes
+
+      - name: Forge test
+        working-directory: contracts
+        run: forge test -vvv
+
+  rpc-gateway:
+    name: RPC Gateway
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Tests
+        working-directory: docker/rpc-gateway
+        run: npm test
+
+  frontends:
+    name: Frontend (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [client, distributor]
+    defaults:
+      run:
+        working-directory: apps/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/${{ matrix.app }}/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Build (config pública de produção)
+        env:
+          VITE_ANVIL_RPC_URL: ${{ env.PUBLIC_RPC_URL }}
+          VITE_ENERGY_REGISTRY_ADDRESS: "0x0000000000000000000000000000000000000001"
+        run: npm run build
+      - name: Build aponta para o RPC público
+        run: |
+          grep -rqF "$PUBLIC_RPC_URL" dist || { echo "RPC público ausente no build" >&2; exit 1; }
+
+  services:
+    name: Services (oracle, ota)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: services/oracle/package-lock.json
+      - name: Oracle
+        working-directory: services/oracle
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - name: OTA
+        working-directory: services/ota
+        run: python3 test_server.py
+
+  docker:
+    name: Docker
+    runs-on: ubuntu-latest
+    env:
+      # Placeholders fictícios apenas para interpolação; nunca usados em deploy.
+      ANVIL_MNEMONIC: ci-placeholder
+      ORACLE_PRIVATE_KEY: ci-placeholder
+      CLOUDFLARE_TUNNEL_TOKEN: ci-placeholder
+      BROWSER_RPC_URL: https://rpc.gustavodrews.dev
+      ENERGY_REGISTRY_ADDRESS: "0x0000000000000000000000000000000000000001"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - name: Compose config (local)
+        run: docker compose -f compose.yaml config -q
+      - name: Compose config (VPS)
+        run: docker compose -f compose.yaml -f compose.vps.yaml config -q
+      - name: Build images
+        run: docker compose -f compose.yaml -f compose.vps.yaml build client distributor oracle ota rpc-gateway
+
+  security:
+    name: Security
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Arquivos sensíveis não versionados
+        run: |
+          bad="$(git ls-files | grep -E '(^|/)\.env($|\.)|\.pem$|\.key$|(^|/)vps\.env$|id_(rsa|ed25519)' | grep -vE '\.env\.example$' || true)"
+          if [ -n "$bad" ]; then echo "Arquivos sensíveis versionados:" >&2; echo "$bad" >&2; exit 1; fi
+      - name: .env e .docker/vps.env ignorados
+        run: git check-ignore .env .docker/vps.env >/dev/null
+      - name: Valores de segredos
+        run: |
+          if git grep -nE '(ANVIL_MNEMONIC|ORACLE_PRIVATE_KEY|CLOUDFLARE_TUNNEL_TOKEN|TUNNEL_TOKEN)=[^[:space:]$"]{8,}' -- . ':!.github/workflows/ci.yml' | sed -E 's/=.*/=<redigido>/' | grep .; then
+            echo "Possível valor de segredo versionado" >&2; exit 1
+          fi
+          if git grep -nE -e '-----BEGIN [A-Z ]*PRIVATE KEY-----$' -- . ':!.github/workflows/ci.yml' | sed -E 's/:.*/: chave privada/' | grep .; then
+            echo "Chave privada versionada" >&2; exit 1
+          fi

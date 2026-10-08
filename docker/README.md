@@ -142,3 +142,32 @@ MetaMask na VPS: RPC `https://rpc.gustavodrews.dev`, Chain ID `31337`; importe a
 3. O mesmo com `anvil_setBalance` ou `evm_mine` → erro `-32601`.
 4. Abrir Client/Distributor, conectar MetaMask e pagar uma cobrança.
 5. `openssl s_client -connect oracle.gustavodrews.dev:3001 -servername oracle.gustavodrews.dev` e `curl --cacert ca.crt https://ota.gustavodrews.dev:3443/api/firmware/latest`.
+
+# CI/CD (GitHub Actions)
+
+```text
+push main ─> Deploy VPS workflow ─> CI (ci.yml via workflow_call) ─> deploy (environment production)
+PR → main ─> ci.yml apenas (sem deploy)
+```
+- `.github/workflows/ci.yml` (PR, manual e chamado pelo deploy; `contents: read`, sem secrets de produção): `contracts` (forge fmt/build/test), `rpc-gateway` (`npm test`), `frontends` (client/distributor: `npm ci`, testes, build com RPC `https://rpc.gustavodrews.dev`), `services` (oracle typecheck/test, OTA `test_server.py`), `docker` (`compose config` local e VPS com placeholders fictícios + build das imagens, sem subir a stack) e `security` (arquivos sensíveis, `.env`/`.docker/vps.env` ignorados, padrões de chaves/segredos).
+- `.github/workflows/deploy-vps.yml`: `push` em `main` e `workflow_dispatch` (GitHub → Actions → Deploy VPS → Run workflow; só executa a partir de `main`). Job `deploy` `needs: ci`, `environment: production` (URL do Client), `concurrency: production` com `cancel-in-progress: false`. Não há deploy por PR, tag, release ou outra branch. Runner GitHub-hosted + SSH (sem self-hosted runner).
+
+## Configuração no GitHub (Settings → Environments → `production`)
+Secrets do environment: `VPS_HOST`, `VPS_USER`, `VPS_SSH_PRIVATE_KEY`, `VPS_KNOWN_HOSTS`. `ANVIL_MNEMONIC`, `ORACLE_PRIVATE_KEY` e `CLOUDFLARE_TUNNEL_TOKEN` **não** vão para o GitHub: ficam só no `.env` da VPS. Opcional: regras de proteção (reviewers) no environment.
+
+## SSH
+1. Gere uma chave dedicada: `ssh-keygen -t ed25519 -f gha_vps_tcc -C github-actions-tcc -N ''`.
+2. Adicione `gha_vps_tcc.pub` ao `~/.ssh/authorized_keys` do usuário de deploy na VPS; guarde a privada em `VPS_SSH_PRIVATE_KEY` e apague o arquivo local.
+3. `VPS_KNOWN_HOSTS`: `ssh-keyscan -t ed25519 <host>` executado manualmente, **conferindo o fingerprint** (`ssh-keygen -lf`) com o da VPS. O workflow usa `StrictHostKeyChecking=yes` e nunca faz keyscan.
+
+## O que o deploy faz
+`docker/scripts/deploy-vps.sh <sha>` na VPS: `git fetch`, `checkout main`, `reset --hard <sha>`, `submodule sync/update`, `./docker/scripts/vps-up.sh` (sem `--fresh`), verificação dos 7 serviços (`anvil client distributor rpc-gateway oracle ota cloudflared`), logs em caso de falha e `Deployed commit: <SHA>` / `git describe`. Não usa `git clean`, `down -v`, `volume rm` nem toca no `.env`. Em seguida o runner executa smoke tests externos: `eth_chainId` = `0x7a69`, `eth_blockNumber`, `eth_accounts`/`anvil_mine` bloqueados (`method not allowed`), Client e Distributor com HTTP 200.
+
+## Estado do Anvil
+O volume `tcc_anvil-state` é preservado; `vps-up.sh` pula Deploy+Seed se o EnergyRegistry salvo continuar válido (ver seção 3). Persistência formal continua sendo teste manual.
+
+## Verificar e depurar
+Aba Actions → run → logs de cada step; ambientes em Deployments. Na VPS: `docker compose -f compose.yaml -f compose.vps.yaml ps` e `logs --tail 100 <serviço>`.
+
+## Evolução futura
+Rollback: `deploy-vps.sh` já aceita tag/SHA (`./docker/scripts/deploy-vps.sh v0.14.1`); falta expor isso como input do workflow manual. Não há rollback automático.
