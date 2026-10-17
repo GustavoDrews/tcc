@@ -1,37 +1,37 @@
 # Oracle MVP
 
-Backend service that receives readings over mandatory mTLS and publishes them to the existing `EnergyRegistry` contract. Initial enrollment uses a separate HTTPS bootstrap listener.
+Serviço backend que recebe leituras via mTLS obrigatório e as publica no contrato `EnergyRegistry` existente. O enrollment inicial usa um listener HTTPS de bootstrap separado.
 
-Flow:
+Fluxo:
 
 ```text
-HTTPS + mTLS POST /readings -> on-chain identity -> Ed25519 -> viem -> EnergyRegistry
-HTTPS POST /enrollment (bootstrap) -> token + Ed25519 proof + TLS CSR
+HTTPS + mTLS POST /readings -> identidade on-chain -> Ed25519 -> viem -> EnergyRegistry
+HTTPS POST /enrollment (bootstrap) -> token + prova Ed25519 + CSR TLS
 ```
 
-The service verifies Ed25519 signatures from registered ESP32 devices before contacting the contract.
-It still does not implement database storage, OTA, or dApps.
+O serviço verifica assinaturas Ed25519 de dispositivos ESP32 registrados antes de contatar o contrato.
+Ainda não implementa armazenamento em banco de dados, OTA ou dApps.
 
-## Requirements
+## Requisitos
 
-- Node.js 24 or compatible modern Node.js
+- Node.js 24 ou versão moderna compatível
 - npm
-- Foundry (`forge` and `anvil`)
-- An authorized Oracle wallet funded with native gas
+- Foundry (`forge` e `anvil`)
+- Uma wallet de Oracle autorizada e financiada com gas nativo
 
-The service uses the ABI generated in `packages/abi`. The Solidity contract remains the source of truth.
+O serviço usa a ABI gerada em `packages/abi`. O contrato Solidity continua sendo a fonte de verdade.
 
-## Install
+## Instalação
 
-From this directory:
+A partir deste diretório:
 
 ```sh
 npm install
 ```
 
-## Configuration
+## Configuração
 
-Copy `.env.example` to `.env` and set:
+Copie `.env.example` para `.env` e defina:
 
 ```dotenv
 ORACLE_RPC_URL=http://127.0.0.1:8545
@@ -46,52 +46,52 @@ TLS_CLIENT_CA_PATH=./certs/client-ca.crt
 ORACLE_ENROLLMENT_TOKEN_PATH=./data/enrollment-tokens.json
 ORACLE_ENROLLMENT_TOKEN_TTL_SECONDS=900
 ORACLE_ENROLLMENT_CSR_DIR=./data/client-csrs
-# Optional: how long a request waits for the receipt before answering 504 (the transaction is kept).
+# Opcional: quanto tempo a requisição espera pelo recibo antes de responder 504 (a transação é mantida).
 ORACLE_TRANSACTION_TIMEOUT_MS=30000
 ```
 
-`ORACLE_PRIVATE_KEY` is never logged or returned. The wallet address is printed at startup.
+`ORACLE_PRIVATE_KEY` nunca é logada ou retornada. O endereço da wallet é impresso na inicialização.
 
 ### Fonte de verdade da identidade
 
-`EnergyRegistry` is the permanent source of truth for `meterId`, `deviceId`, Ed25519 `publicKey`, and active status. The owner registers a meter/device ID; an authorized Oracle writes its first public key using `provisionDevice`. Oracle reads the current meter directly from the contract for every enrollment and reading. It does not keep an identity registry or cache.
+`EnergyRegistry` é a fonte de verdade permanente para `meterId`, `deviceId`, `publicKey` Ed25519 e status ativo. O owner registra um ID de medidor/dispositivo; um Oracle autorizado grava sua primeira chave pública usando `provisionDevice`. O Oracle lê o medidor atual diretamente do contrato em cada enrollment e leitura. Ele não mantém registro ou cache de identidade.
 
-`deviceIdentity` is an existing administrative field and is not the Ed25519 public key. The contract's `publicKey == bytes32(0)` means `UNPROVISIONED`; a nonzero key means `PROVISIONED`. Provisioning is immutable through this interface. To change identity in development, deploy a fresh contract and enroll a fresh device identity.
+`deviceIdentity` é um campo administrativo existente e não é a chave pública Ed25519. No contrato, `publicKey == bytes32(0)` significa `UNPROVISIONED`; uma chave diferente de zero significa `PROVISIONED`. O provisionamento é imutável por esta interface. Para mudar a identidade em desenvolvimento, implante um contrato novo e faça o enrollment de uma identidade de dispositivo nova.
 
-Enrollment tokens are temporary bootstrap credentials, not a device registry. The CLI stores only SHA-256 token hashes, meter IDs and expiration timestamps in `services/oracle/data/enrollment-tokens.json`; the directory is ignored by Git. Default validity is 900 seconds. Creating a new token for a meter invalidates its previous pending token. The token is removed after the confirmed on-chain provisioning transaction.
+Tokens de enrollment são credenciais temporárias de bootstrap, não um registro de dispositivos. A CLI armazena somente hashes SHA-256 do token, IDs de medidor e timestamps de expiração em `services/oracle/data/enrollment-tokens.json`; o diretório é ignorado pelo Git. A validade padrão é 900 segundos. Criar um novo token para um medidor invalida o token pendente anterior. O token é removido após a confirmação da transação de provisionamento on-chain.
 
-Numeric reading fields may be JSON safe integers or decimal strings. Decimal strings are recommended for values that may exceed JavaScript's safe integer range.
+Campos numéricos da leitura podem ser inteiros seguros em JSON ou strings decimais. Strings decimais são recomendadas para valores que podem exceder o intervalo seguro de inteiros do JavaScript.
 
-The request includes `meterId`; Oracle verifies that the presented `deviceId` matches the meter's on-chain `bytes32` value. A device ID is a label, not an authenticator: readings are accepted only when their Ed25519 signature verifies against the on-chain public key and the meter is active and provisioned.
+A requisição inclui `meterId`; o Oracle verifica que o `deviceId` apresentado corresponde ao valor `bytes32` on-chain do medidor. Um device ID é um rótulo, não um autenticador: leituras só são aceitas quando sua assinatura Ed25519 verifica contra a chave pública on-chain e o medidor está ativo e provisionado.
 
-`ORACLE_PORT` is the readings listener and requires a trusted client certificate on every connection. `ORACLE_ENROLLMENT_PORT` is a distinct server-authenticated HTTPS bootstrap listener restricted to `/enrollment`; it does not accept readings. Use distinct port values.
+`ORACLE_PORT` é o listener de leituras e exige um certificado de cliente confiável em cada conexão. `ORACLE_ENROLLMENT_PORT` é um listener HTTPS de bootstrap distinto, autenticado pelo servidor, restrito a `/enrollment`; ele não aceita leituras. Use valores de porta distintos.
 
-The Oracle presents the existing Server CA-signed certificate. Its SAN must match every ESP32 address; if the LAN IP changes, regenerate with a new `CERT_SAN` value. The ESP32 trusts Server CA. Oracle trusts only the separate public Client CA at `TLS_CLIENT_CA_PATH`.
+O Oracle apresenta o certificado existente assinado pela Server CA. Seu SAN precisa corresponder a todo endereço do ESP32; se o IP da LAN mudar, regenere com um novo valor de `CERT_SAN`. O ESP32 confia na Server CA. O Oracle confia somente na Client CA pública separada em `TLS_CLIENT_CA_PATH`.
 
-Generate a local CA and server certificate with OpenSSL:
+Gere uma CA local e certificado de servidor com OpenSSL:
 
 ```sh
 CERT_SAN='IP:192.168.0.110,DNS:oracle.local' ./scripts/generate-dev-certs.sh
 ```
 
-The script refuses to overwrite existing certificates. Server CA and server private keys remain ignored by Git. Copy only public `certs/ca.crt` into the firmware trust anchor. Generate Client CA once on an administrator workstation:
+O script se recusa a sobrescrever certificados existentes. A Server CA e as private keys do servidor continuam ignoradas pelo Git. Copie apenas o `certs/ca.crt` público para a trust anchor do firmware. Gere a Client CA uma única vez em uma workstation de administrador:
 
 ```sh
 CLIENT_CA_OUTPUT_DIR="$HOME/.local/share/tcc-client-ca" npm run tls:client-ca
 install -m 644 "$HOME/.local/share/tcc-client-ca/client-ca.crt" ./certs/client-ca.crt
 ```
 
-The Client CA private key stays under `$HOME/.local/share/tcc-client-ca` on the administrator workstation; never copy it to Oracle runtime, firmware, contract, or Git. Copy only public `client-ca.crt` to Oracle runtime.
+A private key da Client CA fica em `$HOME/.local/share/tcc-client-ca` na workstation de administrador; nunca a copie para o runtime do Oracle, firmware, contrato ou Git. Copie apenas o `client-ca.crt` público para o runtime do Oracle.
 
-## Local Anvil workflow
+## Fluxo local com Anvil
 
-Start Anvil in one terminal:
+Inicie o Anvil em um terminal:
 
 ```sh
 anvil
 ```
 
-Use the owner private key printed by Anvil for deployment and administrative calls. From `contracts/`, deploy the unchanged contract:
+Use a private key do owner impressa pelo Anvil para o deploy e chamadas administrativas. A partir de `contracts/`, faça o deploy do contrato sem alterações:
 
 ```sh
 forge script script/Deploy.s.sol \
@@ -100,13 +100,13 @@ forge script script/Deploy.s.sol \
   --private-key "$ANVIL_OWNER_KEY"
 ```
 
-Set the deployed address in `ENERGY_REGISTRY_ADDRESS`. Set Oracle private key to a different funded Anvil account. Print its address with:
+Defina o endereço implantado em `ENERGY_REGISTRY_ADDRESS`. Defina a private key do Oracle como uma conta Anvil diferente, financiada. Imprima o endereço dela com:
 
 ```sh
 cast wallet address --private-key "$ORACLE_PRIVATE_KEY"
 ```
 
-The owner must authorize that address. The owner must also register a meter and configure authorized firmware before readings can be recorded. Use the exact device ID expected by firmware:
+O owner precisa autorizar esse endereço. O owner também precisa registrar um medidor e configurar o firmware autorizado antes que leituras possam ser registradas. Use exatamente o device ID esperado pelo firmware:
 
 ```sh
 cast send "$ENERGY_REGISTRY_ADDRESS" \
@@ -132,48 +132,48 @@ cast send "$ENERGY_REGISTRY_ADDRESS" \
   --private-key "$ANVIL_OWNER_KEY" --rpc-url http://127.0.0.1:8545
 ```
 
-Then start the service:
+Depois inicie o serviço:
 
 ```sh
 cp .env.example .env
-# edit .env with deployed address and keys
+# edite o .env com o endereço implantado e as chaves
 npm run dev
 ```
 
-Expected startup logs include HTTPS bind address, Oracle wallet and contract address, never private keys.
+Os logs esperados de inicialização incluem o endereço de bind HTTPS, a wallet do Oracle e o endereço do contrato — nunca private keys.
 
-### Enroll an ESP32
+### Fazer enrollment de um ESP32
 
-With both Oracle listeners running and its account authorized, create a one-time token:
+Com os dois listeners do Oracle em execução e sua conta autorizada, crie um token de uso único:
 
 ```sh
 npm run enrollment:create -- --meter-id 1
 ```
 
-The command rejects missing, inactive or already-provisioned meters. It prints a 256-bit token once. In the ESP32 Serial Monitor, send `e:<token>` followed by Enter. The ESP32 creates and persists its separate P-256 TLS private key, generates a CSR with `CN=<deviceId>` and URI SAN `urn:tcc:device:<deviceId>`, then sends CSR, `deviceId`, `meterId`, Ed25519 public key, token and proof over the bootstrap HTTPS listener. Neither private key is sent. Ed25519 enrollment proof uses transcript version `tcc-enrollment-v2` and includes SHA-256 of the exact CSR. Oracle verifies token, CSR signature/SAN, chain identity and proof, then provisions Ed25519 on-chain and stores the public CSR in ignored `data/client-csrs/` with restrictive permissions.
+O comando rejeita medidores inexistentes, inativos ou já provisionados. Ele imprime um token de 256 bits uma única vez. No Serial Monitor do ESP32, envie `e:<token>` seguido de Enter. O ESP32 cria e persiste sua private key TLS P-256 separada, gera um CSR com `CN=<deviceId>` e URI SAN `urn:tcc:device:<deviceId>`, depois envia CSR, `deviceId`, `meterId`, chave pública Ed25519, token e prova pelo listener HTTPS de bootstrap. Nenhuma das duas private keys é enviada. A prova de enrollment Ed25519 usa a versão de transcript `tcc-enrollment-v2` e inclui o SHA-256 exato do CSR. O Oracle verifica token, assinatura/SAN do CSR, identidade on-chain e prova, depois provisiona o Ed25519 on-chain e armazena o CSR público em `data/client-csrs/` (ignorado pelo Git) com permissões restritivas.
 
-Sign CSR offline on the administrator workstation, not in Oracle runtime:
+Assine o CSR offline na workstation de administrador, não no runtime do Oracle:
 
 ```sh
 CLIENT_CA_DIR="$HOME/.local/share/tcc-client-ca" npm run tls:sign-client-csr -- ./data/client-csrs/meter-1.csr ESP-001 /tmp/ESP-001.crt
 ```
 
-The signer verifies CSR self-signature and exact URI SAN, issues a clientAuth certificate with Client CA and prints a `c:<base64-certificate>` import command. Send that public certificate command in Serial Monitor. Firmware checks the certificate public key matches its persisted TLS private key and its CN matches configured device ID, then stores certificate and `TLS_PROVISIONED` in NVS. The server enforces URI SAN identity on every reading request.
+O assinador verifica a autoassinatura do CSR e o URI SAN exato, emite um certificado clientAuth com a Client CA e imprime um comando de importação `c:<certificado-base64>`. Envie esse comando de certificado público no Serial Monitor. O firmware confere se a chave pública do certificado corresponde à sua private key TLS persistida e se o CN corresponde ao device ID configurado, então armazena o certificado e `TLS_PROVISIONED` na NVS. O servidor exige a identidade do URI SAN em toda requisição de leitura.
 
-If chain enrollment completed but certificate issuance/import failed, mint a replacement token without changing the on-chain Ed25519 identity:
+Se o enrollment on-chain foi concluído mas a emissão/importação do certificado falhou, gere um token substituto sem alterar a identidade Ed25519 on-chain:
 
 ```sh
 npm run enrollment:create -- --meter-id 1 --tls-only
 ```
 
-Send `e:<token>` again. Oracle requires the same on-chain Ed25519 public key and a fresh valid CSR proof; no second `provisionDevice` transaction occurs. The client certificate is never used for enrollment bootstrap.
+Envie `e:<token>` novamente. O Oracle exige a mesma chave pública Ed25519 on-chain e uma nova prova de CSR válida; nenhuma segunda transação `provisionDevice` ocorre. O certificado de cliente nunca é usado no bootstrap de enrollment.
 
-Use a newly deployed development contract and deliberately erased ESP32 NVS to reset a prototype. Both sides must be reset together; clearing the device key while retaining its on-chain registration makes enrollment with the new key correctly fail. There is no production identity-reset operation.
+Use um contrato de desenvolvimento recém-implantado e a NVS do ESP32 deliberadamente apagada para resetar um prototype. Os dois lados precisam ser resetados juntos; limpar a chave do dispositivo mantendo seu registro on-chain faz o enrollment com a nova chave falhar corretamente. Não existe operação de reset de identidade em produção.
 
-## Submit reading
+## Enviar leitura
 
 ```sh
-# TEST_CLIENT_KEY belongs to a separate administrative test client, never the ESP32.
+# TEST_CLIENT_KEY pertence a um cliente de teste administrativo separado, nunca ao ESP32.
 curl --cacert ./certs/ca.crt --cert "$TEST_CLIENT_CERT" --key "$TEST_CLIENT_KEY" \
   -i -X POST https://127.0.0.1:3001/readings \
   -H 'Content-Type: application/json' \
@@ -192,11 +192,11 @@ curl --cacert ./certs/ca.crt --cert "$TEST_CLIENT_CERT" --key "$TEST_CLIENT_KEY"
   }'
 ```
 
-Oracle reconstructs canonical bytes, hashes with SHA-256, verifies signature, then computes the contract's
-`keccak256(abi.encode(...))` data hash. Requests with unknown devices, altered fields, invalid signatures,
-or reused sequences are rejected before blockchain submission.
+O Oracle reconstrói os bytes canônicos, aplica hash SHA-256, verifica a assinatura e então calcula o
+data hash `keccak256(abi.encode(...))` do contrato. Requisições com dispositivos desconhecidos, campos
+alterados, assinaturas inválidas ou sequences reutilizadas são rejeitadas antes do envio à blockchain.
 
-Successful response is HTTP 201:
+A resposta de sucesso é HTTP 201:
 
 ```json
 {
@@ -208,20 +208,20 @@ Successful response is HTTP 201:
 }
 ```
 
-Resending the exact reading that is already the latest confirmed one (same meter, `sequence` and `dataHash`) returns HTTP 200 with `"status": "already-recorded"` and `"transactionHash": null`, without a new transaction. This is the only conflict treated as success; the Oracle re-reads `getMeter`/`getLatestReading` on-chain before answering, so it also holds after an Oracle restart.
+Reenviar exatamente a leitura que já é a última confirmada (mesmo medidor, `sequence` e `dataHash`) retorna HTTP 200 com `"status": "already-recorded"` e `"transactionHash": null`, sem uma nova transação. Este é o único conflito tratado como sucesso; o Oracle relê `getMeter`/`getLatestReading` on-chain antes de responder, então isso também vale após um restart do Oracle.
 
-| Status | Meaning | Device action |
+| Status | Significado | Ação do dispositivo |
 |---|---|---|
-| 201 / 200 | Confirmed on-chain | done |
-| 502 / 504 | Unknown outcome (RPC error, receipt not seen within `ORACLE_TRANSACTION_TIMEOUT_MS`); the transaction may still be mined | resend the same payload |
-| 409 | Different reading with the same `sequence`, `sequence` behind the confirmed state, non-increasing timestamp, decreasing `energyWh` | drop the payload |
-| 422 | Identity/signature/validation error or contract revert (error name in `error`) | drop the payload |
+| 201 / 200 | Confirmado on-chain | concluído |
+| 502 / 504 | Resultado desconhecido (erro de RPC, recibo não visto dentro de `ORACLE_TRANSACTION_TIMEOUT_MS`); a transação ainda pode ser minerada | reenviar o mesmo payload |
+| 409 | Leitura diferente com a mesma `sequence`, `sequence` atrás do estado confirmado, timestamp não crescente, `energyWh` decrescente | descartar o payload |
+| 422 | Erro de identidade/assinatura/validação ou revert do contrato (nome do erro em `error`) | descartar o payload |
 
-While a submitted transaction is still pending, a resend of the same reading waits on that transaction instead of broadcasting another (per-process, best effort; correctness comes from the on-chain re-read). Full protocol: [`docs/protocol/esp32-oracle.md`](../../docs/protocol/esp32-oracle.md#respostas-do-oracle-e-reenvio).
+Enquanto uma transação enviada ainda está pendente, um reenvio da mesma leitura espera por essa transação em vez de transmitir outra (por processo, melhor esforço; a correção vem da releitura on-chain). Protocolo completo: [`docs/protocol/esp32-oracle.md`](../../docs/protocol/esp32-oracle.md#respostas-do-oracle-e-reenvio).
 
-The timestamp must be greater than the meter's previous timestamp and no more than five minutes ahead of the chain timestamp. `powerFactor` must be from 0 through 1000.
+O timestamp precisa ser maior que o timestamp anterior do medidor e no máximo cinco minutos adiante do timestamp da chain. `powerFactor` precisa estar entre 0 e 1000.
 
-## Verify on-chain
+## Verificar on-chain
 
 ```sh
 cast call "$ENERGY_REGISTRY_ADDRESS" \
@@ -233,17 +233,17 @@ cast logs --rpc-url http://127.0.0.1:8545 \
   'ReadingRecorded(uint256,uint256,uint256,bytes32,bool)'
 ```
 
-The returned reading must contain the submitted values. `ReadingRecorded` contains meter ID, sequence, timestamp, canonical data hash, and tamper state.
+A leitura retornada precisa conter os valores enviados. `ReadingRecorded` contém o ID do medidor, sequence, timestamp, hash canônico dos dados e estado de tamper.
 
-## Tests
+## Testes
 
-Unit tests run without a blockchain (validation, Ed25519, enrollment, and `test/reconciliation.test.ts`, which injects a fake viem client to cover receipt timeouts, retries while a transaction is pending, a transaction dropped by the node, sequence conflicts and revert classification):
+Os testes unitários rodam sem blockchain (validação, Ed25519, enrollment e `test/reconciliation.test.ts`, que injeta um cliente viem falso para cobrir timeouts de recibo, retries enquanto uma transação está pendente, uma transação descartada pelo nó, conflitos de sequence e classificação de revert):
 
 ```sh
 npm test
 ```
 
-`npm test` never loads the Anvil suite. The integration suite uses a real Anvil RPC, deploys `EnergyRegistry`, configures meters and firmware, starts separate bootstrap and mTLS listeners with distinct ephemeral CAs, verifies CSR enrollment, client certificate rejection cases, TLS-only reenrollment, then verifies reading receipts/events/hash:
+`npm test` nunca carrega a suíte do Anvil. A suíte de integração usa um RPC Anvil real, implanta `EnergyRegistry`, configura medidores e firmware, inicia listeners separados de bootstrap e mTLS com CAs efêmeras distintas, verifica o enrollment por CSR, casos de rejeição de certificado de cliente, reenrollment TLS-only, depois verifica recibos/eventos/hash da leitura:
 
 ```sh
 cd ../../contracts && forge build && cd ../services/oracle
@@ -251,27 +251,27 @@ anvil --port 18545 --silent &
 ORACLE_RPC_URL=http://127.0.0.1:18545 npm run test:integration
 ```
 
-Use a dedicated, ephemeral Anvil: the suite advances chain time and switches automine off to produce a real confirmation timeout. It fails (never skips) when the node is unreachable. It uses Anvil's first two default private keys and does not modify contract source files. CI runs it in `.github/workflows/ci.yml`.
+Use um Anvil dedicado e efêmero: a suíte avança o tempo da chain e desliga o automine para produzir um timeout de confirmação real. Ela falha (nunca pula) quando o nó está inacessível. Usa as duas primeiras private keys padrão do Anvil e não modifica os arquivos-fonte do contrato. O CI a executa em `.github/workflows/ci.yml`.
 
-The suite also verifies missing, untrusted, expired, unknown-device and malformed-identity client certificates; payload identity mismatch; invalid Ed25519; expired/reused token; key replacement; plain HTTP bootstrap rejection; sequence and tamper behavior. Readings without a trusted client certificate fail during TLS before HTTP reaches the route.
+A suíte também verifica certificados de cliente ausentes, não confiáveis, expirados, de dispositivo desconhecido e com identidade malformada; divergência de identidade no payload; Ed25519 inválido; token expirado/reutilizado; substituição de chave; rejeição de bootstrap HTTP simples; comportamento de sequence e tamper. Leituras sem certificado de cliente confiável falham durante o TLS antes de o HTTP alcançar a rota.
 
-Periodic-summary scenario (meter `ESP-004`): five daily summaries with exactly one Oracle transaction each and exact energy conservation over `EnergySummaryRecorded`; an exact resend acknowledged with 200 by a fresh Oracle instance; older/conflicting resends rejected with 409; decreasing counter rejected before any transaction; a real receipt timeout (automine off) answered with 504 twice with a single transaction in the mempool, then 200 once mined; an immediate tamper reading mid-period with the latch kept afterwards; revoked firmware rejected with 422; and a bill created from two daily snapshots.
+Cenário de resumo periódico (medidor `ESP-004`): cinco resumos diários com exatamente uma transação de Oracle cada e conservação exata de energia em `EnergySummaryRecorded`; um reenvio exato confirmado com 200 por uma instância nova do Oracle; reenvios mais antigos/conflitantes rejeitados com 409; contador decrescente rejeitado antes de qualquer transação; um timeout real de recibo (automine desligado) respondido com 504 duas vezes com uma única transação no mempool, depois 200 ao ser minerada; uma leitura de tamper imediata no meio do período com o latch mantido depois; firmware revogado rejeitado com 422; e uma cobrança criada a partir de dois snapshots diários.
 
 ## Troubleshooting
 
-- `Missing required configuration`: check `.env` names and start command directory.
-- `EnergyRegistry has no bytecode`: deployment address is wrong or belongs to another network.
-- `Oracle wallet ... is not authorized`: call `authorizeOracle` from the contract owner.
-- `meter is inactive` or `meter has no firmware configured`: activate the meter and complete firmware registration/authorization/association.
-- `InvalidMeter()`: use an existing `meterId`.
-- `SequenceNotIncreasing()` or `TimestampInvalid()`: send strictly increasing sequence and timestamp values.
-- `energy counter decreased` / `EnergyCounterDecreased()`: the device counter is below `Meter.lastEnergyWh` on-chain (for example, device NVS restored from an older backup).
-- `transaction confirmation timed out`: not a failure; resend the same reading. Tune `ORACLE_TRANSACTION_TIMEOUT_MS` (default `30000`) for slower networks.
-- `PowerFactorInvalid()`: use a value from 0 through 1000.
-- `DataHashMismatch()`: the service computes the hash; check that request fields match the contract ABI and units.
+- `Missing required configuration`: confira os nomes no `.env` e o diretório do comando de start.
+- `EnergyRegistry has no bytecode`: o endereço de deploy está errado ou pertence a outra rede.
+- `Oracle wallet ... is not authorized`: chame `authorizeOracle` pelo owner do contrato.
+- `meter is inactive` ou `meter has no firmware configured`: ative o medidor e complete o registro/autorização/associação de firmware.
+- `InvalidMeter()`: use um `meterId` existente.
+- `SequenceNotIncreasing()` ou `TimestampInvalid()`: envie valores de sequence e timestamp estritamente crescentes.
+- `energy counter decreased` / `EnergyCounterDecreased()`: o contador do dispositivo está abaixo de `Meter.lastEnergyWh` on-chain (por exemplo, NVS do dispositivo restaurada de um backup antigo).
+- `transaction confirmation timed out`: não é uma falha; reenvie a mesma leitura. Ajuste `ORACLE_TRANSACTION_TIMEOUT_MS` (padrão `30000`) para redes mais lentas.
+- `PowerFactorInvalid()`: use um valor de 0 a 1000.
+- `DataHashMismatch()`: o serviço calcula o hash; confira se os campos da requisição correspondem à ABI e às unidades do contrato.
 
-## TLS model and limitations
+## Modelo TLS e limitações
 
-TLS authenticates the Oracle server and protects confidentiality/transport integrity. mTLS additionally authenticates the ESP32 TLS key against Client CA. Its certificate URI SAN maps to `deviceId`; Oracle resolves that ID in `EnergyRegistry`, requires an active/provisioned meter, matches payload identity, then independently verifies Ed25519 against the on-chain application public key. Sequence and tamper checks remain unchanged.
+O TLS autentica o servidor Oracle e protege confidencialidade/integridade de transporte. O mTLS adicionalmente autentica a chave TLS do ESP32 contra a Client CA. O URI SAN do certificado mapeia para `deviceId`; o Oracle resolve esse ID em `EnergyRegistry`, exige um medidor ativo/provisionado, confere a identidade do payload e então verifica independentemente o Ed25519 contra a chave pública de aplicação on-chain. As verificações de sequence e tamper permanecem inalteradas.
 
-Server CA and Client CA are separate trust domains. Oracle runtime receives only the public Client CA certificate; its private key stays with the administrative signer. The TLS private key is distinct from Ed25519 and persists in ESP32 NVS. NVS is not hardware-backed: physical extraction of either device private key, malicious firmware, Secure Boot, Flash Encryption, OTA/anti-rollback, secure element, automated rotation and industrial PKI remain out of scope. mTLS does not protect keys at rest.
+Server CA e Client CA são domínios de confiança separados. O runtime do Oracle recebe apenas o certificado público da Client CA; sua private key fica com o assinador administrativo. A private key TLS é distinta da Ed25519 e persiste na NVS do ESP32. A NVS não é protegida por hardware: extração física de qualquer private key do dispositivo, firmware malicioso, Secure Boot, Flash Encryption, OTA/anti-rollback, secure element, rotação automatizada e PKI industrial permanecem fora do escopo. O mTLS não protege chaves em repouso.

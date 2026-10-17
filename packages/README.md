@@ -1,13 +1,13 @@
-# Shared packages
+# Pacotes compartilhados
 
-Packages shared by the Client, Distributor, and Oracle. They remain
-framework-neutral and limited to contract-facing data and configuration.
+Pacotes compartilhados pelo Client, Distributor e Oracle. Permanecem
+neutros em relação a framework e limitados a dados e configuração voltados ao contrato.
 
-| Package | Purpose |
+| Pacote | Finalidade |
 | --- | --- |
-| `@tcc/abi` | ABI generated from `EnergyRegistry` |
-| `@tcc/config` | Non-secret network and contract configuration |
-| `@tcc/types` | Shared TypeScript domain types |
+| `@tcc/abi` | ABI gerada a partir de `EnergyRegistry` |
+| `@tcc/config` | Configuração de rede e contrato sem segredos |
+| `@tcc/types` | Tipos TypeScript de domínio compartilhados |
 
-No private keys, RPC credentials, Oracle code, firmware code, or application
-logic belongs in these packages.
+Private keys, credenciais de RPC, código do Oracle, código de firmware ou lógica de
+aplicação não pertencem a estes pacotes.

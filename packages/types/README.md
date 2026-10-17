@@ -1,8 +1,8 @@
 # `@tcc/types`
 
-Shared TypeScript shapes for values returned by `EnergyRegistry`, including meter
-readings, firmware metadata, and bills.
+Formatos TypeScript compartilhados para valores retornados por `EnergyRegistry`, incluindo
+leituras de medidor, metadados de firmware e cobranças.
 
-Unsigned Solidity integers use `bigint`; `bytes32` values use `0x`-prefixed
-hex strings. Runtime validation and transport adapters are outside this
-package.
+Inteiros sem sinal do Solidity usam `bigint`; valores `bytes32` usam strings
+hex com prefixo `0x`. Validação em tempo de execução e adaptadores de transporte
+ficam fora deste pacote.

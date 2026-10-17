@@ -1,13 +1,13 @@
 # `@tcc/abi`
 
-Source of truth is `contracts/src/EnergyRegistry.sol`.
+A fonte de verdade é `contracts/src/EnergyRegistry.sol`.
 
-Generate ABI after compiling contracts:
+Gere a ABI depois de compilar os contratos:
 
 ```sh
 npm run generate --prefix packages/abi
 ```
 
-`EnergyRegistry.json` is generated from the contract and versioned because the
-Oracle and browser apps consume it. Regenerate it after changing the public
-contract interface, then review and commit the updated JSON with related code.
+`EnergyRegistry.json` é gerado a partir do contrato e versionado porque o
+Oracle e os apps de browser o consomem. Regenere-o após alterar a interface
+pública do contrato, depois revise e commite o JSON atualizado junto com o código relacionado.

@@ -1,6 +1,6 @@
 # `@tcc/config`
 
-Contains non-secret network settings shared by the Client, Distributor, and services.
+Contém configurações de rede sem segredos, compartilhadas pelo Client, Distributor e pelos serviços.
 
-The configured Anvil network uses chain ID `31337`. Contract addresses stay
-outside this package because each deployment can produce a different address.
+A rede Anvil configurada usa chain ID `31337`. Os endereços de contrato ficam
+fora deste pacote porque cada deploy pode produzir um endereço diferente.
