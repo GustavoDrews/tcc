@@ -24,6 +24,7 @@ Run from each component directory. `contracts/lib/forge-std` is a git submodule 
 - After any change to the contract's public interface: `npm run generate --prefix packages/abi` (regenerates the versioned `packages/abi/EnergyRegistry.json`), then update Oracle calls, `packages/types`, frontends and firmware protocol only where affected.
 - Full local stack: `cp .env.example .env` then `./docker/scripts/up.sh` (runs `docker compose down`, recreates Anvil, generates dev certs, deploys + seeds contract, starts services).
 - **Never run** `docker/scripts/vps-up.sh` / `deploy-vps.sh` locally (`--fresh` wipes chain state). Deploy happens via `.github/workflows/deploy-vps.yml` on push to `main`, after `ci.yml` passes.
+- A merge to `main` never redeploys the contract: `vps-decide.sh` keeps any contract with bytecode and the right `owner()`, without comparing bytecode. A change to the contract's public interface therefore breaks the VPS Oracle/dApps until the deliberate migration in `docs/leitura-consolidada.md` §7 (this happened with `v0.16.0`). Flag it before merging.
 
 ## Architecture
 

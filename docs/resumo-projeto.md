@@ -1,6 +1,6 @@
 # Resumo do projeto — Medição de energia com ESP32, Oracle e blockchain
 
-> Material de estudo. Resume o que está implementado no repositório (`v0.15.0`) e aponta o que ainda é etapa futura. Detalhes completos: [`README.md`](../README.md), [`firmware/esp32/README.md`](../firmware/esp32/README.md), [`services/ota/README.md`](../services/ota/README.md) e [protocolo ESP32–Oracle](protocol/esp32-oracle.md).
+> Material de estudo. Resume o que está implementado no repositório (`v0.16.0`) e aponta o que ainda é etapa futura. Detalhes completos: [`README.md`](../README.md), [`firmware/esp32/README.md`](../firmware/esp32/README.md), [`services/ota/README.md`](../services/ota/README.md), [protocolo ESP32–Oracle](protocol/esp32-oracle.md) e [leitura consolidada periódica](leitura-consolidada.md).
 
 ## 1. A ideia em uma frase
 
@@ -19,7 +19,7 @@ O que a blockchain garante: as leituras gravadas não são alteradas e as regras
 | Componente | Onde | Papel |
 |---|---|---|
 | **Firmware ESP32** | `firmware/esp32/` | Mede tensão e corrente, calcula potência/energia, monta a leitura, assina com Ed25519 e envia ao Oracle por mTLS. Também faz enrollment e atualização OTA. |
-| **Oracle** | `services/oracle/` | "Porteiro" entre o mundo físico e a blockchain. Recebe leituras (porta `3001`, mTLS obrigatório) e pedidos de enrollment (porta `3002`). Confere certificado, identidade on-chain, assinatura e dados; depois envia a transação `recordReading`. Não guarda cadastro próprio de dispositivos: lê tudo do contrato a cada requisição. |
+| **Oracle** | `services/oracle/` | "Porteiro" entre o mundo físico e a blockchain. Recebe leituras (porta `3001`, mTLS obrigatório) e pedidos de enrollment (porta `3002`). Confere certificado, identidade on-chain, assinatura e dados; depois envia a transação `recordReading` (uma por resumo periódico) e reconcilia reenvios com o estado on-chain. Não guarda cadastro próprio de dispositivos: lê tudo do contrato a cada requisição. |
 | **`EnergyRegistry`** | `contracts/src/EnergyRegistry.sol` | **Fonte da verdade.** Guarda medidores, chave pública de cada dispositivo, Oracles autorizados, firmware autorizado, leituras, estado de tamper, tarifa, faturas e pagamentos em ETH. É a autoridade final: mesmo que o Oracle erre, o contrato rejeita o que viola as regras. |
 | **Anvil** | Docker | Nó EVM local (chain ID `31337`) do Foundry. Não é uma blockchain pública; serve para desenvolvimento e demonstração. |
 | **Client** | `apps/client/` | dApp React do consumidor: vê medidores, leituras, consumo e faturas, e paga com a carteira (MetaMask). |
@@ -50,7 +50,9 @@ A rede elétrica residencial é **corrente alternada (CA)**: tensão e corrente 
 | Sensor de corrente | **ZMCT103C** (transformador de corrente) → `GPIO34` (ADC1) |
 | ADC | 12 bits (0 a 4095), atenuação 11 dB |
 | Amostragem | 4000 amostras/s, janela de 4000 amostras (≈ 1 s ≈ 50–60 ciclos da rede) |
-| Intervalo entre envios | 10 s (`measurementIntervalMs`) |
+| Intervalo entre medições | 10 s (`measurementIntervalMs`); cada medição soma `P · Δt` ao contador |
+| Checkpoint do contador na NVS | 5 min (`ENERGY_CHECKPOINT_INTERVAL_MS`) e antes de cada envio |
+| Intervalo entre envios ao Oracle | 24 h (`REPORT_INTERVAL_MS`, configurável; ex.: 30 s em demonstração) |
 
 A ESP32 **nunca** é ligada direto na rede: os módulos entregam um sinal pequeno e isolado, centrado em torno da metade da escala do ADC. O cálculo (`sensor_math.cpp`) em cada janela é:
 
@@ -68,7 +70,7 @@ A ESP32 **nunca** é ligada direto na rede: os módulos entregam um sinal pequen
 | Modo | Mede sensores? | Assina e envia? | Uso |
 |---|---|---|---|
 | `SENSOR_TEST` | Sim | **Nunca** | Diagnóstico serial para calibração. |
-| `SIMULATION` (atual) | Não | Sim | Exercita o protocolo completo com valores fixos: 220 V, 1 A, 220 W, 1 Wh, FP 1,0. |
+| `SIMULATION` (atual) | Não | Sim | Exercita o protocolo completo com carga fixa (220 V, 1 A, 220 W, FP 1,0); a energia cumulativa cresce 220 Wh por hora de tempo real. |
 | `REAL` | Sim | Só se `calibrationValid = true` | Operação real (hoje bloqueado). |
 
 ## 4. O que a ESP32 envia
@@ -93,7 +95,9 @@ Por que **inteiros em mili-unidades**? Solidity não tem ponto flutuante, e firm
 
 Não são enviados: potência aparente, valores brutos do ADC e a versão do firmware.
 
-**Tamper.** Ainda não há sensor físico de lacre. O estado vem de um simulador (`t` no Serial alterna, `r` mostra). Mesmo assim, o campo entra na mensagem assinada; no contrato ele é *latched*: depois de um `true`, uma leitura com `false` é rejeitada.
+**Tamper.** Ainda não há sensor físico de lacre. O estado vem de um simulador (`t` no Serial alterna, `r` mostra). Mesmo assim, o campo entra na mensagem assinada; no contrato ele é *latched*: depois de um `true`, uma leitura com `false` é rejeitada. Na primeira detecção, o firmware grava a pendência na NVS e envia na hora uma leitura extra, sem esperar o período; a pendência só some quando o Oracle confirma, e depois disso toda leitura sai com `tamperDetected=true`, mesmo após reboot.
+
+**Quando a ESP32 envia.** Não a cada medição: um resumo por período (24 h por padrão) com o contador cumulativo e a última amostra de V/I/P/FP, mais a leitura extra de tamper. Se a resposta for ambígua (timeout, 5xx, rede), reenvia o mesmo payload; o Oracle confere o estado on-chain e responde `200` se aquela leitura exata já estiver registrada, sem gerar outra transação.
 
 ## 5. Segurança da leitura: duas chaves e dois hashes
 
@@ -109,10 +113,10 @@ Não são enviados: potência aparente, valores brutos do ADC e a versão do fir
 
 **Caminho de uma leitura:**
 
-1. ESP32 mede → reserva `sequence` → monta texto canônico → SHA-256 → assina com Ed25519 → envia por mTLS.
+1. ESP32 mede a cada 10 s e acumula energia; quando o período vence (ou há tamper) → reserva `sequence` → monta texto canônico → SHA-256 → assina com Ed25519 → envia por mTLS.
 2. Oracle extrai o `deviceId` do certificado, busca a identidade no contrato, confere se bate com o JSON, valida os campos e verifica a assinatura com a chave pública on-chain.
 3. Oracle calcula o `dataHash` e envia `recordReading`.
-4. O contrato exige: Oracle autorizado, medidor ativo, **firmware autorizado**, `sequence` e `timestamp` estritamente crescentes (timestamp no máximo 5 min no futuro), `powerFactor ≤ 1000`, tamper não "desfeito" e `dataHash` correto. Então grava e emite `ReadingRecorded`.
+4. O contrato exige: Oracle autorizado, medidor ativo, **firmware autorizado**, `sequence` e `timestamp` estritamente crescentes (timestamp no máximo 5 min no futuro), `powerFactor ≤ 1000`, tamper não "desfeito", `energyWh` não menor que o último confirmado (`Meter.lastEnergyWh`) e `dataHash` correto. Então grava e emite `ReadingRecorded` e `EnergySummaryRecorded` (contador anterior, atual e consumo do período).
 
 **Enrollment (cadastro do dispositivo):** a distribuidora registra o medidor; o operador gera um token de uso único (256 bits, expira em 15 min) e o envia pela serial (`e:<token>`). A ESP32 manda à porta `3002` o token, a chave pública Ed25519, uma prova de posse e um CSR TLS. O Oracle grava a chave no contrato (`provisionDevice`, só uma vez). O administrador assina o CSR e o certificado volta à ESP32 pela serial (`c:<base64>`). Só então as leituras são liberadas.
 
@@ -169,7 +173,7 @@ Não faz autenticação de usuário nem *rate limit*: reduz a superfície expost
 2. `createBill` escolhe duas leituras on-chain: `consumo = energyWh(final) − energyWh(inicial)`. Rejeita contador decrescente, consumo zero e período já faturado. Valor = consumo × tarifa, congelando a tarifa vigente.
 3. O cliente paga pelo Client com `payBill`, enviando o valor exato em ETH; o contrato marca a fatura como paga e transfere ao owner.
 
-Observação: no modo `SIMULATION` o firmware sempre envia `energyWh = 1`, então duas leituras simuladas da ESP32 dão consumo zero. As faturas de demonstração usam as leituras com energia crescente criadas por `contracts/script/Seed.s.sol`.
+Com uma leitura por período, cada entrada do histórico on-chain é um snapshot (diário, por padrão) do contador; a fatura entre dois snapshots cobra exatamente o consumo do intervalo. No modo `SIMULATION` o contador cresce com o tempo, então leituras da ESP32 também geram consumo positivo; o cenário de demonstração continua vindo de `contracts/script/Seed.s.sol`.
 
 ## 10. O que está protegido e o que ainda não está
 
@@ -181,3 +185,5 @@ Observação: no modo `SIMULATION` o firmware sempre envia `energyWh = 1`, entã
 | Vínculo on-chain `deviceId` ↔ `meterId` ↔ chave pública | **Secure Boot** (preparado, não ativo) |
 | Enrollment com token temporário e prova de posse | **Flash Encryption** |
 | Regras de leitura e tamper *latched* aplicadas pelo contrato | OTA assinado, anti-rollback e registro do hash do firmware em uso |
+| Contador cumulativo persistido (NVS) e não decrescente (firmware e contrato) | Perda de até 5 min de energia num reset inesperado (checkpoint) |
+| Reenvio idempotente: timeout não gera transação duplicada | Partição NVS dedicada para o contador |

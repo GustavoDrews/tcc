@@ -1,6 +1,8 @@
 # Leitura consolidada periódica por medidor
 
-> Mudança posterior à `v0.15.0`, desenvolvida no branch `feature/daily-energy-summary`. Até a migração descrita no fim deste documento ser autorizada e executada, a VPS continua rodando o contrato e os serviços da `v0.15.0`.
+> Incorporada na `v0.16.0` (PR #1, merge em `main` em 2026-10-17).
+>
+> **Situação da VPS depois desse merge:** o deploy automático reconstruiu Oracle, Client e Distributor com o ABI novo, mas `vps-decide.sh` manteve o contrato da `v0.15.0` (`0x934355951De44913941732BE0fA27a29edc9f749`, decisão "skip"). Nenhum estado foi apagado. Até a migração da seção 7, `getMeter` do contrato antigo devolve 320 bytes e o ABI novo espera 352: Client, Distributor e o recebimento de leituras no Oracle falham na VPS.
 
 ## 1. Objetivo e resultado
 
@@ -127,7 +129,7 @@ O round-trip real da NVS (`Preferences`) não compila no ambiente nativo, como j
 
 Nada desta seção foi executado. Contratos não são atualizáveis no mesmo endereço: o `EnergyRegistry` novo terá **outro endereço**.
 
-Por que não basta fazer merge em `main`: `docker/scripts/vps-decide.sh` mantém o contrato existente sempre que há bytecode no endereço salvo e `owner()` confere; ele não compara bytecode. Um merge reconstruiria Oracle e frontends com o ABI novo apontando para o contrato antigo, e o Oracle quebraria (decodificação de `Meter` incompatível). Por isso a migração e o merge precisam ser um único passo planejado:
+Por que não basta fazer merge em `main`: `docker/scripts/vps-decide.sh` mantém o contrato existente sempre que há bytecode no endereço salvo e `owner()` confere; ele não compara bytecode. O merge reconstrói Oracle e frontends com o ABI novo apontando para o contrato antigo, e a decodificação de `Meter` falha — foi o que aconteceu no deploy do merge de 2026-10-17 (ver o aviso no topo). Em mudanças futuras de interface, a migração e o merge precisam ser um único passo planejado. Para a `v0.16.0`, que já está em `main`, os passos 2 a 5 abaixo resolvem a VPS; o passo 6 já ocorreu.
 
 1. Confirmar CI verde no branch (contratos, firmware, Oracle, integração).
 2. Decidir o que fazer com o histórico de demonstração atual. Ele **não** migra para o contrato novo; o Seed recria o cenário de demonstração.

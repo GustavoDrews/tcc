@@ -1,11 +1,11 @@
 # TCC — Medição de energia com ESP32, Oracle e blockchain
 
-**Release de referência:** `v0.15.0` (tag confirmada na `HEAD` durante esta revisão).
+**Release de referência:** `v0.16.0` — leitura consolidada periódica por medidor ([`docs/leitura-consolidada.md`](docs/leitura-consolidada.md)). Na VPS, o contrato continua o da `v0.15.0` até a migração da seção 7 desse documento.
 **Tipo de projeto:** protótipo acadêmico com ambiente local em Anvil e deployment demonstrativo em VPS.
 
 ## 1. Visão geral
 
-O projeto investiga como registrar medições de energia de forma verificável usando um medidor baseado em ESP32, um Oracle e um contrato Solidity. A ESP32 coleta ou simula medições, assina o conteúdo com Ed25519 e envia leituras autenticadas ao Oracle. O Oracle valida identidade, assinatura e regras da aplicação antes de publicar uma transação em `EnergyRegistry`. Client e Distributor consultam o mesmo contrato por JSON-RPC.
+O projeto investiga como registrar medições de energia de forma verificável usando um medidor baseado em ESP32, um Oracle e um contrato Solidity. A ESP32 coleta ou simula medições continuamente, mantém um contador cumulativo de energia persistido e envia ao Oracle um resumo assinado com Ed25519 por período (24 h por padrão, configurável), além de uma leitura imediata quando detecta tamper; assim a escrita on-chain cai para uma transação por medidor por período. O Oracle valida identidade, assinatura e regras da aplicação antes de publicar uma transação em `EnergyRegistry`. Client e Distributor consultam o mesmo contrato por JSON-RPC.
 
 A blockchain preserva os dados recebidos e as regras de registro; ela não prova que o sensor foi instalado corretamente, que a leitura física está calibrada ou que um dispositivo não foi adulterado. Essas limitações são parte do escopo experimental, não garantias fornecidas pela blockchain.
 
@@ -241,4 +241,4 @@ Roadmap já registrado no firmware inclui calibração, sensor físico de tamper
 
 Não há arquivo de licença versionado; nenhuma licença é declarada neste repositório.
 
-`v0.15.0` é a tag na `HEAD` confirmada durante a revisão. Esta referência não afirma que nenhuma mudança posterior será publicada.
+`v0.16.0` é a tag de referência desta revisão. A `v0.16.0` altera a interface pública do `EnergyRegistry` (`Meter.lastEnergyWh`, evento `EnergySummaryRecorded`); ambientes que ainda rodam o contrato da `v0.15.0` precisam da migração descrita em [`docs/leitura-consolidada.md`](docs/leitura-consolidada.md#7-migração-deliberada-só-com-autorização-explícita).
