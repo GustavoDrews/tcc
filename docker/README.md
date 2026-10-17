@@ -91,7 +91,7 @@ Chaves (valores nunca aparecem no repositório, nos scripts ou nos logs):
 - `CLOUDFLARE_TUNNEL_TOKEN` — token do Tunnel gerenciado remotamente.
 - `BROWSER_RPC_URL=https://rpc.gustavodrews.dev` (`vps-up.sh` recusa localhost).
 - `PUBLISH_HOST` — padrão `0.0.0.0` apenas para Oracle/OTA no modo VPS.
-- Opcional: `PUBLIC_DOMAIN`, `CLOUDFLARED_VERSION`, `FOUNDRY_VERSION`.
+- Opcional: `PUBLIC_DOMAIN`, `CLOUDFLARED_VERSION`, `FOUNDRY_VERSION` (padrão `v1.8.5`, o mesmo do CI). Mudar a versão do Foundry na VPS exige `vps-up.sh --fresh`: o Anvil 1.8.5 não lê o arquivo de estado gravado pelo 1.5.1 (`SerializableTransactionType`), e um estado incompatível deixa o Anvil reiniciando em loop.
 
 A mnemonic fica apenas no ambiente do container do Anvil (passada ao processo em tempo de execução; visível a quem tem acesso root ao Docker na VPS). Restrinja o acesso ao host e use `chmod 600 .env`.
 

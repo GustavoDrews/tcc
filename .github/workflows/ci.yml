@@ -12,6 +12,8 @@ permissions:
 
 env:
   PUBLIC_RPC_URL: https://rpc.gustavodrews.dev
+  # Mesmo padrão do compose.yaml (imagem do Anvil e build dos contratos); mudar nos dois lugares.
+  FOUNDRY_VERSION: v1.8.5
 
 jobs:
   contracts:
@@ -27,6 +29,8 @@ jobs:
         run: test -f contracts/lib/forge-std/src/Test.sol
 
       - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
 
       - run: forge --version
 
@@ -99,6 +103,8 @@ jobs:
           persist-credentials: false
           submodules: recursive
       - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
       - name: Build contracts
         working-directory: contracts
         run: forge build
@@ -157,6 +163,8 @@ jobs:
           persist-credentials: false
           submodules: recursive
       - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
       - name: Build contracts (artefato usado pelos testes do Oracle)
         working-directory: contracts
         run: |

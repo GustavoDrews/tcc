@@ -4,7 +4,7 @@ name: tcc
 # O navegador do host usa as portas publicadas (ex.: http://127.0.0.1:8545).
 services:
   anvil:
-    image: ghcr.io/foundry-rs/foundry:${FOUNDRY_VERSION:-stable}
+    image: ghcr.io/foundry-rs/foundry:${FOUNDRY_VERSION:-v1.8.5}
     entrypoint: ["sh", "/entrypoint.sh"]
     command: ["--host", "0.0.0.0", "--port", "8545", "--chain-id", "31337"]
     environment:
@@ -46,7 +46,7 @@ services:
       context: .
       dockerfile: contracts/Dockerfile
       args:
-        FOUNDRY_VERSION: ${FOUNDRY_VERSION:-stable}
+        FOUNDRY_VERSION: ${FOUNDRY_VERSION:-v1.8.5}
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     environment:
       RPC_URL: http://anvil:8545

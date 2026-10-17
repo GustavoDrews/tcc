@@ -1,4 +1,4 @@
-ARG FOUNDRY_VERSION=stable
+ARG FOUNDRY_VERSION=v1.8.5
 FROM ghcr.io/foundry-rs/foundry:${FOUNDRY_VERSION}
 # Contexto na raiz do repositório; contracts/lib/forge-std precisa estar presente (git submodule).
 WORKDIR /app/contracts
