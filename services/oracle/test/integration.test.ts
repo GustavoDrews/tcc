@@ -21,7 +21,7 @@ const oracleKey = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b7
 const rpcUrl = process.env.ORACLE_RPC_URL ?? "http://127.0.0.1:8545";
 const owner = privateKeyToAccount(ownerKey);
 const oracle = privateKeyToAccount(oracleKey);
-const oracleClient = createWalletClient({ account: oracle, chain: anvil, transport: http(rpcUrl) });
+const oracleClient = createWalletClient({ account: oracle, chain: anvil, transport: http(rpcUrl), pollingInterval: 250 });
 const deviceKeys = generateKeyPairSync("ed25519");
 const devicePublicKeyDer = deviceKeys.publicKey.export({ format: "der", type: "spki" });
 const devicePublicKey = `0x${devicePublicKeyDer.subarray(-32).toString("hex")}`;
@@ -30,8 +30,8 @@ const enrollmentPublicKeyDer = enrollmentKeys.publicKey.export({ format: "der", 
 const enrollmentPublicKey = `0x${enrollmentPublicKeyDer.subarray(-32).toString("hex")}`;
 const artifactPath = new URL("../../../contracts/out/EnergyRegistry.sol/EnergyRegistry.json", import.meta.url);
 const artifact = JSON.parse(readFileSync(artifactPath, "utf8")) as { abi: Abi; bytecode: { object: string } };
-const publicClient = createPublicClient({ chain: anvil, transport: http(rpcUrl) });
-const ownerClient = createWalletClient({ account: owner, chain: anvil, transport: http(rpcUrl) });
+const publicClient = createPublicClient({ chain: anvil, transport: http(rpcUrl), pollingInterval: 250 });
+const ownerClient = createWalletClient({ account: owner, chain: anvil, transport: http(rpcUrl), pollingInterval: 250 });
 const testClient = createTestClient({ chain: anvil, mode: "anvil", transport: http(rpcUrl) });
 const periodicKeys = generateKeyPairSync("ed25519");
 const periodicPublicKey = `0x${periodicKeys.publicKey.export({ format: "der", type: "spki" }).subarray(-32).toString("hex")}` as Hex;
@@ -304,7 +304,7 @@ describe("Oracle Anvil integration", () => {
             enrollmentCsrDirectory: join(certificateDirectory, "client-csrs"),
             enrollmentTokenPath: tokenStorePath,
             enrollmentTokenTtlSeconds: 60,
-            transactionTimeoutMs: 1500,
+            transactionTimeoutMs: 5000,
         };
         oracleConfig = config;
         server = createOracleServer(config);
@@ -444,7 +444,7 @@ describe("Oracle Anvil integration", () => {
             enrollmentCsrDirectory: "unused",
             enrollmentTokenPath: tokenStorePath,
             enrollmentTokenTtlSeconds: 60,
-            transactionTimeoutMs: 1500,
+            transactionTimeoutMs: 5000,
         });
         await new Promise<void>((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
         const address = httpServer.address();

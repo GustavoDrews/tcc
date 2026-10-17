@@ -134,7 +134,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): OracleConfig {
 export function createBlockchain(config: OracleConfig) {
     const account = privateKeyToAccount(config.privateKey);
     const transport = http(config.rpcUrl);
-    const publicClient = createPublicClient({ chain: anvil, transport });
+    // Anvil >= 1.8 mines after eth_sendRawTransaction returns, so the receipt usually needs a second poll; viem's
+    // default 4 s interval would leave little room under the ESP32's 5 s HTTP timeout.
+    const publicClient = createPublicClient({ chain: anvil, transport, pollingInterval: 1_000 });
     const walletClient = createWalletClient({ account, chain: anvil, transport }).extend(publicActions);
 
     return {

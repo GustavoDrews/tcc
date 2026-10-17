@@ -59,6 +59,8 @@ Custo de escrita na flash (5 min): 288 gravações/dia. Pela estimativa da Espre
 
 Depois de um restart do Oracle o mapa em memória está vazio e isso não afeta a correção: o passo 2 depende só do estado on-chain.
 
+O recibo é consultado a cada 1 s. A partir do Anvil 1.8 o bloco é minerado logo depois de `eth_sendRawTransaction` retornar, então a primeira consulta costuma vir vazia; com o intervalo padrão do viem (4 s) cada leitura levaria ~4 s, perto do timeout HTTP de 5 s do ESP32.
+
 ### 3.3 Contrato
 
 Mudanças pequenas e compatíveis em `EnergyRegistry.sol`:
