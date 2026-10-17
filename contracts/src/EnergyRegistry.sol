@@ -54,6 +54,7 @@ contract EnergyRegistry {
         bool tamperDetected;
         uint256 lastSequence;
         uint256 lastTimestamp;
+        uint256 lastEnergyWh;
     }
 
     struct Firmware {
@@ -125,6 +126,16 @@ contract EnergyRegistry {
     event MeterFirmwareUpdated(uint256 indexed meterId, uint256 indexed version);
     event ReadingRecorded(
         uint256 indexed meterId, uint256 indexed sequence, uint256 timestamp, bytes32 dataHash, bool tamperDetected
+    );
+    /// @notice Emitted on every accepted reading with the cumulative counter delta since the previous accepted reading.
+    /// @dev Fires for scheduled and tamper-triggered readings alike; the first reading of a meter has previousEnergyWh = 0.
+    event EnergySummaryRecorded(
+        uint256 indexed meterId,
+        uint256 indexed sequence,
+        uint256 previousEnergyWh,
+        uint256 energyWh,
+        uint256 consumptionWh,
+        bool tamperDetected
     );
     event TamperDetected(uint256 indexed meterId, uint256 timestamp);
     event CustomerAssigned(uint256 indexed meterId, address indexed customer);
@@ -209,7 +220,8 @@ contract EnergyRegistry {
             firmwareVersion: 0,
             tamperDetected: false,
             lastSequence: 0,
-            lastTimestamp: 0
+            lastTimestamp: 0,
+            lastEnergyWh: 0
         });
 
         emit MeterRegistered(meterId, deviceId, deviceIdentity);
@@ -422,6 +434,8 @@ contract EnergyRegistry {
         if (meter.tamperDetected && !tamperDetected) {
             revert TamperAlreadyDetected();
         }
+        // energyWh is a cumulative counter: it may stay equal (no consumption) but never decrease.
+        if (energyWh < meter.lastEnergyWh) revert EnergyCounterDecreased();
 
         // The Oracle verifies device authentication; the contract independently enforces state and hash consistency.
         bytes32 expectedHash = keccak256(
@@ -431,8 +445,10 @@ contract EnergyRegistry {
         );
         if (dataHash != expectedHash) revert DataHashMismatch();
 
+        uint256 previousEnergyWh = meter.lastEnergyWh;
         meter.lastSequence = sequence;
         meter.lastTimestamp = timestamp;
+        meter.lastEnergyWh = energyWh;
         if (tamperDetected && !meter.tamperDetected) {
             meter.tamperDetected = true;
             emit TamperDetected(meterId, timestamp);
@@ -453,6 +469,9 @@ contract EnergyRegistry {
         );
 
         emit ReadingRecorded(meterId, sequence, timestamp, dataHash, tamperDetected);
+        emit EnergySummaryRecorded(
+            meterId, sequence, previousEnergyWh, energyWh, energyWh - previousEnergyWh, tamperDetected
+        );
     }
 
     function getMeter(uint256 meterId) external view returns (Meter memory) {

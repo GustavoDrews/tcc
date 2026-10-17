@@ -47,6 +47,28 @@ void test_energy_accumulates_power_over_elapsed_hours() {
     TEST_ASSERT_FLOAT_WITHIN(0.001f, 100.0f, static_cast<float>(energy.energyWh()));
 }
 
+void test_energy_accumulator_resumes_from_a_checkpoint() {
+    SensorMath::EnergyAccumulator energy;
+
+    energy.seed(12.5);
+    energy.add(100.0, 0.5);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 62.5f, static_cast<float>(energy.energyWh()));
+
+    SensorMath::EnergyAccumulator untouched;
+    untouched.seed(-3.0);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, static_cast<float>(untouched.energyWh()));
+}
+
+void test_energy_accumulator_is_monotonic_for_non_negative_power() {
+    SensorMath::EnergyAccumulator energy;
+    double previous = 0.0;
+    for (int step = 0; step < 1000; ++step) {
+        energy.add(static_cast<double>(step % 7) * 10.0, 1.0 / 360.0);
+        TEST_ASSERT_TRUE(energy.energyWh() >= previous);
+        previous = energy.energyWh();
+    }
+}
+
 void test_empty_rms_is_zero() {
     const SensorMath::RmsResult result = SensorMath::calculateRms(nullptr, 0, 2.0);
 
@@ -117,6 +139,8 @@ int main() {
     RUN_TEST(test_apparent_power_and_power_factor);
     RUN_TEST(test_power_factor_is_zero_when_apparent_power_is_negligible);
     RUN_TEST(test_energy_accumulates_power_over_elapsed_hours);
+    RUN_TEST(test_energy_accumulator_resumes_from_a_checkpoint);
+    RUN_TEST(test_energy_accumulator_is_monotonic_for_non_negative_power);
     RUN_TEST(test_empty_rms_is_zero);
     RUN_TEST(test_raw_measurement_is_distinct_from_measurement);
     RUN_TEST(test_calibration_converts_voltage_current_power_and_energy);

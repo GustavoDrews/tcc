@@ -69,6 +69,10 @@ void EnergyAccumulator::add(double powerW, double deltaTimeHours) {
     if (deltaTimeHours > 0.0) accumulatedWh += powerW * deltaTimeHours;
 }
 
+void EnergyAccumulator::seed(double initialWh) {
+    if (initialWh > 0.0) accumulatedWh = initialWh;
+}
+
 double EnergyAccumulator::energyWh() const {
     return accumulatedWh;
 }

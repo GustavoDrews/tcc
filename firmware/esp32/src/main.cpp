@@ -9,6 +9,7 @@
 #include "measurement.h"
 #include "ota.h"
 #include "protocol.h"
+#include "report_scheduler.h"
 #include "sequence_store.h"
 #include "sensors.h"
 #include "tamper_simulator.h"
@@ -23,15 +24,95 @@ TlsIdentity tlsIdentity;
 SequenceStore sequenceStore;
 TamperSimulator tamperSimulator;
 TamperSource &tamperSource = tamperSimulator;
+ReportScheduler reportScheduler(sequenceStore, {
+    Config::energyCheckpointIntervalMs,
+    Config::reportIntervalMs / 1000,
+    Config::reportRetryIntervalMs,
+    Config::reportRejectedRetryIntervalMs,
+});
 uint32_t nextMeasurementAt = 0;
+uint32_t lastMeasurementAt = 0;
 uint32_t nextEnrollmentAttemptAt = 0;
 uint32_t nextOtaCheckAt = 0;
 bool otaRequested = false;
 String serialLine;
 String pendingEnrollmentToken;
+Measurement latestMeasurement = {};
+bool hasMeasurement = false;
 
 void printTamperState() {
     Serial.printf("[TAMPER] State: %s\n", tamperSource.read() ? "DETECTED" : "NORMAL");
+}
+
+// Builds and sends the consolidated reading; the payload is kept for retries until the outcome is known.
+class OracleReadingSender final : public ReadingSender {
+public:
+    bool prepare(uint64_t epoch, uint64_t energyWh, bool tamperDetected) override {
+        if (!hasMeasurement) return false;
+        uint64_t sequence;
+        if (!sequenceStore.reserveNext(sequence)) {
+            Serial.println("[SEQUENCE] Unable to reserve next sequence");
+            return false;
+        }
+        Measurement measurement = latestMeasurement;
+        measurement.timestamp = epoch;
+        measurement.energyWh = energyWh;
+        measurement.tamperDetected = tamperDetected;
+        uint8_t signature[64] = {};
+        if (!signReading(sequence, measurement, identity.privateKey(), identity.publicKey(), signature)) {
+            Serial.println("[CRYPTO] Signature failed");
+            return false;
+        }
+        payload_ = buildPayload(sequence, measurement, signature);
+        Serial.printf("[REPORT] sequence=%llu energyWh=%llu tamperDetected=%s\n",
+                      sequence, energyWh, tamperDetected ? "true" : "false");
+        return true;
+    }
+
+    int send() override {
+        if (!connectWiFi()) return -1001;
+        const int status = postReading(payload_, tlsIdentity);
+        Serial.printf("[ORACLE] Response: %d\n", status);
+        return status;
+    }
+
+private:
+    String payload_;
+};
+
+OracleReadingSender readingSender;
+
+bool measurementAllowed() {
+    return Config::firmwareMode == Config::FirmwareMode::SIMULATION
+        || calibrationAllowsRealTransmission(Config::calibration);
+}
+
+// Local acquisition: runs every measurementIntervalMs regardless of network, enrollment or report period.
+void measureIfDue() {
+    const uint32_t nowMs = millis();
+    if (static_cast<int32_t>(nowMs - nextMeasurementAt) < 0) return;
+    nextMeasurementAt = nowMs + Config::measurementIntervalMs;
+    const double elapsedHours = static_cast<double>(nowMs - lastMeasurementAt) / 3600000.0;
+    lastMeasurementAt = nowMs;
+
+    Measurement measurement;
+    if (Config::firmwareMode == Config::FirmwareMode::SIMULATION) {
+        measurement = createSimulatedMeasurement(0, 0);
+    } else {
+        RawMeasurement raw;
+        if (!captureRawMeasurement(0, raw) || !convertRawMeasurement(raw, Config::calibration, measurement)) {
+            Serial.println("[MEASUREMENT] Calibration not validated");
+            return;
+        }
+    }
+    reportScheduler.addEnergy(static_cast<double>(measurement.activePowerMw) / 1000.0, elapsedHours);
+    latestMeasurement = measurement;
+    hasMeasurement = true;
+}
+
+uint64_t validEpoch() {
+    const time_t now = time(nullptr);
+    return now < Config::minimumValidEpoch ? 0 : static_cast<uint64_t>(now);
 }
 
 void processSerialCommands() {
@@ -162,6 +243,16 @@ void setup() {
         return;
     }
     Serial.println("[SEQUENCE] Persistent store ready");
+    if (!reportScheduler.begin(millis())) {
+        Serial.println("[ENERGY] Unable to restore persisted report state");
+        return;
+    }
+    const ReportState &restored = reportScheduler.state();
+    Serial.printf("[ENERGY] Restored counter: %.3f Wh\n", reportScheduler.energyWh());
+    Serial.printf("[REPORT] Interval: %lu s, last report epoch: %llu\n",
+                  static_cast<unsigned long>(Config::reportIntervalMs / 1000), restored.lastReportAtEpoch);
+    Serial.printf("[TAMPER] Pending notification: %s, confirmed on-chain: %s\n",
+                  restored.tamperPending ? "yes" : "no", restored.tamperConfirmed ? "yes" : "no");
 
     // Keep SENSOR_TEST on the diagnostics path; it must never reach enrollment or reading transport.
     if (Config::firmwareMode == Config::FirmwareMode::SENSOR_TEST) {
@@ -183,6 +274,7 @@ void setup() {
         connectWiFi();
     }
     nextMeasurementAt = millis();
+    lastMeasurementAt = millis();
     nextEnrollmentAttemptAt = millis();
     nextOtaCheckAt = millis() + 60000;
 }
@@ -195,7 +287,11 @@ void loop() {
         return;
     }
 
+    if (measurementAllowed()) measureIfDue();
+
     if (!identity.isTlsProvisioned() || !tlsIdentity.hasCertificate()) {
+        // epoch 0: persist tamper notifications and energy checkpoints, but never report before provisioning.
+        if (measurementAllowed()) reportScheduler.service(millis(), 0, tamperSource.read(), readingSender);
         if (WiFi.status() != WL_CONNECTED) {
             connectWiFi();
             delay(1000);
@@ -207,65 +303,19 @@ void loop() {
     }
 
     // Block REAL reading submission until physical calibration has been explicitly validated.
-    if (Config::firmwareMode == Config::FirmwareMode::REAL
-        && !calibrationAllowsRealTransmission(Config::calibration)) {
+    if (!measurementAllowed()) {
         delay(1000);
         return;
     }
 
-    if (WiFi.status() != WL_CONNECTED) {
-        connectWiFi();
-        delay(1000);
-        return;
-    }
-    if (otaRequested || static_cast<int32_t>(millis() - nextOtaCheckAt) >= 0) {
+    if (WiFi.status() == WL_CONNECTED
+        && (otaRequested || static_cast<int32_t>(millis() - nextOtaCheckAt) >= 0)) {
         otaRequested = false;
         nextOtaCheckAt = millis() + Config::otaCheckIntervalMs;
         checkAndApplyOta();
     }
-    if (static_cast<int32_t>(millis() - nextMeasurementAt) < 0) {
-        delay(10);
-        return;
-    }
-    nextMeasurementAt = millis() + Config::measurementIntervalMs;
 
-    uint64_t sequence;
-    if (!sequenceStore.reserveNext(sequence)) {
-        Serial.println("[SEQUENCE] Unable to reserve next sequence");
-        delay(1000);
-        return;
-    }
-
-    const time_t now = time(nullptr);
-    if (now < Config::minimumValidEpoch) {
-        Serial.println("[NTP] Time unavailable; waiting before TLS");
-        return;
-    }
-
-    Serial.printf("[MEASUREMENT] Preparing sequence %llu\n", sequence);
-    Measurement measurement;
-    if (Config::firmwareMode == Config::FirmwareMode::SIMULATION) {
-        measurement = createSimulatedMeasurement(static_cast<uint64_t>(now));
-    } else {
-        RawMeasurement raw;
-        if (!captureRawMeasurement(static_cast<uint64_t>(now), raw)
-            || !convertRawMeasurement(raw, Config::calibration, measurement)) {
-            Serial.println("[MEASUREMENT] Calibration not validated");
-            Serial.println("[MEASUREMENT] Real measurement transmission disabled");
-            return;
-        }
-    }
-    measurement.tamperDetected = tamperSource.read();
-    Serial.printf("[MEASUREMENT] tamperDetected=%s\n",
-                  measurement.tamperDetected ? "true" : "false");
-    uint8_t signature[64] = {};
-    if (!signReading(sequence, measurement, identity.privateKey(), identity.publicKey(), signature)) {
-        Serial.println("[CRYPTO] Signature failed");
-        return;
-    }
-
-    const String payload = buildPayload(sequence, measurement, signature);
-    Serial.println("[CRYPTO] Signature generated");
-    const int status = postReading(payload, tlsIdentity);
-    Serial.printf("[ORACLE] Response: %d\n", status);
+    // Communication: a report only when the period is due, a tamper notification is pending, or a retry is due.
+    reportScheduler.service(millis(), validEpoch(), tamperSource.read(), readingSender);
+    delay(10);
 }

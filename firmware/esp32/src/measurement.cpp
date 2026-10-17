@@ -11,8 +11,8 @@ uint64_t toUnsigned(double value) {
 
 }
 
-Measurement createSimulatedMeasurement(uint64_t timestamp) {
-    return { timestamp, 220000, 1000, 220000000, 1, 1000, false };
+Measurement createSimulatedMeasurement(uint64_t timestamp, uint64_t energyWh) {
+    return { timestamp, 220000, 1000, toUnsigned(simulatedActivePowerW * 1000.0), energyWh, 1000, false };
 }
 
 bool convertRawMeasurement(const RawMeasurement &raw,

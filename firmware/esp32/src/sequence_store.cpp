@@ -6,6 +6,14 @@ namespace {
 Preferences preferences;
 constexpr char namespaceName[] = "energy";
 constexpr char sequenceKey[] = "sequence";
+constexpr char energyKey[] = "energyMilliWh";
+constexpr char lastReportKey[] = "lastReportAt";
+constexpr char tamperPendingKey[] = "tamperPending";
+constexpr char tamperConfirmedKey[] = "tamperConfirm";
+
+bool putBool(const char *key, bool value) {
+    return preferences.putBool(key, value) == sizeof(uint8_t);
+}
 }
 
 bool SequenceStore::begin() {
@@ -15,8 +23,33 @@ bool SequenceStore::begin() {
 
 bool SequenceStore::reserveNext(uint64_t &sequence) {
     if (!ready) return false;
-    const uint64_t current = preferences.getULong64(sequenceKey, 0);
-    if (current == UINT64_MAX) return false;
-    sequence = current + 1;
-    return preferences.putULong64(sequenceKey, sequence) == sizeof(sequence);
+    uint64_t next;
+    if (!nextSequenceAfter(preferences.getULong64(sequenceKey, 0), next)) return false;
+    // Reserved before use: a reboot after sending can never reuse this sequence.
+    if (preferences.putULong64(sequenceKey, next) != sizeof(next)) return false;
+    sequence = next;
+    return true;
+}
+
+bool SequenceStore::loadReportState(ReportState &state) {
+    if (!ready) return false;
+    state.energyMilliWh = preferences.getULong64(energyKey, 0);
+    state.lastReportAtEpoch = preferences.getULong64(lastReportKey, 0);
+    state.tamperPending = preferences.getBool(tamperPendingKey, false);
+    state.tamperConfirmed = preferences.getBool(tamperConfirmedKey, false);
+    return true;
+}
+
+bool SequenceStore::saveEnergyMilliWh(uint64_t energyMilliWh) {
+    return ready && preferences.putULong64(energyKey, energyMilliWh) == sizeof(energyMilliWh);
+}
+
+bool SequenceStore::saveLastReportAt(uint64_t epoch) {
+    return ready && preferences.putULong64(lastReportKey, epoch) == sizeof(epoch);
+}
+
+bool SequenceStore::saveTamper(bool pending, bool confirmed) {
+    if (!ready) return false;
+    // `confirmed` first: losing power between the two writes can only leave a redundant pending notification.
+    return putBool(tamperConfirmedKey, confirmed) && putBool(tamperPendingKey, pending);
 }

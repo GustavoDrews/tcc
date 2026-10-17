@@ -192,10 +192,13 @@ Detalhes, persistência, domínio, portas, certificados, firewall e troubleshoot
 | RPC Gateway | `cd docker/rpc-gateway && npm test` |
 | Client | `cd apps/client && npm ci && npm test && npm run build` |
 | Distributor | `cd apps/distributor && npm ci && npm test && npm run build` |
+| Client/Distributor integração | `npm run test:integration` com `VITE_ANVIL_RPC_URL` e `VITE_ENERGY_REGISTRY_ADDRESS` de um Anvil com Deploy + Seed (um Anvil por app) |
 | Oracle | `cd services/oracle && npm ci && npm run typecheck && npm test` |
-| Oracle integração | `cd services/oracle && npm run test:integration` (requer Anvil em `127.0.0.1:8545`; deploya/configura contrato no Anvil local) |
+| Oracle integração | `cd services/oracle && ORACLE_RPC_URL=http://127.0.0.1:18545 npm run test:integration` (Anvil efêmero; a suíte faz o próprio deploy, avança o relógio e desliga o automine — não use o Anvil da stack) |
 | OTA | `cd services/ota && python3 test_server.py` |
-| Firmware | `cd firmware/esp32 && pio test -e native` |
+| Firmware | `cd firmware/esp32 && pio test -e native` (inclui a simulação de 30 dias do agendador) |
+
+As suítes de integração não aparecem como "skipped": `npm test` só carrega testes unitários e `npm run test:integration` falha se não houver nó acessível. Todas rodam no CI (`.github/workflows/ci.yml`). Passo a passo e roteiro manual em hardware: [`docs/leitura-consolidada.md`](docs/leitura-consolidada.md).
 | Compose | `docker compose -f compose.yaml config -q` e `docker compose -f compose.yaml -f compose.vps.yaml config -q` |
 
 O CI também constrói imagens Docker e verifica arquivos sensíveis e workflows. Os testes de integração com hardware, Tunnel real e VPS são manuais; não são substituídos por testes unitários.
