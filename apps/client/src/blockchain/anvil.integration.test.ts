@@ -34,7 +34,6 @@ function createAnvilProvider(): InjectedProvider {
   };
 }
 
-const runIntegration = import.meta.env.VITE_CLIENT_INTEGRATION === "1";
 
 function setup() {
   const config = resolveBlockchainConfig(
@@ -45,7 +44,7 @@ function setup() {
 }
 
 describe("Anvil client integration (seed scenario)", () => {
-  (runIntegration ? it : it.skip)("resolves meters, bills and consumption per wallet from the contract", async () => {
+  it("resolves meters, bills and consumption per wallet from the contract", async () => {
     const { config, publicClient } = setup();
     const a = await loadCustomerContext(publicClient, config, CLIENT_A);
     const b = await loadCustomerContext(publicClient, config, CLIENT_B);
@@ -70,7 +69,7 @@ describe("Anvil client integration (seed scenario)", () => {
     expect(stranger.bills).toEqual([]);
   });
 
-  (runIntegration ? it : it.skip)("pays Bill #1 with exact ETH and reports it as paid", async () => {
+  it("pays Bill #1 with exact ETH and reports it as paid", async () => {
     const { config, publicClient } = setup();
     const before = await loadCustomerContext(publicClient, config, CLIENT_A);
     const bill = before.bills.find((entry) => entry.id === 1n);
@@ -116,7 +115,7 @@ describe("Anvil client integration (seed scenario)", () => {
     });
   }
 
-  (runIntegration ? it : it.skip)("contract rejects wrong payer, wrong amount and double payment", async () => {
+  it("contract rejects wrong payer, wrong amount and double payment", async () => {
     await expect(simulatePay(2n, CLIENT_B, 40500n)).rejects.toThrow(/NotBillCustomer/);
     await expect(simulatePay(2n, CLIENT_A, 40499n)).rejects.toThrow(/IncorrectPaymentAmount/);
     await expect(simulatePay(2n, CLIENT_A, 40501n)).rejects.toThrow(/IncorrectPaymentAmount/);
@@ -126,7 +125,7 @@ describe("Anvil client integration (seed scenario)", () => {
     expect(a.bills.find((bill) => bill.id === 2n)?.paid).toBe(false);
   });
 
-  (runIntegration ? it : it.skip)("exposes full readings, historical tariffs and exact bigint amounts", async () => {
+  it("exposes full readings, historical tariffs and exact bigint amounts", async () => {
     const { config, publicClient } = setup();
     const a = await loadCustomerContext(publicClient, config, CLIENT_A);
     const b = await loadCustomerContext(publicClient, config, CLIENT_B);
@@ -146,7 +145,7 @@ describe("Anvil client integration (seed scenario)", () => {
     }
   });
 
-  (runIntegration ? it : it.skip)("reports a missing registry and a wrong network", async () => {
+  it("reports a missing registry and a wrong network", async () => {
     const { config, publicClient } = setup();
     await expect(assertRegistryDeployed(publicClient, { ...config, registryAddress: NO_METER }))
       .rejects.toThrow("EnergyRegistry não encontrado");

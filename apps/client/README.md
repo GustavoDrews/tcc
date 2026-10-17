@@ -49,9 +49,10 @@ Carteira sem medidor associado vê "Nenhum medidor associado a esta carteira.".
 
 ```bash
 npm run build
-npm test
-# integração com Anvil + seed (paga a Bill #1; refaça o seed em um Anvil novo depois):
-VITE_CLIENT_INTEGRATION=1 VITE_ENERGY_REGISTRY_ADDRESS=<endereço> npm test
+npm test   # somente unitários
+# integração com Anvil + seed (paga a Bill #1; refaça o seed em um Anvil novo depois).
+# Falha se o nó não estiver acessível; nunca é ignorada em silêncio.
+VITE_ANVIL_RPC_URL=http://127.0.0.1:18546 VITE_ENERGY_REGISTRY_ADDRESS=<endereço> npm run test:integration
 ```
 
 ## Privacidade e limites

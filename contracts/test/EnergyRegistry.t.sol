@@ -25,6 +25,15 @@ contract EnergyRegistryTest is Test {
     event BillPaid(
         uint256 indexed billId, uint256 indexed meterId, address indexed customer, uint256 amountWei, uint256 paidAt
     );
+    event EnergySummaryRecorded(
+        uint256 indexed meterId,
+        uint256 indexed sequence,
+        uint256 previousEnergyWh,
+        uint256 energyWh,
+        uint256 consumptionWh,
+        bool tamperDetected
+    );
+    event TamperDetected(uint256 indexed meterId, uint256 timestamp);
 
     EnergyRegistry private registry;
     address private oracle = address(0xBEEF);
@@ -46,11 +55,15 @@ contract EnergyRegistryTest is Test {
     }
 
     function _recordReading(uint256 energyWh, uint256 timestamp) private {
+        _recordReadingWithTamper(energyWh, timestamp, false);
+    }
+
+    function _recordReadingWithTamper(uint256 energyWh, uint256 timestamp, bool tamper) private {
         uint256 sequence = registry.getReadingCount(meterId) + 1;
         bytes32 dataHash =
-            registry.computeDataHash(meterId, timestamp, 220000, 1000, 220000000, energyWh, 1000, sequence, false);
+            registry.computeDataHash(meterId, timestamp, 220000, 1000, 220000000, energyWh, 1000, sequence, tamper);
         vm.prank(oracle);
-        registry.recordReading(meterId, timestamp, 220000, 1000, 220000000, energyWh, 1000, sequence, false, dataHash);
+        registry.recordReading(meterId, timestamp, 220000, 1000, 220000000, energyWh, 1000, sequence, tamper, dataHash);
     }
 
     function _prepareBill() private returns (uint256 dueDate) {
@@ -394,9 +407,14 @@ contract EnergyRegistryTest is Test {
         registry.setMeterCustomer(meterId, customer);
         registry.setTariff(TARIFF_WEI_PER_WH);
         _recordReading(160, block.timestamp + 1);
-        _recordReading(100, block.timestamp + 2);
+        // A decreasing counter is now rejected when recorded, so it can never reach billing.
+        uint256 sequence = 2;
+        uint256 timestamp = block.timestamp + 2;
+        bytes32 hash = registry.computeDataHash(meterId, timestamp, 220000, 1000, 220000000, 100, 1000, sequence, false);
+        vm.prank(oracle);
         vm.expectRevert(EnergyRegistry.EnergyCounterDecreased.selector);
-        registry.createBill(meterId, 0, 1, block.timestamp + 1 days);
+        registry.recordReading(meterId, timestamp, 220000, 1000, 220000000, 100, 1000, sequence, false, hash);
+        assertEq(registry.getReadingCount(meterId), 1);
 
         uint256 secondMeterId = registry.registerMeter(bytes32("ESP-002"), bytes32("identity-002"));
         registry.setMeterCustomer(secondMeterId, customer);
@@ -444,5 +462,83 @@ contract EnergyRegistryTest is Test {
         vm.prank(customer);
         vm.expectRevert(EnergyRegistry.BillAlreadyPaid.selector);
         registry.payBill{value: amountWei}(billId);
+    }
+
+    function test_RecordReadingRejectsDecreasingEnergyCounter() public {
+        assertEq(registry.getMeter(meterId).lastEnergyWh, 0);
+        _recordReading(100, block.timestamp + 1);
+        assertEq(registry.getMeter(meterId).lastEnergyWh, 100);
+
+        uint256 timestamp = block.timestamp + 2;
+        bytes32 hash = registry.computeDataHash(meterId, timestamp, 220000, 1000, 220000000, 99, 1000, 2, false);
+        vm.prank(oracle);
+        vm.expectRevert(EnergyRegistry.EnergyCounterDecreased.selector);
+        registry.recordReading(meterId, timestamp, 220000, 1000, 220000000, 99, 1000, 2, false, hash);
+
+        // An equal counter is a valid period without consumption.
+        _recordReading(100, block.timestamp + 3);
+        assertEq(registry.getReadingCount(meterId), 2);
+        assertEq(registry.getMeter(meterId).lastEnergyWh, 100);
+        assertEq(registry.getMeter(meterId).lastSequence, 2);
+    }
+
+    function test_RecordReadingEmitsEnergySummaryWithPreviousAndCurrent() public {
+        vm.expectEmit(true, true, false, true);
+        emit EnergySummaryRecorded(meterId, 1, 0, 10_000, 10_000, false);
+        _recordReading(10_000, block.timestamp + 1);
+
+        vm.warp(block.timestamp + 1 days);
+        vm.expectEmit(true, true, false, true);
+        emit EnergySummaryRecorded(meterId, 2, 10_000, 10_130, 130, false);
+        _recordReading(10_130, block.timestamp);
+
+        EnergyRegistry.Reading memory previous = registry.getReading(meterId, 0);
+        EnergyRegistry.Reading memory current = registry.getReading(meterId, 1);
+        assertEq(current.energyWh - previous.energyWh, 130);
+        assertEq(registry.getMeter(meterId).lastEnergyWh, current.energyWh);
+    }
+
+    function test_DailySnapshotsWithTamperExceptionKeepEnergyAndBilling() public {
+        registry.setMeterCustomer(meterId, customer);
+        registry.setTariff(TARIFF_WEI_PER_WH);
+        uint256 start = block.timestamp;
+
+        vm.warp(start + 1 days);
+        _recordReading(1000, start + 1 days);
+        // Tamper is reported immediately, mid-period, as one extra reading.
+        vm.warp(start + 1 days + 6 hours);
+        vm.expectEmit(true, false, false, true);
+        emit TamperDetected(meterId, start + 1 days + 6 hours);
+        vm.expectEmit(true, true, false, true);
+        emit EnergySummaryRecorded(meterId, 2, 1000, 1100, 100, true);
+        _recordReadingWithTamper(1100, start + 1 days + 6 hours, true);
+        vm.warp(start + 2 days);
+        _recordReadingWithTamper(1500, start + 2 days, true);
+
+        // The latch survives the next scheduled snapshot.
+        uint256 timestamp = start + 2 days + 1;
+        bytes32 hash = registry.computeDataHash(meterId, timestamp, 220000, 1000, 220000000, 1600, 1000, 4, false);
+        vm.prank(oracle);
+        vm.expectRevert(EnergyRegistry.TamperAlreadyDetected.selector);
+        registry.recordReading(meterId, timestamp, 220000, 1000, 220000000, 1600, 1000, 4, false, hash);
+
+        // Sum of per-reading deltas equals the cumulative difference: nothing lost or counted twice.
+        uint256 count = registry.getReadingCount(meterId);
+        assertEq(count, 3);
+        uint256 summed;
+        for (uint256 i = 1; i < count; i++) {
+            summed += registry.getReading(meterId, i).energyWh - registry.getReading(meterId, i - 1).energyWh;
+        }
+        assertEq(summed, 500);
+
+        uint256 billId = registry.createBill(meterId, 0, 2, block.timestamp + 1 days);
+        EnergyRegistry.Bill memory bill = registry.getBill(billId);
+        assertEq(bill.consumptionWh, 500);
+        assertEq(bill.amountWei, 500 * TARIFF_WEI_PER_WH);
+        assertEq(bill.periodStart, start + 1 days);
+        assertEq(bill.periodEnd, start + 2 days);
+
+        vm.expectRevert(EnergyRegistry.BillAlreadyExists.selector);
+        registry.createBill(meterId, 0, 2, block.timestamp + 1 days);
     }
 }

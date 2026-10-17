@@ -92,15 +92,18 @@ export function createOracleHandler(config: OracleConfig, route: "readings" | "e
                 console.log(`[Oracle] Device signature verified: device=${reading.deviceId}`);
                 console.log("[Oracle] Sending transaction...");
                 const result = await recordReading(blockchain, reading);
-                console.log(`[Oracle] Transaction confirmed: ${result.transactionHash}`);
+                console.log(result.status === "recorded"
+                    ? `[Oracle] Transaction confirmed: ${result.transactionHash}`
+                    : `[Oracle] Reading already confirmed on-chain: meter=${reading.meterId} sequence=${reading.sequence}`);
 
                 const body: ReadingResponse = {
                     success: true,
+                    status: result.status,
                     transactionHash: result.transactionHash,
                     deviceId: reading.deviceId,
                     sequence: reading.sequence.toString(),
                 };
-                sendJson(response, 201, body);
+                sendJson(response, result.status === "recorded" ? 201 : 200, body);
             });
         } catch (error) {
             const status = error instanceof EnrollmentError ? error.statusCode

@@ -64,6 +64,26 @@ Inicializa sensores e imprime diagnostico serial. Produz `RawMeasurement` com va
 
 Mantem fluxo validado: `Measurement` simulado em unidades fisicas, serializacao canonica, hash SHA-256, assinatura Ed25519, HTTPS para Oracle e processamento posterior da blockchain. Nao depende dos sensores nem da calibracao.
 
+A carga simulada e constante (220 V, 1 A, 220 W, FP 1,0). A energia nao e mais fixa: a cada medicao o firmware soma `220 W x tempo real decorrido` ao contador cumulativo, que e persistido na NVS. Dois relatorios consecutivos mostram contadores diferentes e consumo positivo (220 Wh por hora).
+
+### Cadencia de envio
+
+Medicao (10 s), checkpoint do contador na NVS (5 min) e relatorio ao Oracle (24 h) sao independentes. O relatorio periodico e a excecao imediata de tamper sao decididos por `src/report_scheduler.cpp` (sem dependencia de Arduino, testado em `test/test_scheduler`). Para demonstracao:
+
+```sh
+PLATFORMIO_BUILD_FLAGS="-D REPORT_INTERVAL_MS=30000" pio run -e esp32dev -t upload
+```
+
+Valores abaixo de 1 s (relatorio) ou 1 min (checkpoint) falham na compilacao. Semantica do periodo, tamper pendente e codigos de resposta: [`docs/protocol/esp32-oracle.md`](../../docs/protocol/esp32-oracle.md#cadência-medição-relatório-e-escrita-on-chain).
+
+Logs de boot mostram o estado restaurado:
+
+```text
+[ENERGY] Restored counter: 5280.611 Wh
+[REPORT] Interval: 86400 s, last report epoch: 1791234567
+[TAMPER] Pending notification: no, confirmed on-chain: no
+```
+
 ### REAL
 
 Coleta sensores em `RawMeasurement`, converte usando `CalibrationConfig`, assina e envia somente quando `calibrationValid` e `true`. Enquanto for `false`, imprime:
@@ -217,8 +237,8 @@ sequence=15
 timestamp=1791234567
 voltageMv=220000
 currentMa=1000
-activePowerMw=220000000
-energyWh=1
+activePowerMw=220000
+energyWh=5280
 powerFactor=1000
 tamperDetected=false
 ```

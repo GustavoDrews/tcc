@@ -6,6 +6,7 @@ broadcast/
 # Commonly ignored directories
 .logs/
 .ignore/
+.ua/
 
 # PlatformIO
 firmware/**/.pio/

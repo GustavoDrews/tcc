@@ -5,7 +5,7 @@ import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createPublicClient, createWalletClient, getAddress, http, parseEventLogs, stringToHex, type Abi, type Hex } from "viem";
+import { createPublicClient, createTestClient, createWalletClient, getAddress, http, parseEventLogs, stringToHex, type Abi, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { anvil } from "viem/chains";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -16,14 +16,12 @@ import { createOracleEnrollmentServer, createOracleHttpServer, createOracleServe
 import type { OracleConfig } from "../src/types.js";
 import { validateEnrollmentPayload } from "../src/validation.js";
 
-const runIntegration = process.env.ORACLE_INTEGRATION === "1";
-const testSuite = runIntegration ? describe : describe.skip;
 const ownerKey = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80" as Hex;
 const oracleKey = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d" as Hex;
 const rpcUrl = process.env.ORACLE_RPC_URL ?? "http://127.0.0.1:8545";
 const owner = privateKeyToAccount(ownerKey);
 const oracle = privateKeyToAccount(oracleKey);
-const oracleClient = createWalletClient({ account: oracle, chain: anvil, transport: http(rpcUrl) });
+const oracleClient = createWalletClient({ account: oracle, chain: anvil, transport: http(rpcUrl), pollingInterval: 250 });
 const deviceKeys = generateKeyPairSync("ed25519");
 const devicePublicKeyDer = deviceKeys.publicKey.export({ format: "der", type: "spki" });
 const devicePublicKey = `0x${devicePublicKeyDer.subarray(-32).toString("hex")}`;
@@ -32,10 +30,18 @@ const enrollmentPublicKeyDer = enrollmentKeys.publicKey.export({ format: "der", 
 const enrollmentPublicKey = `0x${enrollmentPublicKeyDer.subarray(-32).toString("hex")}`;
 const artifactPath = new URL("../../../contracts/out/EnergyRegistry.sol/EnergyRegistry.json", import.meta.url);
 const artifact = JSON.parse(readFileSync(artifactPath, "utf8")) as { abi: Abi; bytecode: { object: string } };
-const publicClient = createPublicClient({ chain: anvil, transport: http(rpcUrl) });
-const ownerClient = createWalletClient({ account: owner, chain: anvil, transport: http(rpcUrl) });
+const publicClient = createPublicClient({ chain: anvil, transport: http(rpcUrl), pollingInterval: 250 });
+const ownerClient = createWalletClient({ account: owner, chain: anvil, transport: http(rpcUrl), pollingInterval: 250 });
+const testClient = createTestClient({ chain: anvil, mode: "anvil", transport: http(rpcUrl) });
+const periodicKeys = generateKeyPairSync("ed25519");
+const periodicPublicKey = `0x${periodicKeys.publicKey.export({ format: "der", type: "spki" }).subarray(-32).toString("hex")}` as Hex;
+const periodicDeviceId = "ESP-004";
+const customerAddress = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
 
 let registryAddress: `0x${string}`;
+let oracleConfig: OracleConfig;
+let periodicMeterId: bigint;
+const periodicPayloads: ReturnType<typeof periodicPayload>[] = [];
 let server: ReturnType<typeof createOracleServer>;
 let enrollmentServer: ReturnType<typeof createOracleEnrollmentServer>;
 let serverUrl: string;
@@ -123,7 +129,7 @@ function generateTestCertificates(): {
 
     clientCertificates = new Map();
     enrollmentCsrs = new Map();
-    for (const deviceId of ["ESP-001", "ESP-002", "ESP-003", "ESP-999", "bad:value"]) {
+    for (const deviceId of ["ESP-001", "ESP-002", "ESP-003", periodicDeviceId, "ESP-999", "bad:value"]) {
         clientCertificates.set(deviceId, issueClientCertificate(deviceId, clientCaPath, clientCaKeyPath));
     }
     clientCertificates.set("wrong-ca", issueClientCertificate("ESP-001", untrustedCaPath, join(certificateDirectory, "untrusted-ca.key")));
@@ -194,7 +200,54 @@ async function writeAndWait(request: Parameters<typeof ownerClient.writeContract
     return publicClient.waitForTransactionReceipt({ hash });
 }
 
-testSuite("Oracle Anvil integration", () => {
+function periodicPayload(sequence: number, timestamp: number, energyWh: number, tamperDetected = false) {
+    return signedPayload({
+        meterId: Number(periodicMeterId),
+        deviceId: periodicDeviceId,
+        sequence,
+        timestamp,
+        voltageMv: 220000,
+        currentMa: 1000,
+        activePowerMw: 220000000,
+        energyWh,
+        powerFactor: 1000,
+        tamperDetected,
+    }, periodicKeys);
+}
+
+async function chainTimestamp(): Promise<number> {
+    return Number((await publicClient.getBlock()).timestamp);
+}
+
+async function advanceDays(days: number) {
+    await testClient.increaseTime({ seconds: days * 86_400 });
+    await testClient.mine({ blocks: 1 });
+}
+
+function oracleNonce(blockTag: "latest" | "pending" = "pending") {
+    return publicClient.getTransactionCount({ address: oracle.address, blockTag });
+}
+
+async function readContract<T>(functionName: string, args: readonly unknown[]): Promise<T> {
+    return await publicClient.readContract({ address: registryAddress, abi: artifact.abi, functionName, args }) as T;
+}
+
+async function periodicSummaries() {
+    const events = await publicClient.getContractEvents({
+        address: registryAddress,
+        abi: artifact.abi,
+        eventName: "EnergySummaryRecorded",
+        args: { meterId: periodicMeterId },
+        fromBlock: 0n,
+    });
+    return events.map((event) => (event as unknown as {
+        args: { sequence: bigint; previousEnergyWh: bigint; energyWh: bigint; consumptionWh: bigint; tamperDetected: boolean };
+    }).args);
+}
+
+type ReadingBody = { success: boolean; status?: string; transactionHash?: string | null; error?: string };
+
+describe("Oracle Anvil integration", () => {
     beforeAll(async () => {
         const certificates = generateTestCertificates();
         const deploymentHash = await ownerClient.deployContract({ abi: artifact.abi, bytecode: artifact.bytecode.object as Hex });
@@ -221,6 +274,21 @@ testSuite("Oracle Anvil integration", () => {
         await writeAndWait({ address: registryAddress, abi, functionName: "deactivateMeter", args: [2n] });
         await writeAndWait({ address: registryAddress, abi, functionName: "registerMeter", args: [stringToHex("ESP-003", { size: 32 }), stringToHex("identity-003", { size: 32 })] });
         await writeAndWait({ address: registryAddress, abi, functionName: "setMeterFirmware", args: [3n, 1n] });
+        await writeAndWait({ address: registryAddress, abi, functionName: "registerMeter", args: [stringToHex(periodicDeviceId, { size: 32 }), stringToHex("identity-004", { size: 32 })] });
+        periodicMeterId = await publicClient.readContract({
+            address: registryAddress,
+            abi,
+            functionName: "meterForDeviceId",
+            args: [stringToHex(periodicDeviceId, { size: 32 })],
+        }) as bigint;
+        await writeAndWait({ address: registryAddress, abi, functionName: "setMeterFirmware", args: [periodicMeterId, 1n] });
+        const periodicProvisionHash = await oracleClient.writeContract({
+            address: registryAddress,
+            abi,
+            functionName: "provisionDevice",
+            args: [periodicMeterId, periodicPublicKey],
+        });
+        await publicClient.waitForTransactionReceipt({ hash: periodicProvisionHash });
 
         tokenStorePath = join(certificateDirectory, "enrollment-tokens.json");
         const config: OracleConfig = {
@@ -236,7 +304,9 @@ testSuite("Oracle Anvil integration", () => {
             enrollmentCsrDirectory: join(certificateDirectory, "client-csrs"),
             enrollmentTokenPath: tokenStorePath,
             enrollmentTokenTtlSeconds: 60,
+            transactionTimeoutMs: 5000,
         };
+        oracleConfig = config;
         server = createOracleServer(config);
         enrollmentServer = createOracleEnrollmentServer(config);
         await new Promise<void>((resolve) => server.listen(0, resolve));
@@ -374,6 +444,7 @@ testSuite("Oracle Anvil integration", () => {
             enrollmentCsrDirectory: "unused",
             enrollmentTokenPath: tokenStorePath,
             enrollmentTokenTtlSeconds: 60,
+            transactionTimeoutMs: 5000,
         });
         await new Promise<void>((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
         const address = httpServer.address();
@@ -553,7 +624,9 @@ testSuite("Oracle Anvil integration", () => {
         });
 
         const response = await postReading(`${serverUrl}/readings`, payload);
-        expect(response.status).toBe(502);
+        // A contract revert is a definitive rejection of this payload (422), not a transient error to retry.
+        expect(response.status).toBe(422);
+        expect((await response.json<ReadingBody>()).error).toContain("TamperAlreadyDetected");
 
         const reading = await publicClient.readContract({
             address: registryAddress,
@@ -580,6 +653,166 @@ testSuite("Oracle Anvil integration", () => {
         const block = await publicClient.getBlock();
         const response = await postReading(`${serverUrl}/readings`, signedPayload({ meterId: 1, deviceId: "ESP-001", sequence: 1, timestamp: Number(block.timestamp), voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: true }));
         expect(response.status).toBe(409);
+    });
+
+    it("records one transaction per period and conserves the cumulative energy across summaries", async () => {
+        const energies = [1000, 1180, 1180, 1420, 1700];
+        const nonceBefore = await oracleNonce();
+
+        for (const [index, energyWh] of energies.entries()) {
+            await advanceDays(1);
+            const payload = periodicPayload(index + 1, await chainTimestamp(), energyWh);
+            const response = await postReading(`${serverUrl}/readings`, payload, periodicDeviceId);
+            const body = await response.json<ReadingBody>();
+            expect(response.status, body.error).toBe(201);
+            expect(body.status).toBe("recorded");
+            periodicPayloads.push(payload);
+
+            expect(await readContract<bigint>("getReadingCount", [periodicMeterId])).toBe(BigInt(index + 1));
+            expect((await readContract<{ lastEnergyWh: bigint }>("getMeter", [periodicMeterId])).lastEnergyWh).toBe(BigInt(energyWh));
+        }
+
+        // Exactly one Oracle transaction per accepted period.
+        expect(await oracleNonce() - nonceBefore).toBe(energies.length);
+
+        const summaries = await periodicSummaries();
+        expect(summaries.map((summary) => summary.consumptionWh)).toEqual([1000n, 180n, 0n, 240n, 280n]);
+        for (let index = 1; index < summaries.length; index++) {
+            expect(summaries[index].previousEnergyWh).toBe(summaries[index - 1].energyWh);
+        }
+        const total = summaries.reduce((sum, summary) => sum + summary.consumptionWh, 0n);
+        expect(total).toBe(1700n);
+        expect(total - summaries[0].consumptionWh).toBe(1700n - 1000n);
+    });
+
+    it("acknowledges an exact resend of the latest summary from on-chain state, even on a fresh Oracle instance", async () => {
+        const restarted = createOracleServer(oracleConfig);
+        await new Promise<void>((resolve) => restarted.listen(0, resolve));
+        try {
+            const address = restarted.address();
+            if (!address || typeof address === "string") throw new Error("restarted Oracle did not expose a port");
+            const nonceBefore = await oracleNonce();
+
+            const response = await postReading(`https://127.0.0.1:${address.port}/readings`, periodicPayloads[4], periodicDeviceId);
+            const body = await response.json<ReadingBody>();
+            expect(response.status).toBe(200);
+            expect(body).toMatchObject({ success: true, status: "already-recorded", transactionHash: null });
+            expect(await oracleNonce()).toBe(nonceBefore);
+            expect(await readContract<bigint>("getReadingCount", [periodicMeterId])).toBe(5n);
+        } finally {
+            await new Promise<void>((resolve, reject) => restarted.close((error) => (error ? reject(error) : resolve())));
+        }
+    });
+
+    it("does not treat an older resend or a conflicting reuse of the sequence as success", async () => {
+        const nonceBefore = await oracleNonce();
+
+        const older = await postReading(`${serverUrl}/readings`, periodicPayloads[2], periodicDeviceId);
+        expect(older.status).toBe(409);
+        expect((await older.json<ReadingBody>()).error).toContain("behind");
+
+        const conflicting = periodicPayload(5, periodicPayloads[4].timestamp, 1750);
+        const conflict = await postReading(`${serverUrl}/readings`, conflicting, periodicDeviceId);
+        expect(conflict.status).toBe(409);
+        expect((await conflict.json<ReadingBody>()).error).toContain("sequence conflict");
+
+        expect(await oracleNonce()).toBe(nonceBefore);
+        expect(await readContract<bigint>("getReadingCount", [periodicMeterId])).toBe(5n);
+    });
+
+    it("rejects a decreasing energy counter before sending a transaction", async () => {
+        await advanceDays(1);
+        const nonceBefore = await oracleNonce();
+        const response = await postReading(`${serverUrl}/readings`, periodicPayload(6, await chainTimestamp(), 1600), periodicDeviceId);
+        expect(response.status).toBe(409);
+        expect((await response.json<ReadingBody>()).error).toContain("energy counter decreased");
+        expect(await oracleNonce()).toBe(nonceBefore);
+    });
+
+    it("answers 504 on a confirmation timeout, never broadcasts twice, and acknowledges once mined", async () => {
+        const payload = periodicPayload(6, await chainTimestamp() + 1, 1950);
+        const minedBefore = await oracleNonce("latest");
+        await testClient.setAutomine(false);
+        try {
+            const first = await postReading(`${serverUrl}/readings`, payload, periodicDeviceId);
+            expect(first.status).toBe(504);
+            expect((await first.json<ReadingBody>()).error).toContain("retry the same reading");
+
+            const retry = await postReading(`${serverUrl}/readings`, payload, periodicDeviceId);
+            expect(retry.status).toBe(504);
+            // One transaction in the mempool, despite two requests.
+            expect(await oracleNonce("pending") - minedBefore).toBe(1);
+
+            await testClient.mine({ blocks: 1 });
+        } finally {
+            await testClient.setAutomine(true);
+        }
+
+        const afterMining = await postReading(`${serverUrl}/readings`, payload, periodicDeviceId);
+        const body = await afterMining.json<ReadingBody>();
+        expect(afterMining.status).toBe(200);
+        expect(body.status).toBe("already-recorded");
+        expect(await oracleNonce("latest") - minedBefore).toBe(1);
+        expect(await readContract<bigint>("getReadingCount", [periodicMeterId])).toBe(6n);
+        periodicPayloads.push(payload);
+    });
+
+    it("reports tamper immediately mid-period as one extra reading and keeps the latch afterwards", async () => {
+        const nonceBefore = await oracleNonce();
+        const tamper = periodicPayload(7, await chainTimestamp() + 1, 1990, true);
+        const response = await postReading(`${serverUrl}/readings`, tamper, periodicDeviceId);
+        const body = await response.json<ReadingBody>();
+        expect(response.status, body.error).toBe(201);
+
+        const receipt = await publicClient.getTransactionReceipt({ hash: body.transactionHash as Hex });
+        expect(parseEventLogs({ abi: artifact.abi, logs: receipt.logs, eventName: "TamperDetected" })).toHaveLength(1);
+
+        await advanceDays(1);
+        const next = await postReading(`${serverUrl}/readings`, periodicPayload(8, await chainTimestamp(), 2300, true), periodicDeviceId);
+        expect(next.status).toBe(201);
+
+        const back = await postReading(`${serverUrl}/readings`, periodicPayload(9, await chainTimestamp() + 1, 2400, false), periodicDeviceId);
+        expect(back.status).toBe(422);
+        expect((await back.json<ReadingBody>()).error).toContain("TamperAlreadyDetected");
+        expect(await oracleNonce() - nonceBefore).toBe(2);
+
+        const summaries = await periodicSummaries();
+        expect(summaries).toHaveLength(8);
+        expect(summaries.at(-2)).toMatchObject({ previousEnergyWh: 1950n, energyWh: 1990n, consumptionWh: 40n, tamperDetected: true });
+        const total = summaries.reduce((sum, summary) => sum + summary.consumptionWh, 0n);
+        expect(total).toBe((await readContract<{ lastEnergyWh: bigint }>("getMeter", [periodicMeterId])).lastEnergyWh);
+        expect(total).toBe(2300n);
+    });
+
+    it("rejects readings while the meter firmware is revoked and accepts them after re-authorization", async () => {
+        await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "revokeFirmware", args: [1n] });
+        const payload = periodicPayload(9, await chainTimestamp() + 1, 2400, true);
+        const nonceBefore = await oracleNonce();
+        try {
+            const rejected = await postReading(`${serverUrl}/readings`, payload, periodicDeviceId);
+            expect(rejected.status).toBe(422);
+            expect((await rejected.json<ReadingBody>()).error).toContain("FirmwareNotAuthorized");
+            expect(await oracleNonce()).toBe(nonceBefore);
+        } finally {
+            await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "authorizeFirmware", args: [1n] });
+        }
+        expect((await postReading(`${serverUrl}/readings`, payload, periodicDeviceId)).status).toBe(201);
+    });
+
+    it("bills the period between two daily snapshots with the exact consumption", async () => {
+        await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "setMeterCustomer", args: [periodicMeterId, customerAddress] });
+        await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "setTariff", args: [100n] });
+        const dueDate = BigInt(await chainTimestamp() + 7 * 86_400);
+        await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "createBill", args: [periodicMeterId, 0n, 4n, dueDate] });
+
+        const billIds = await readContract<bigint[]>("getBillIdsForMeter", [periodicMeterId]);
+        const bill = await readContract<{ consumptionWh: bigint; amountWei: bigint; periodStart: bigint; periodEnd: bigint }>("getBill", [billIds.at(-1)]);
+        expect(bill.consumptionWh).toBe(700n);
+        expect(bill.amountWei).toBe(70_000n);
+        expect(bill.periodStart).toBe(BigInt(periodicPayloads[0].timestamp));
+        expect(bill.periodEnd).toBe(BigInt(periodicPayloads[4].timestamp));
+
+        await expect(writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "createBill", args: [periodicMeterId, 0n, 4n, dueDate] })).rejects.toThrow(/BillAlreadyExists/);
     });
 
     it("returns authorization error after Oracle is revoked", async () => {

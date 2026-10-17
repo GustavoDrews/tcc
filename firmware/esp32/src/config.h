@@ -59,6 +59,16 @@
 #define ORACLE_TLS_SERVER_NAME ORACLE_HOST
 #endif
 
+// Period of the consolidated report sent to the Oracle (one on-chain transaction per meter per period).
+// Production: 24 h. For demos/tests build with e.g. -D REPORT_INTERVAL_MS=30000.
+#ifndef REPORT_INTERVAL_MS
+#define REPORT_INTERVAL_MS 86400000UL
+#endif
+
+#ifndef ENERGY_CHECKPOINT_INTERVAL_MS
+#define ENERGY_CHECKPOINT_INTERVAL_MS 300000UL
+#endif
+
 namespace Config {
 enum class FirmwareMode {
 	SENSOR_TEST,
@@ -68,7 +78,17 @@ enum class FirmwareMode {
 
 constexpr char deviceId[] = "ESP32-001";
 constexpr uint64_t meterId = 1;
+// Local acquisition: energy is accumulated every measurement, independently of the report period.
 constexpr uint32_t measurementIntervalMs = 10000;
+constexpr uint32_t reportIntervalMs = REPORT_INTERVAL_MS;
+// NVS checkpoint of the cumulative counter; bounds the energy lost on an unexpected reset.
+constexpr uint32_t energyCheckpointIntervalMs = ENERGY_CHECKPOINT_INTERVAL_MS;
+// Resend of the same payload after an unknown outcome (timeout, 5xx, network).
+constexpr uint32_t reportRetryIntervalMs = measurementIntervalMs;
+// Back-off before building a fresh payload after a definitive 4xx rejection.
+constexpr uint32_t reportRejectedRetryIntervalMs = 300000;
+static_assert(reportIntervalMs >= 1000, "REPORT_INTERVAL_MS must be at least one second");
+static_assert(energyCheckpointIntervalMs >= 60000, "checkpoints more often than once a minute wear the NVS flash");
 constexpr uint32_t httpTimeoutMs = 5000;
 constexpr char firmwareVersion[] = FIRMWARE_VERSION;
 constexpr uint16_t otaPort = OTA_PORT;

@@ -52,11 +52,13 @@ export interface OracleConfig {
     enrollmentCsrDirectory: string;
     enrollmentTokenPath: string;
     enrollmentTokenTtlSeconds: number;
+    transactionTimeoutMs: number;
 }
 
 export interface ReadingResponse {
     success: true;
-    transactionHash: Hash;
+    status: "recorded" | "already-recorded";
+    transactionHash: Hash | null;
     deviceId: string;
     sequence: string;
 }

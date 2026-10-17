@@ -93,13 +93,12 @@ npm test
 npm run build
 ```
 
-Com Anvil e seed em execução, o teste de integração opcional verifica consulta, criação/receipt de cobrança e rejeição de ação administrativa por outra carteira:
+Com Anvil e seed em execução, o teste de integração verifica consulta, criação/receipt de cobrança e rejeição de ação administrativa por outra carteira. Ele cria uma cobrança, então use um Anvil próprio (não o da stack) e refaça o seed depois. `npm test` roda só unitários; a integração falha se o nó não estiver acessível:
 
 ```sh
-VITE_DISTRIBUTOR_INTEGRATION=1 \
-VITE_ANVIL_RPC_URL=http://127.0.0.1:8545 \
+VITE_ANVIL_RPC_URL=http://127.0.0.1:18547 \
 VITE_ENERGY_REGISTRY_ADDRESS=0x... \
-npm test
+npm run test:integration
 ```
 
 Validação completa local: iniciar Anvil, implantar o contrato, executar o seed, iniciar o app e conferir dashboard, medidor, leituras, consumo em Wh, associação de cliente, tarifa e criação da cobrança pendente. As transações exibem hash e estado de confirmação. O app não implementa a interface de pagamento do cliente; `payBill` está preparado no contrato para ETH nativo.

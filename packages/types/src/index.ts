@@ -21,6 +21,7 @@ export interface Meter {
     tamperDetected: boolean;
     lastSequence: bigint;
     lastTimestamp: bigint;
+    lastEnergyWh: bigint;
 }
 
 export interface Firmware {

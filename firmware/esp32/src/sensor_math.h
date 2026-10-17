@@ -25,6 +25,8 @@ double powerFactor(double activePowerW, double apparentPowerVa, double minimumAp
 class EnergyAccumulator {
 public:
     void add(double powerW, double deltaTimeHours);
+    // Resumes a cumulative counter restored from a checkpoint.
+    void seed(double initialWh);
     double energyWh() const;
 
 private:

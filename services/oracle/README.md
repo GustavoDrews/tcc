@@ -46,6 +46,8 @@ TLS_CLIENT_CA_PATH=./certs/client-ca.crt
 ORACLE_ENROLLMENT_TOKEN_PATH=./data/enrollment-tokens.json
 ORACLE_ENROLLMENT_TOKEN_TTL_SECONDS=900
 ORACLE_ENROLLMENT_CSR_DIR=./data/client-csrs
+# Optional: how long a request waits for the receipt before answering 504 (the transaction is kept).
+ORACLE_TRANSACTION_TIMEOUT_MS=30000
 ```
 
 `ORACLE_PRIVATE_KEY` is never logged or returned. The wallet address is printed at startup.
@@ -199,11 +201,23 @@ Successful response is HTTP 201:
 ```json
 {
   "success": true,
+  "status": "recorded",
   "transactionHash": "0x...",
   "deviceId": "ESP-001",
   "sequence": "1"
 }
 ```
+
+Resending the exact reading that is already the latest confirmed one (same meter, `sequence` and `dataHash`) returns HTTP 200 with `"status": "already-recorded"` and `"transactionHash": null`, without a new transaction. This is the only conflict treated as success; the Oracle re-reads `getMeter`/`getLatestReading` on-chain before answering, so it also holds after an Oracle restart.
+
+| Status | Meaning | Device action |
+|---|---|---|
+| 201 / 200 | Confirmed on-chain | done |
+| 502 / 504 | Unknown outcome (RPC error, receipt not seen within `ORACLE_TRANSACTION_TIMEOUT_MS`); the transaction may still be mined | resend the same payload |
+| 409 | Different reading with the same `sequence`, `sequence` behind the confirmed state, non-increasing timestamp, decreasing `energyWh` | drop the payload |
+| 422 | Identity/signature/validation error or contract revert (error name in `error`) | drop the payload |
+
+While a submitted transaction is still pending, a resend of the same reading waits on that transaction instead of broadcasting another (per-process, best effort; correctness comes from the on-chain re-read). Full protocol: [`docs/protocol/esp32-oracle.md`](../../docs/protocol/esp32-oracle.md#respostas-do-oracle-e-reenvio).
 
 The timestamp must be greater than the meter's previous timestamp and no more than five minutes ahead of the chain timestamp. `powerFactor` must be from 0 through 1000.
 
@@ -223,24 +237,25 @@ The returned reading must contain the submitted values. `ReadingRecorded` contai
 
 ## Tests
 
-Validation tests run without a blockchain:
+Unit tests run without a blockchain (validation, Ed25519, enrollment, and `test/reconciliation.test.ts`, which injects a fake viem client to cover receipt timeouts, retries while a transaction is pending, a transaction dropped by the node, sequence conflicts and revert classification):
 
 ```sh
 npm test
 ```
 
-The integration suite uses the real Anvil RPC, deploys `EnergyRegistry`, configures meters and firmware, starts separate bootstrap and mTLS listeners with distinct ephemeral CAs, verifies CSR enrollment, client certificate rejection cases, TLS-only reenrollment, then verifies reading receipts/events/hash:
+`npm test` never loads the Anvil suite. The integration suite uses a real Anvil RPC, deploys `EnergyRegistry`, configures meters and firmware, starts separate bootstrap and mTLS listeners with distinct ephemeral CAs, verifies CSR enrollment, client certificate rejection cases, TLS-only reenrollment, then verifies reading receipts/events/hash:
 
 ```sh
-cd ../../contracts
-forge build
-cd ../services/oracle
-npm run test:integration
+cd ../../contracts && forge build && cd ../services/oracle
+anvil --port 18545 --silent &
+ORACLE_RPC_URL=http://127.0.0.1:18545 npm run test:integration
 ```
 
-Anvil must already be running on `http://127.0.0.1:8545`. The integration test uses Anvil's first two default private keys and does not modify contract source files.
+Use a dedicated, ephemeral Anvil: the suite advances chain time and switches automine off to produce a real confirmation timeout. It fails (never skips) when the node is unreachable. It uses Anvil's first two default private keys and does not modify contract source files. CI runs it in `.github/workflows/ci.yml`.
 
 The suite also verifies missing, untrusted, expired, unknown-device and malformed-identity client certificates; payload identity mismatch; invalid Ed25519; expired/reused token; key replacement; plain HTTP bootstrap rejection; sequence and tamper behavior. Readings without a trusted client certificate fail during TLS before HTTP reaches the route.
+
+Periodic-summary scenario (meter `ESP-004`): five daily summaries with exactly one Oracle transaction each and exact energy conservation over `EnergySummaryRecorded`; an exact resend acknowledged with 200 by a fresh Oracle instance; older/conflicting resends rejected with 409; decreasing counter rejected before any transaction; a real receipt timeout (automine off) answered with 504 twice with a single transaction in the mempool, then 200 once mined; an immediate tamper reading mid-period with the latch kept afterwards; revoked firmware rejected with 422; and a bill created from two daily snapshots.
 
 ## Troubleshooting
 
@@ -250,6 +265,8 @@ The suite also verifies missing, untrusted, expired, unknown-device and malforme
 - `meter is inactive` or `meter has no firmware configured`: activate the meter and complete firmware registration/authorization/association.
 - `InvalidMeter()`: use an existing `meterId`.
 - `SequenceNotIncreasing()` or `TimestampInvalid()`: send strictly increasing sequence and timestamp values.
+- `energy counter decreased` / `EnergyCounterDecreased()`: the device counter is below `Meter.lastEnergyWh` on-chain (for example, device NVS restored from an older backup).
+- `transaction confirmation timed out`: not a failure; resend the same reading. Tune `ORACLE_TRANSACTION_TIMEOUT_MS` (default `30000`) for slower networks.
 - `PowerFactorInvalid()`: use a value from 0 through 1000.
 - `DataHashMismatch()`: the service computes the hash; check that request fields match the contract ABI and units.
 

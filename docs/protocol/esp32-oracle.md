@@ -71,8 +71,8 @@ Esses resultados são testes físicos informados pelo operador; não são result
   "timestamp": 1791234567,
   "voltageMv": 220000,
   "currentMa": 1000,
-  "activePowerMw": 220000000,
-  "energyWh": 1,
+  "activePowerMw": 220000,
+  "energyWh": 5280,
   "powerFactor": 1000,
   "tamperDetected": false,
   "signature": "0x<64 bytes hex>"
@@ -80,12 +80,42 @@ Esses resultados são testes físicos informados pelo operador; não são result
 ```
 
 Campos inteiros também aceitam strings decimais para preservar `uint256`. `powerFactor` varia de 0 a 1000.
+`energyWh` é o **contador cumulativo** do medidor (Wh inteiros, arredondado para baixo); V, I, P e FP são a última amostra instantânea.
+
+## Cadência: medição, relatório e escrita on-chain
+
+O formato acima não mudou; mudou **quando** ele é enviado. Há três frequências independentes (`src/config.h`):
+
+| Frequência | Configuração | Padrão | Efeito |
+|---|---|---|---|
+| Aquisição local | `measurementIntervalMs` | 10 s | Atualiza a última amostra e soma `P·Δt` ao contador em RAM. Não envia nada. |
+| Checkpoint NVS | `ENERGY_CHECKPOINT_INTERVAL_MS` | 5 min | Persiste o contador em mili-Wh. Perda máxima num reset inesperado = energia de um intervalo. |
+| Relatório ao Oracle | `REPORT_INTERVAL_MS` | 24 h | Um `POST /readings` → uma transação `recordReading` por medidor por período. |
+
+**Período.** É um período rolante em tempo de parede (NTP), não um dia de calendário: o relatório vence quando `agora − último relatório confirmado ≥ REPORT_INTERVAL_MS`. O instante do último relatório confirmado fica na NVS, então um reboot não reinicia a contagem. O primeiro relatório de um dispositivo novo sai assim que houver horário válido. Para demonstração: `-D REPORT_INTERVAL_MS=30000`.
+
+**Exceção crítica (tamper).** Na primeira detecção local, o firmware grava `tamperPending=true` na NVS **antes** de qualquer tentativa de rede e envia na hora uma leitura extra com `tamperDetected=true`, sem esperar o período e sem alterar a cadência normal. A pendência só é apagada quando o Oracle confirma (2xx); timeout, erro de rede, 5xx, resposta ilegível, 4xx ou reboot mantêm a pendência e ela é reenviada. Depois de confirmada (`tamperConfirm=true` na NVS), toda leitura seguinte sai com `tamperDetected=true`, mesmo que o simulador local volte a `false` — o contrato nunca aceita `false` depois de `true`. Novas transições locais não geram outra leitura extra.
+
+Persistência do firmware (namespace NVS `energy`): `sequence`, `energyMilliWh`, `lastReportAt`, `tamperPending`, `tamperConfirm`. Antes de cada envio o contador é persistido, para que um reboot nunca deixe o valor local abaixo de um valor já enviado.
+
+## Respostas do Oracle e reenvio
+
+| HTTP | Significado | Firmware |
+|---|---|---|
+| `201` | Leitura registrada nesta requisição (`status: "recorded"`, `transactionHash`). | Confirmado. |
+| `200` | Esta mesma leitura (medidor, `sequence` e `dataHash` idênticos) já é a última confirmada on-chain (`status: "already-recorded"`, `transactionHash: null`). | Confirmado. |
+| `502` / `504` | Resultado desconhecido: RPC indisponível ou confirmação sem resposta no prazo (`ORACLE_TRANSACTION_TIMEOUT_MS`). A transação pode ainda ser minerada. | Reenvia **o mesmo payload** (mesma `sequence`) a cada `measurementIntervalMs`. |
+| `409` | Conflito: `sequence` já usada por **outra** leitura, `sequence` atrás do estado confirmado, timestamp não crescente ou contador decrescente. | Descarta este payload; após 5 min monta outro (nova `sequence`, dados atuais). |
+| `422` | Rejeição definitiva: identidade, assinatura, medidor inativo ou revert do contrato (`FirmwareNotAuthorized`, `TamperAlreadyDetected`, …). | Igual ao `409`. |
+
+Um `409` nunca é tratado como sucesso. O Oracle só responde `200` depois de reler o estado on-chain e conferir o `dataHash`. Um timeout de confirmação também não é tratado como falha: o reenvio do mesmo payload é reconciliado contra o contrato (e, enquanto a transação ainda está no mempool do mesmo processo, o Oracle aguarda a mesma transação em vez de transmitir outra).
 
 ## Tamper simulado
 
 Nesta etapa, a ESP32 ainda nao possui sensor fisico de lacre. O estado `tamperDetected` e fornecido
 por um simulador controlado pelo Serial Monitor: `t` alterna o estado e `r` mostra o estado atual.
-O estado inicial e `false`.
+O estado inicial e `false`. O simulador fica em RAM; a notificacao pendente e o latch confirmado
+ficam na NVS (ver "Cadência").
 
 O fluxo completo e:
 
@@ -139,11 +169,11 @@ keccak256(abi.encode(
 
 Esse hash não inclui assinatura e não substitui digest SHA-256 assinado.
 
+No contrato, `recordReading` também exige `energyWh >= meter.lastEnergyWh` (`EnergyCounterDecreased`) e emite, além de `ReadingRecorded`, o evento `EnergySummaryRecorded(meterId, sequence, previousEnergyWh, energyWh, consumptionWh, tamperDetected)`. O valor anterior vem do estado on-chain (`Meter.lastEnergyWh`, `0` para o primeiro registro), nunca do dispositivo. O evento é emitido em toda leitura aceita — periódica ou de tamper —, por isso não se chama "diário".
+
 ## Regras
 
 Oracle rejeita certificado ausente/inválido, URI SAN incorreto, dispositivo desconhecido/inativo, assinatura Ed25519 ausente/inválida, public key desconhecida, device/meter incompatível,
-payload alterado, sequence repetido ou menor, timestamp não crescente e dados inválidos.
+payload alterado, sequence repetido ou menor, timestamp não crescente, contador de energia decrescente e dados inválidos.
 Lock por `deviceId` serializa requisições concorrentes no processo. Contrato permanece autoridade final.
-
-Sucesso: `201`. Erros de payload/autenticação: `422`. Replay detectado antes do contrato: `409`.
-Falhas blockchain retornam erro `5xx` conforme camada existente.
+Códigos de resposta: tabela em "Respostas do Oracle e reenvio".

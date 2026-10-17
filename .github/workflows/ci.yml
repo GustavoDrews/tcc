@@ -86,6 +86,68 @@ jobs:
         run: |
           grep -rqF "$PUBLIC_RPC_URL" dist || { echo "RPC público ausente no build" >&2; exit 1; }
 
+  frontend-integration:
+    name: Frontend integração Anvil (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [client, distributor]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@v1
+      - name: Build contracts
+        working-directory: contracts
+        run: forge build
+      # Um Anvil por app: o teste do Distributor cria fatura e o do Client paga; não compartilham estado.
+      - name: Anvil efêmero + Deploy + Seed
+        working-directory: contracts
+        run: |
+          anvil --port 8545 --silent > "$RUNNER_TEMP/anvil.log" 2>&1 &
+          for _ in $(seq 1 60); do cast block-number --rpc-url http://127.0.0.1:8545 >/dev/null 2>&1 && break; sleep 0.5; done
+          RPC_URL=http://127.0.0.1:8545 OUTPUT_FILE="$RUNNER_TEMP/registry.env" sh ../docker/scripts/deploy-seed.sh
+          sed -n 's/^ENERGY_REGISTRY_ADDRESS=/VITE_ENERGY_REGISTRY_ADDRESS=/p' "$RUNNER_TEMP/registry.env" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/${{ matrix.app }}/package-lock.json
+      - name: Testes de integração
+        working-directory: apps/${{ matrix.app }}
+        env:
+          VITE_ANVIL_RPC_URL: http://127.0.0.1:8545
+        run: |
+          test -n "$VITE_ENERGY_REGISTRY_ADDRESS"
+          npm ci
+          npm run test:integration
+
+  firmware:
+    name: Firmware (ESP32)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firmware/esp32
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: platformio-${{ hashFiles('firmware/esp32/platformio.ini') }}
+      - run: pip install platformio==6.2.0
+      - name: Testes nativos (scheduler, energia, tamper, enrollment, OTA)
+        run: pio test -e native
+      # Sem secrets.h/tls_ca.h: config.h usa os placeholders e os *.example.h.
+      - name: Build esp32dev
+        run: pio run -e esp32dev
+
   services:
     name: Services (oracle, ota)
     runs-on: ubuntu-latest
@@ -105,12 +167,23 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: services/oracle/package-lock.json
-      - name: Oracle
+      - name: Oracle (unitários)
         working-directory: services/oracle
         run: |
           npm ci
           npm run typecheck
           npm test
+      # Integração real: Anvil efêmero deste job + artefato compilado do contrato. Falha = job vermelho (sem skip).
+      - name: Anvil efêmero
+        run: |
+          anvil --port 8545 --silent > "$RUNNER_TEMP/anvil.log" 2>&1 &
+          for _ in $(seq 1 60); do cast block-number --rpc-url http://127.0.0.1:8545 >/dev/null 2>&1 && exit 0; sleep 0.5; done
+          cat "$RUNNER_TEMP/anvil.log" >&2; exit 1
+      - name: Oracle (integração com Anvil)
+        working-directory: services/oracle
+        env:
+          ORACLE_RPC_URL: http://127.0.0.1:8545
+        run: npm run test:integration
       - uses: actions/setup-python@v6
         with:
           python-version: "3.x"
