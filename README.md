@@ -1,6 +1,6 @@
 # TCC — Medição de energia com ESP32, Oracle e blockchain
 
-**Release de referência:** `v0.16.0` — leitura consolidada periódica por medidor ([`docs/leitura-consolidada.md`](docs/leitura-consolidada.md)). Na VPS, o contrato continua o da `v0.15.0` até a migração da seção 7 desse documento.
+**Release de referência:** `v0.16.0` — leitura consolidada periódica por medidor ([`docs/leitura-consolidada.md`](docs/leitura-consolidada.md)). A VPS foi migrada para o contrato da `v0.16.0` em 2026-10-17.
 **Tipo de projeto:** protótipo acadêmico com ambiente local em Anvil e deployment demonstrativo em VPS.
 
 ## 1. Visão geral

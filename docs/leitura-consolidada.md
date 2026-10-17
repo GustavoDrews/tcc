@@ -2,7 +2,9 @@
 
 > Incorporada na `v0.16.0` (PR #1, merge em `main` em 2026-10-17).
 >
-> **Situação da VPS depois desse merge:** o deploy automático reconstruiu Oracle, Client e Distributor com o ABI novo, mas `vps-decide.sh` manteve o contrato da `v0.15.0` (`0x934355951De44913941732BE0fA27a29edc9f749`, decisão "skip"). Nenhum estado foi apagado. Até a migração da seção 7, `getMeter` do contrato antigo devolve 320 bytes e o ABI novo espera 352: Client, Distributor e o recebimento de leituras no Oracle falham na VPS.
+> **Situação da VPS:** o deploy automático do merge reconstruiu Oracle, Client e Distributor com o ABI novo, mas `vps-decide.sh` manteve o contrato da `v0.15.0` (decisão "skip"): `getMeter` devolvia 320 bytes e o ABI novo esperava 352, e Client, Distributor e o Oracle falharam até a migração.
+>
+> **Migração executada em 2026-10-17** com `./docker/scripts/vps-up.sh --fresh`, autorizada pelo dono do projeto (o histórico de testes da VPS — faturas pagas e faturas criadas manualmente — foi descartado). Deploy + Seed recriaram o cenário de demonstração no mesmo endereço `0x934355951De44913941732BE0fA27a29edc9f749` (mesmo deployer, nonce 0 numa chain nova). Verificado pelo RPC público: `getMeter` com 352 bytes decodificado pelo ABI novo, 3 medidores com 3/2/2 leituras, 3 faturas, 7 eventos `EnergySummaryRecorded`, carteira do Oracle autorizada e bundles do Client/Distributor com o endereço e o ABI novos. O ESP32-001 não estava cadastrado na VPS, então não houve reprovisionamento.
 
 ## 1. Objetivo e resultado
 
@@ -129,7 +131,7 @@ O round-trip real da NVS (`Preferences`) não compila no ambiente nativo, como j
 
 Nada desta seção foi executado. Contratos não são atualizáveis no mesmo endereço: o `EnergyRegistry` novo terá **outro endereço**.
 
-Por que não basta fazer merge em `main`: `docker/scripts/vps-decide.sh` mantém o contrato existente sempre que há bytecode no endereço salvo e `owner()` confere; ele não compara bytecode. O merge reconstrói Oracle e frontends com o ABI novo apontando para o contrato antigo, e a decodificação de `Meter` falha — foi o que aconteceu no deploy do merge de 2026-10-17 (ver o aviso no topo). Em mudanças futuras de interface, a migração e o merge precisam ser um único passo planejado. Para a `v0.16.0`, que já está em `main`, os passos 2 a 5 abaixo resolvem a VPS; o passo 6 já ocorreu.
+Por que não basta fazer merge em `main`: `docker/scripts/vps-decide.sh` mantém o contrato existente sempre que há bytecode no endereço salvo e `owner()` confere; ele não compara bytecode. O merge reconstrói Oracle e frontends com o ABI novo apontando para o contrato antigo, e a decodificação de `Meter` falha — foi o que aconteceu no deploy do merge de 2026-10-17 (ver o aviso no topo). Em mudanças futuras de interface, a migração e o merge precisam ser um único passo planejado. Para a `v0.16.0` a VPS já foi migrada (ver o aviso no topo); os passos ficam como roteiro para a próxima mudança de interface.
 
 1. Confirmar CI verde no branch (contratos, firmware, Oracle, integração).
 2. Decidir o que fazer com o histórico de demonstração atual. Ele **não** migra para o contrato novo; o Seed recria o cenário de demonstração.
