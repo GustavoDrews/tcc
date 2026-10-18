@@ -2,7 +2,72 @@
 
 Este arquivo fornece instruções ao Claude Code (claude.ai/code) ao trabalhar com código neste repositório.
 
-Prototype acadêmico (TCC): um medidor de energia ESP32 assina leituras com Ed25519, um Oracle as valida e as registra no contrato Solidity `EnergyRegistry` no Anvil (chain ID `31337`), e dois dApps React (Client, Distributor) leem/administram o contrato. Docs, comentários e histórico de commits do repositório estão em português (pt-BR); mantenha novos docs no mesmo idioma. Estilo de resposta preferido (de `.github/copilot-instructions.md`): curto e direto, sem enrolação, preservando todo conteúdo técnico; código/comandos/caminhos/mensagens de erro ficam verbatim.
+Protótipo acadêmico (TCC): um medidor de energia ESP32 assina leituras com Ed25519, um Oracle as valida e as registra no contrato Solidity `EnergyRegistry` no Anvil (chain ID `31337`), e dois dApps React (Client, Distributor) leem/administram o contrato. Docs, comentários e histórico de commits do repositório estão em português (pt-BR); mantenha novos docs no mesmo idioma. Estilo de resposta preferido (de `.github/copilot-instructions.md`): curto e direto, sem enrolação, preservando todo conteúdo técnico; código/comandos/caminhos/mensagens de erro ficam verbatim.
+
+## Objetivo do TCC
+
+**Problema.** Medição de energia é um dado físico: nada na blockchain prova que o sensor está bem instalado, calibrado ou que o dispositivo não foi adulterado (Oracle Problem). O TCC propõe reduzir essa lacuna com um medidor que tem identidade criptográfica própria, comunicação autenticada, firmware rastreável e um registro on-chain auditável.
+
+**Pergunta de pesquisa.** Como integrar dispositivos IoT de monitoramento de consumo de energia elétrica a uma arquitetura baseada em atualização segura de firmware, Oracle e blockchain, garantindo a rastreabilidade das versões de software e a auditabilidade das medições registradas?
+
+**Objetivo geral.** Desenvolver um protótipo de monitoramento de consumo de energia elétrica residencial com ESP32, sensores de tensão e corrente, atualização segura de firmware, Oracle e Smart Contract, possibilitando o registro auditável das medições e da identidade do software executado no dispositivo.
+
+**Objetivos específicos e estado (release de referência `v0.16.0`):**
+
+| # | Objetivo | Estado |
+|---|---|---|
+| 1 | Aquisição de tensão e corrente com ESP32 (ZMPT101B, ZMCT103C) | Parcial: sensores respondem em bancada; `REAL` bloqueado |
+| 2 | Processamento: tensão, corrente, potência, FP e energia acumulada | Implementado (`sensor_math.cpp`, contador persistido na NVS) |
+| 3 | Calibração com instrumento de referência | **Pendente** (`calibrationValid = false`) |
+| 4 | Atualização remota de firmware (OTA) | Implementado (HTTPS + manifesto SHA-256), sem assinatura |
+| 5 | Integridade do firmware (Secure Boot, assinatura) | Parcial: Secure Boot V2 preparado, **não ativo** em eFuse |
+| 6 | Rollback e anti-rollback | **Pendente** |
+| 7 | Identidade por dispositivo | Implementado (Ed25519 + P-256/mTLS, enrollment com token) |
+| 8 | Smart Contract em Solidity | Implementado (`EnergyRegistry.sol`) |
+| 9 | Testes automatizados com Foundry | Implementado (`contracts/test/EnergyRegistry.t.sol`) |
+| 10 | Oracle que recebe, valida e encaminha leituras | Implementado (`services/oracle`) |
+| 11 | Hashes de firmware e de medições on-chain | Parcial: `dataHash` e firmware autorizado por medidor; o dispositivo não informa o firmware em uso |
+| 12 | Tamper/lacre | Parcial: modelo e latch on-chain; detecção **simulada**, sem sensor físico |
+| 13 | Avaliação de integridade, auditabilidade e limitações | Em andamento: só reporte resultados com evidência e método documentados |
+
+**Dentro do escopo:** medição, assinatura, Oracle, contrato, dApps Client/Distributor, OTA, leitura consolidada periódica e tarifa/fatura/pagamento em ETH como demonstração. **Fora do escopo / roadmap:** calibração metrológica, sensor físico de tamper, ativação de Secure Boot, Flash Encryption, OTA assinado + anti-rollback, secure element/proteção contra extração física de chaves, blockchain pública ou consenso descentralizado (o Anvil é controlado pelo operador).
+
+`docs/tcc/arquitetura_foundry.md` é a proposta/concepção original, **não** o estado implementado; para comportamento real, prevalecem o código e os READMEs de cada componente.
+
+## Arquitetura do monorepo
+
+```text
+ESP32 ──(HTTPS + mTLS, leitura assinada Ed25519)──▶ Oracle ──(tx recordReading)──▶ EnergyRegistry (Anvil)
+  │ └─(HTTPS, enrollment c/ token)──▶ Oracle :3002                                       ▲
+  └──(HTTPS, manifesto + binário)──▶ OTA            Client / Distributor ── JSON-RPC ─────┘
+                                                    (direto no Anvil local; via RPC Gateway na VPS)
+```
+
+| Componente | Pasta | Responsabilidade | Stack |
+|---|---|---|---|
+| Contrato | `contracts/` | Fonte da verdade: medidores, identidade, Oracles, firmware, leituras, tamper, tarifas, cobranças | Solidity, Foundry (`v1.8.5`), forge-std |
+| Oracle | `services/oracle/` | Valida identidade/assinatura/dados e publica `recordReading`; sem registro off-chain | TypeScript, viem 2, Vitest 3, Node 24 |
+| Client | `apps/client/` | dApp do consumidor: medidores, consumo, faturas, pagamento | React 19, Vite 7, TS 5.9, viem |
+| Distributor | `apps/distributor/` | dApp da distribuidora (owner): medidores, firmware, tarifa, faturas | React 19, Vite 7, TS 5.9, viem |
+| RPC Gateway | `docker/rpc-gateway/` | Proxy com allowlist de métodos JSON-RPC na VPS | Node (`node --test`) |
+| OTA | `services/ota/` | Manifesto + binário de firmware por HTTPS | Python 3.13 (`unittest`) |
+| Firmware | `firmware/esp32/` | Medição, assinatura, enrollment, OTA | PlatformIO (`espressif32@7.1.3`), Arduino + ESP-IDF, Unity (nativo) |
+| Pacotes | `packages/{abi,config,types}` | ABI versionada, config de rede, tipos (`@tcc/*`) | TypeScript / JSON |
+| Infra | `compose*.yaml`, `docker/`, `.github/workflows/` | Compose local e VPS, Cloudflare Tunnel, CI e deploy | Docker Compose, GitHub Actions |
+
+Hardware: ESP32-WROOM-32 (DOIT DevKit V1), ZMPT101B (tensão, `GPIO35`), ZMCT103C (corrente, `GPIO34`). Nunca ligue a rede elétrica direto à ESP32.
+
+Cadência: aquisição a cada 10 s; envio ao Oracle por período (24 h por padrão, `REPORT_INTERVAL_MS`) com o contador cumulativo, mais uma leitura extra imediata em tamper; ou seja, 1 transação por medidor por período.
+
+## Critérios e padrões de engenharia
+
+- **Contrato é a autoridade final.** Oracle e UI validam, mas não substituem as regras on-chain.
+- **Legibilidade > otimização.** Contrato extremamente legível e documentado com NatSpec; sem `assembly` nem bit-shifting. Validação exclusivamente com Foundry; testes positivos e negativos para cada regra.
+- **Sem ponto flutuante.** Valores em inteiros de mili-unidades (mV, mA, mW, Wh; `powerFactor` × 1000); em TypeScript, `bigint` para valores on-chain, nunca `number`.
+- **Escopo enxuto do contrato.** Sem token, NFT ou funcionalidade alheia ao TCC; não armazenar binário de firmware nem dados desnecessários; histórico relevante não é apagado; mudanças importantes emitem eventos.
+- **Camadas com responsabilidades separadas.** Firmware mede e assina; Oracle valida e publica; contrato registra e impõe regras; OTA distribui. Nenhum componente assume o papel dos outros.
+- **Honestidade acadêmica.** Descreva limitações explicitamente; não apresente roadmap como implementado nem resultado sem evidência e método.
+- **Idioma e estilo.** Docs, comentários e commits em pt-BR; respostas curtas e diretas.
 
 ## Comandos
 
@@ -23,18 +88,22 @@ Execute a partir do diretório de cada componente. `contracts/lib/forge-std` é 
 - As suítes de integração nunca aparecem como puladas: `npm test` carrega só os testes unitários; `npm run test:integration` (Oracle, Client, Distributor) carrega só a suíte do Anvil e falha sem um nó. Rode-as contra um Anvil efêmero em outra porta, nunca o nó de dev em 8545 (a suíte do Oracle avança o tempo e alterna o automine; a suíte do Distributor cria uma cobrança). Os frontends precisam de Deploy + Seed primeiro: `cd contracts && RPC_URL=http://127.0.0.1:18546 OUTPUT_FILE=/tmp/r.env sh ../docker/scripts/deploy-seed.sh`, depois `VITE_ANVIL_RPC_URL` + `VITE_ENERGY_REGISTRY_ADDRESS`. O CI roda todas elas.
 - Após qualquer mudança na interface pública do contrato: `npm run generate --prefix packages/abi` (regenera o `packages/abi/EnergyRegistry.json` versionado), depois atualize chamadas do Oracle, `packages/types`, frontends e protocolo do firmware só onde forem afetados.
 - Stack local completa: `cp .env.example .env` depois `./docker/scripts/up.sh` (roda `docker compose down`, recria o Anvil, gera certs de dev, faz deploy + seed do contrato, inicia os serviços).
+
+## Operação e deploy (VPS)
+
 - **Nunca rode** `docker/scripts/vps-up.sh` / `deploy-vps.sh` localmente (`--fresh` apaga o estado da chain). O deploy acontece via `.github/workflows/deploy-vps.yml` em push para `main`, depois que `ci.yml` passa.
 - O Foundry está fixado em `v1.8.5` em `compose.yaml` (padrão de `FOUNDRY_VERSION`), `contracts/Dockerfile` e `ci.yml` (`env.FOUNDRY_VERSION`); altere todos juntos. A tag `stable` do Docker está atrasada (`1.5.1`). Arquivos de estado do Anvil não são compatíveis entre versões (o 1.8.5 não carrega os do 1.5.1), então mudar a versão na chain persistente da VPS exige `vps-up.sh --fresh`.
 - Um merge para `main` nunca reimplanta o contrato: `vps-decide.sh` mantém qualquer contrato com bytecode e o `owner()` correto, sem comparar bytecode. Uma mudança na interface pública do contrato, portanto, quebra o Oracle/dApps da VPS até a migração deliberada descrita em `docs/leitura-consolidada.md` §7 (isso aconteceu na `v0.16.0`). Sinalize isso antes de fazer merge.
+- Na VPS, Client, Distributor e RPC Gateway saem pelo Cloudflare Tunnel; Oracle (`:3001`/`:3002`) e OTA (`:3443`) são acessados direto pelos dispositivos. O Anvil não tem porta pública.
 
-## Arquitetura
+## Arquitetura (detalhe)
 
 - **`contracts/src/EnergyRegistry.sol` é a única fonte de verdade**: medidores, chaves públicas Ed25519 de dispositivo, Oracles autorizados, firmware autorizado, sequence/timestamp monotônicos, estado de tamper, leituras, tarifas, cobranças e pagamentos em ETH. `contracts/test/EnergyRegistry.t.sol` define o comportamento esperado; `script/Deploy.s.sol` + `Seed.s.sol` constroem o cenário de demonstração.
 - **Oracle** (`services/oracle`, TypeScript + viem) não mantém registro off-chain de dispositivos — lê a identidade do contrato em cada enrollment e leitura. `server.ts` roda dois listeners HTTPS separados (leituras = só mTLS, enrollment = bootstrap autenticado pelo servidor com token de uso único + prova Ed25519 + CSR) e serializa operações por dispositivo. A lógica de validação vive em `validation.ts`, `authentication.ts`, `enrollment*.ts`, `blockchain.ts`. Certificados de cliente são assinados offline (`scripts/sign-client-csr.sh`), não pelo processo do Oracle.
 - **Pacotes compartilhados** (`packages/abi`, `config`, `types`) são consumidos como deps `file:` (`@tcc/abi`, etc.) pelo Oracle e pelos dois apps. `packages/types` modela structs do contrato com `bigint` — nunca converta valores on-chain para `number`.
 - **Frontends** não têm backend: falam JSON-RPC diretamente com o Anvil (localmente) ou através do RPC Gateway (VPS), com escritas assinadas pela wallet injetada (`eth_sendRawTransaction`). Endereço do contrato/RPC vêm de build args `VITE_*`. Verificações de UI não são autorização — o contrato impõe as regras de owner.
 - **OTA** (`services/ota/server.py`) só serve um manifesto (versão, tamanho, SHA-256) e o binário; é independente do Oracle e do estado de firmware on-chain. `scripts/publish-firmware.py` monta o manifesto a partir do build do ESP32.
-- **Firmware**: `main.cpp` orquestra o ciclo de medição; `identity.*` (Ed25519) e `tls_identity.*` (P-256) persistem identidades separadas na NVS; `sequence_store.*`, `transport.*`, `enrollment_protocol.*`, `ota.*` impõem os gates de envio/enrollment/atualização.
+- **Firmware**: `main.cpp` orquestra o ciclo de medição; `report_scheduler.*` decide quando enviar; `identity.*` (Ed25519) e `tls_identity.*` (P-256) persistem identidades separadas na NVS; `sequence_store.*`, `transport.*`, `enrollment_protocol.*`, `ota.*` impõem os gates de envio/enrollment/atualização.
 
 ## Invariantes entre componentes
 
@@ -44,10 +113,35 @@ Execute a partir do diretório de cada componente. `contracts/lib/forge-std` é 
 - `publicKey == bytes32(0)` significa não provisionado; o provisionamento é único (reset de dev = contrato novo + limpeza da NVS do ESP32).
 - Os modos de firmware são gates deliberados: `SENSOR_TEST` nunca assina/envia; `SIMULATION` exercita o protocolo completo; `REAL` só envia quando `calibrationValid` é true (atualmente desabilitado). Mantenha os valores ADC brutos separados dos campos calibrados de `Measurement`.
 - `tamperDetected` tranca (latch) on-chain (um `false` depois de `true` é rejeitado); sequence e timestamp precisam aumentar estritamente.
+- `energyWh` é um contador cumulativo que nunca diminui (firmware persiste na NVS; o contrato rejeita decréscimo via `Meter.lastEnergyWh`). O faturamento cobra `energyWh(final) − energyWh(inicial)` entre duas leituras.
+
+## Postura de segurança (resumo)
+
+| Protegido hoje | Pendente (roadmap) |
+|---|---|
+| mTLS + assinatura Ed25519 por leitura | Calibração dos sensores (modo `REAL` bloqueado) |
+| Anti-replay (`sequence` persistente e crescente) | Sensor físico de tamper |
+| Vínculo on-chain `deviceId` ↔ `meterId` ↔ chave pública | Secure Boot ativo (hoje só preparado) e Flash Encryption |
+| Enrollment com token de uso único + prova de posse | OTA assinado, anti-rollback, hash do firmware em uso |
+| Regras e latch de tamper impostos pelo contrato | Proteção contra extração física das chaves (NVS não é secure element) |
+| Reenvio idempotente (timeout não duplica transação) | RPC Gateway sem autenticação nem rate limit |
 
 ## Segredos e arquivos gerados
 
 Nunca commite `.env`, `.docker/vps.env`, diretórios de cert/chave, dados de token/CSR de enrollment, ou `src/secrets.h`, `src/tls_ca.h`, `src/tls_ota_ca.h` do firmware (use os templates `*.example*`; só certs públicos de CA). O CI falha com arquivos sensíveis versionados e valores parecidos com segredos. `ORACLE_PRIVATE_KEY` localmente é só a conta de dev #0 do Anvil.
+
+## Mapa da documentação
+
+| Documento | Quando consultar |
+|---|---|
+| `README.md` | Visão geral, execução local, CI/CD, troubleshooting |
+| `docs/resumo-projeto.md` | Material de estudo: eletricidade, medição, segurança, OTA, faturamento |
+| `docs/tcc/arquitetura_foundry.md` | Concepção original e especificação funcional do contrato (proposta, não estado) |
+| `docs/protocol/esp32-oracle.md` | Protocolo e serialização canônica ESP32 ↔ Oracle |
+| `docs/leitura-consolidada.md` | Leitura periódica (`v0.16.0`), migração da VPS |
+| `contracts/README.md`, `services/oracle/README.md`, `firmware/esp32/README.md`, `services/ota/README.md` | Detalhes por componente |
+| `apps/client/README.md`, `apps/distributor/README.md`, `packages/*/README.md` | dApps e pacotes compartilhados |
+| `docker/README.md` | Compose, certificados, VPS, Cloudflare Tunnel |
 
 ## Diretrizes de Arquitetura (Projeto Acadêmico/TCC)
 - O código do smart contract deve ser extremamente legível, simples e bem documentado utilizando o padrão NatSpec.
