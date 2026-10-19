@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
+import { KeyValueList, Notice, PageHeader, Section, formatDate, formatKwh } from "@tcc/ui";
 import { getConsumptionWh } from "../blockchain/config";
 import type { MeterView } from "../blockchain/registry";
 import { ReadingRangeSelector } from "../components/ReadingRangeSelector";
-import { formatDate } from "../utils/format";
 
 interface ConsumptionProps {
   meters: MeterView[];
@@ -24,11 +24,7 @@ export function Consumption({ meters }: ConsumptionProps) {
     const final = selectedMeter.readings[end];
     if (!initial || !final) return { error: "As leituras selecionadas não existem." };
     try {
-      return {
-        start: initial,
-        end: final,
-        consumptionWh: getConsumptionWh(initial.energyWh, final.energyWh)
-      };
+      return { start: initial, end: final, consumptionWh: getConsumptionWh(initial.energyWh, final.energyWh) };
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) };
     }
@@ -36,53 +32,40 @@ export function Consumption({ meters }: ConsumptionProps) {
 
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <p className="eyebrow">Medição on-chain</p>
-          <h1>Consumo</h1>
-        </div>
-      </div>
-      <section className="panel">
+      <PageHeader
+        description="Consumo entre duas leituras: contador final − contador inicial."
+        title="Consumo"
+      />
+      <Section>
         <ReadingRangeSelector
-          meters={meters}
-          meterId={meterId}
-          startIndex={startIndex}
           endIndex={endIndex}
+          meterId={meterId}
+          meters={meters}
+          onEndChange={setEndIndex}
           onMeterChange={(value) => {
             setMeterId(value);
             setStartIndex("");
             setEndIndex("");
           }}
           onStartChange={setStartIndex}
-          onEndChange={setEndIndex}
+          startIndex={startIndex}
         />
-        {range && "error" in range ? (
-          <p className="inline-error">{range.error}</p>
-        ) : range && "consumptionWh" in range ? (
-          <div className="consumption-result">
-            <div>
-              <span>Leitura inicial</span>
-              <strong>{range.start.energyWh.toString()} Wh</strong>
-              <small>{formatDate(range.start.timestamp)}</small>
-            </div>
-            <div>
-              <span>Leitura final</span>
-              <strong>{range.end.energyWh.toString()} Wh</strong>
-              <small>{formatDate(range.end.timestamp)}</small>
-            </div>
-            <div className="consumption-total">
-              <span>Consumo calculado</span>
-              <strong>{range.consumptionWh.toString()} Wh</strong>
-            </div>
-          </div>
-        ) : (
-          <p className="muted">Selecione duas leituras on-chain para calcular o consumo.</p>
-        )}
-        <p className="small-note">
-          Cálculo: energia final − energia inicial, usando `energyWh` em Wh armazenado no
-          contrato. O contrato recalcula o valor durante a criação da cobrança.
-        </p>
-      </section>
+        <div className="consumption-result">
+          {range && "error" in range ? (
+            <Notice tone="danger">{range.error}</Notice>
+          ) : range && "consumptionWh" in range ? (
+            <KeyValueList
+              items={[
+                { label: "Leitura inicial", value: `${formatKwh(range.start.energyWh)} · ${formatDate(range.start.timestamp)}` },
+                { label: "Leitura final", value: `${formatKwh(range.end.energyWh)} · ${formatDate(range.end.timestamp)}` },
+                { label: "Consumo no período", value: <strong className="highlight-value">{formatKwh(range.consumptionWh)}</strong> }
+              ]}
+            />
+          ) : (
+            <p className="ui-muted">Selecione um medidor e duas leituras para calcular o consumo.</p>
+          )}
+        </div>
+      </Section>
     </>
   );
 }

@@ -26,7 +26,7 @@ echo "==> Certificados de desenvolvimento"
 docker compose run --rm certs-init
 
 echo "==> Deploy + Seed"
-docker compose --profile init run --rm contracts-init
+docker compose --profile init run --rm --build contracts-init
 
 if [[ ! -s "$LOCAL_ENV" ]]; then
     echo "contracts-init não gerou $LOCAL_ENV" >&2

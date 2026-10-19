@@ -8,7 +8,7 @@ import {
   summarizeBills,
   totalConsumptionWh
 } from "./customer";
-import { formatEth, formatWei } from "../utils/format";
+import { formatEth, formatWei } from "@tcc/ui";
 
 const A = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
 const B = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as const;

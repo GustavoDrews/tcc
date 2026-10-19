@@ -11,6 +11,7 @@ import { createRegistryPublicClient, energyRegistryAbi } from "./clients";
 import type { BlockchainConfig } from "./config";
 import { sameAddress, selectBillsForCustomer, selectMeterIdsForCustomer } from "./customer";
 import type { InjectedProvider } from "../types/window";
+import { TransactionRevertedError } from "./errors";
 
 type PublicClient = ReturnType<typeof createRegistryPublicClient>;
 
@@ -33,11 +34,11 @@ export interface PaymentResult {
 export async function assertRegistryDeployed(publicClient: PublicClient, config: BlockchainConfig): Promise<void> {
   const chainId = await publicClient.getChainId();
   if (chainId !== config.chainId) {
-    throw new Error(`O RPC informado está na rede ${chainId}; esperado Chain ID ${config.chainId} (Anvil).`);
+    throw new Error(`Serviço conectado à rede #${chainId}; esperada a rede #${config.chainId}.`);
   }
   const bytecode = await publicClient.getBytecode({ address: config.registryAddress });
   if (!bytecode) {
-    throw new Error("EnergyRegistry não encontrado no endereço configurado. Faça o deploy e atualize o .env.");
+    throw new Error("Registro não encontrado no endereço configurado. Contate o suporte.");
   }
 }
 
@@ -131,7 +132,8 @@ export async function submitBillPayment(
   provider: InjectedProvider,
   billId: bigint,
   onSubmitted: (hash: Hash) => void,
-  onConfirming: () => void
+  onConfirming: () => void,
+  onAwaitingWallet: () => void = () => undefined
 ): Promise<PaymentResult> {
   const bill = await readBill(publicClient, config, billId);
   if (bill.paid) throw new Error("Esta cobrança já está paga.");
@@ -148,13 +150,14 @@ export async function submitBillPayment(
     account
   });
   const walletClient = createWalletClient({ account, chain: anvil, transport: custom(provider) });
+  onAwaitingWallet();
   const hash = await walletClient.writeContract(request);
   onSubmitted(hash);
   onConfirming();
 
   const receipt = await publicClient.waitForTransactionReceipt({ hash });
   if (receipt.status !== "success") {
-    throw new Error(`A transação foi revertida: ${hash}`);
+    throw new TransactionRevertedError(hash);
   }
   const events = parseEventLogs({
     abi: energyRegistryAbi,
@@ -162,4 +165,16 @@ export async function submitBillPayment(
     logs: receipt.logs
   });
   return { hash, billPaidEventFound: events.some((event) => (event.args as { billId?: bigint }).billId === billId) };
+}
+
+// Recibo: hash da transação payBill, obtido do evento BillPaid (billId é indexado).
+export async function findBillPaymentTx(publicClient: PublicClient, config: BlockchainConfig, billId: bigint): Promise<Hash | null> {
+  const logs = await publicClient.getContractEvents({
+    address: config.registryAddress,
+    abi: energyRegistryAbi,
+    eventName: "BillPaid",
+    args: { billId },
+    fromBlock: 0n
+  });
+  return logs[0]?.transactionHash ?? null;
 }

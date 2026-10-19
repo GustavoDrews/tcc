@@ -1,57 +1,165 @@
+import { useMemo, useState } from "react";
+import { Activity } from "lucide-react";
+import {
+  BarChart,
+  EmptyState,
+  Metric,
+  PageHeader,
+  Section,
+  StepLineChart,
+  formatDate,
+  formatDay,
+  formatKwh,
+  type LinePoint
+} from "@tcc/ui";
 import type { CustomerMeterView } from "../blockchain/registry";
-import { consumptionSegments, totalConsumptionWh } from "../blockchain/customer";
-import { formatDate, formatWh } from "../utils/format";
+import {
+  compareWithPrevious,
+  monthLabel,
+  monthOf,
+  monthlyHistory,
+  peakMonth,
+  type MonthSummary
+} from "../consumption/monthly";
 
-export function Consumption({ meters }: { meters: CustomerMeterView[] }) {
+// Geometria do gráfico apenas; os rótulos usam formatKwh (bigint exato).
+const toKwhNumber = (wh: bigint) => Number(wh) / 1000;
+
+function formatPermille(permille: bigint): string {
+  const sign = permille > 0n ? "+" : permille < 0n ? "−" : "";
+  const absolute = permille < 0n ? -permille : permille;
+  return `${sign}${absolute / 10n},${absolute % 10n}%`;
+}
+
+export function monthNote(month: MonthSummary): string {
+  if (month.consumptionWh === null) return "Sem leitura no mês";
+  if (month.partial) return "Parcial: sem leitura antes do início do mês";
+  return "";
+}
+
+export function Consumption({ meters, nowMs = Date.now() }: { meters: CustomerMeterView[]; nowMs?: number }) {
+  const [selectedId, setSelectedId] = useState<string>(meters[0]?.meter.id.toString() ?? "");
+  const selected = meters.find((view) => view.meter.id.toString() === selectedId) ?? meters[0];
+  const currentKey = monthOf(BigInt(Math.floor(nowMs / 1000)));
+  const history = useMemo(() => (selected ? monthlyHistory(selected.readings, currentKey) : []), [selected, currentKey.year, currentKey.month]);
+
+  if (!selected) {
+    return (
+      <>
+        <PageHeader title="Consumo" />
+        <Section><EmptyState icon={<Activity size={20} />} title="Nenhum medidor associado a esta carteira">A distribuidora precisa associar um medidor à sua carteira.</EmptyState></Section>
+      </>
+    );
+  }
+
+  const current = history.at(-1);
+  const comparison = current ? compareWithPrevious(history, current) : null;
+  const lastReading = selected.readings.at(-1);
+  const recent = history.slice(-12);
+  const peak = peakMonth(recent);
+
+  const points: LinePoint[] = [];
+  if (current?.closing && current.baseline) {
+    const base = current.baseline;
+    const origin = current.partial ? base.timestamp : current.start;
+    points.push({ key: "origin", x: Number(origin), y: 0, xLabel: current.partial ? `Primeira leitura (${formatDate(base.timestamp)})` : `Início do mês (base: leitura de ${formatDate(base.timestamp)})`, display: formatKwh(0n) });
+    for (const reading of current.readings) {
+      if (current.partial && reading === base) continue;
+      const delta = reading.energyWh - base.energyWh;
+      points.push({ key: reading.sequence.toString(), x: Number(reading.timestamp), y: toKwhNumber(delta), xLabel: formatDate(reading.timestamp), display: formatKwh(delta) });
+    }
+  }
+
   return (
     <>
-      <div className="page-heading">
-        <div><p className="eyebrow">Leituras on-chain</p><h1>Consumo</h1></div>
-      </div>
-      {meters.length === 0 && <section className="panel"><p className="muted">Nenhum medidor associado a esta carteira.</p></section>}
-      {meters.map(({ meter, readings }) => {
-        const segments = consumptionSegments(readings);
-        return (
-          <section className="panel table-panel" key={meter.id.toString()}>
-            <div className="section-heading">
-              <div>
-                <p className="eyebrow">Medidor #{meter.id.toString()}</p>
-                <h2>Consumo entre leituras · total {formatWh(totalConsumptionWh(segments))}</h2>
-              </div>
+      <PageHeader
+        actions={meters.length > 1 ? (
+          <label className="meter-select">
+            <span>Medidor</span>
+            <select onChange={(event) => setSelectedId(event.target.value)} value={selected.meter.id.toString()}>
+              {meters.map((view) => <option key={view.meter.id.toString()} value={view.meter.id.toString()}>Medidor #{view.meter.id.toString()}</option>)}
+            </select>
+          </label>
+        ) : undefined}
+        description="Consumo mensal, calculado pela diferença entre as leituras do medidor."
+        title="Consumo"
+      />
+
+      {selected.readings.length === 0 ? (
+        <Section><EmptyState icon={<Activity size={20} />} title="Ainda não há leituras deste medidor">O consumo mensal aparece após as primeiras leituras do medidor.</EmptyState></Section>
+      ) : (
+        <>
+          <Section title={`Mês atual · ${current ? monthLabel(current.key, true) : ""}`}>
+            <div className="metric-row">
+              <Metric
+                hint={current && current.consumptionWh !== null ? monthNote(current) || undefined : "Nenhuma leitura registrada neste mês até agora"}
+                label="Consumo acumulado no mês"
+                value={current && current.consumptionWh !== null ? formatKwh(current.consumptionWh) : "—"}
+              />
+              <Metric
+                hint={current?.baseline && current.closing ? `de ${formatDate(current.baseline.timestamp)} a ${formatDate(current.closing.timestamp)}` : undefined}
+                label="Período considerado"
+                value={current?.closing ? `${current.readings.length} leitura(s)` : "—"}
+              />
+              <Metric label="Última leitura disponível" value={lastReading ? formatDate(lastReading.timestamp) : "—"} hint={lastReading ? `Contador: ${formatKwh(lastReading.energyWh)}` : undefined} />
+              <Metric
+                hint={comparison ? `${monthLabel(comparison.previous.key, true)}: ${formatKwh(comparison.previous.consumptionWh ?? 0n)}` : "Requer dois meses completos com leitura"}
+                label="Comparação com o mês anterior"
+                tone={comparison && comparison.deltaWh > 0n ? "warning" : undefined}
+                value={comparison ? `${comparison.deltaWh >= 0n ? "+" : "−"}${formatKwh(comparison.deltaWh < 0n ? -comparison.deltaWh : comparison.deltaWh)}${comparison.deltaPermille !== null ? ` (${formatPermille(comparison.deltaPermille)})` : ""}` : "—"}
+              />
             </div>
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr><th>Período</th><th>Leitura inicial</th><th>Leitura final</th><th>Consumo</th></tr>
-                </thead>
+            {points.length > 1 ? (
+              <StepLineChart
+                domain={{
+                  start: Number(current!.start),
+                  end: Number(current!.end),
+                  startLabel: formatDay(current!.start),
+                  endLabel: formatDay(current!.end - 1n)
+                }}
+                legend="Acumulado desde a base do mês, em degraus: só muda quando há leitura (cadência padrão de 24 h)."
+                points={points}
+                title={`Evolução do consumo em ${current ? monthLabel(current.key, true) : ""}`}
+                unit="kWh"
+              />
+            ) : (
+              <p className="ui-muted chart-empty">Leituras insuficientes neste mês para desenhar a evolução.</p>
+            )}
+          </Section>
+
+          <Section description="Meses sem leitura aparecem como lacuna; o consumo do intervalo é contado no mês da leitura seguinte." title="Histórico mensal">
+            <BarChart
+              data={recent.map((month) => ({
+                key: month.id,
+                label: monthLabel(month.key),
+                value: month.consumptionWh === null ? null : toKwhNumber(month.consumptionWh),
+                display: month.consumptionWh === null ? "" : formatKwh(month.consumptionWh),
+                note: monthNote(month) || (peak?.id === month.id ? "pico" : undefined)
+              }))}
+              highlightKey={peak?.id}
+              legend={peak?.consumptionWh != null ? `Pico: ${monthLabel(peak.key, true)} com ${formatKwh(peak.consumptionWh)}.` : undefined}
+              title="Consumo por mês"
+              unit="kWh"
+            />
+            <div className="ui-table-scroll">
+              <table className="ui-table history-table">
+                <thead><tr><th>Mês</th><th className="ui-align-end">Consumo</th><th className="ui-col-low">Base</th><th className="ui-col-low">Fechamento</th><th>Observação</th></tr></thead>
                 <tbody>
-                  {segments.map((segment) => (
-                    <tr key={segment.toIndex}>
-                      <td>{formatDate(segment.from.timestamp)} – {formatDate(segment.to.timestamp)}</td>
-                      <td>#{segment.fromIndex} · {formatWh(segment.from.energyWh)}</td>
-                      <td>#{segment.toIndex} · {formatWh(segment.to.energyWh)}</td>
-                      <td>
-                        {segment.consumptionWh === null
-                          ? <span className="status-alert">Contador diminuiu</span>
-                          : <strong>{formatWh(segment.consumptionWh)}</strong>}
-                      </td>
+                  {history.slice().reverse().map((month) => (
+                    <tr key={month.id}>
+                      <td>{monthLabel(month.key, true)}</td>
+                      <td className="ui-align-end">{month.consumptionWh === null ? "—" : formatKwh(month.consumptionWh)}</td>
+                      <td className="ui-col-low">{month.baseline ? `${formatKwh(month.baseline.energyWh)} · ${formatDay(month.baseline.timestamp)}` : "—"}</td>
+                      <td className="ui-col-low">{month.closing ? `${formatKwh(month.closing.energyWh)} · ${formatDay(month.closing.timestamp)}` : "—"}</td>
+                      <td className="ui-muted">{monthNote(month) || (peak?.id === month.id ? "Pico do período" : "")}</td>
                     </tr>
                   ))}
-                  {segments.length === 0 && (
-                    <tr><td className="empty-cell" colSpan={4}>
-                      {readings.length === 0 ? "Nenhuma leitura registrada." : "São necessárias ao menos duas leituras para calcular consumo."}
-                    </td></tr>
-                  )}
                 </tbody>
               </table>
             </div>
-          </section>
-        );
-      })}
-      <p className="small-note">
-        Consumo = energyWh da leitura final − energyWh da leitura inicial, em Wh (unidade registrada no contrato,
-        sem conversão), calculado a partir das leituras consultadas na blockchain.
-      </p>
+          </Section>
+        </>
+      )}
     </>
   );
 }

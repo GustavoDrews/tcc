@@ -4,6 +4,7 @@ import { resolveBlockchainConfig, type BlockchainConfig } from "./blockchain/con
 import { sameAddress } from "./blockchain/customer";
 import {
   assertRegistryDeployed,
+  findBillPaymentTx,
   loadCustomerContext,
   submitBillPayment,
   type CustomerContext
@@ -14,23 +15,27 @@ import {
   detectAuthorizedWallet,
   type ConnectedWallet
 } from "./blockchain/wallet";
-import { TransactionFeedback, type TransactionState } from "./components/TransactionFeedback";
+import { TransactionRevertedError } from "./blockchain/errors";
+import { buildStatement } from "./bills/statement";
+import { BillStatement } from "./components/BillStatement";
 import { Bills } from "./pages/Bills";
 import { Consumption } from "./pages/Consumption";
-import { Dashboard } from "./pages/Dashboard";
+import { Home } from "./pages/Home";
 import { MyMeters } from "./pages/MyMeters";
 import type { Bill } from "@tcc/types/src/index";
 import type { Hash } from "viem";
+import { Activity, Gauge, House, Receipt, RefreshCw, Wallet, Zap } from "lucide-react";
+import { Button, EmptyState, LumenMark, Notice, TxStatus, formatAddress, isTransactionInFlight, nowSeconds, type TransactionState } from "@tcc/ui";
 
-type Page = "dashboard" | "meter" | "consumption" | "bills";
+type Page = "home" | "consumption" | "bills" | "meter";
 
 const CHAIN_ID = 31337;
-const navigation: Array<{ id: Page; label: string; icon: string }> = [
-  { id: "dashboard", label: "Dashboard", icon: "⌂" },
-  { id: "meter", label: "Meu Medidor", icon: "◉" },
-  { id: "consumption", label: "Consumo", icon: "↗" },
-  { id: "bills", label: "Cobranças", icon: "▤" }
-];
+const navigation = [
+  { id: "home", label: "Início", icon: House },
+  { id: "consumption", label: "Consumo", icon: Activity },
+  { id: "bills", label: "Cobranças", icon: Receipt },
+  { id: "meter", label: "Medidor", icon: Gauge }
+] as const satisfies ReadonlyArray<{ id: Page; label: string; icon: unknown }>;
 
 function messageFromError(error: unknown): string {
   if (error && typeof error === "object" && "shortMessage" in error && typeof error.shortMessage === "string") {
@@ -40,7 +45,9 @@ function messageFromError(error: unknown): string {
 }
 
 export default function App() {
-  const [page, setPage] = useState<Page>("dashboard");
+  const [page, setPage] = useState<Page>("home");
+  const [statementBill, setStatementBill] = useState<Bill | null>(null);
+  const [paymentTx, setPaymentTx] = useState<{ billId: bigint; hash: Hash | null } | null>(null);
   const [config, setConfig] = useState<BlockchainConfig | null>(null);
   const [configError, setConfigError] = useState("");
   const [publicClient, setPublicClient] = useState<ReturnType<typeof createRegistryPublicClient> | null>(null);
@@ -134,7 +141,7 @@ export default function App() {
   async function connectWallet() {
     const provider = window.ethereum;
     if (!provider) {
-      setWalletError("Carteira injetada não encontrada. Instale ou habilite MetaMask no navegador.");
+      setWalletError("Nenhuma carteira digital encontrada no navegador. Instale ou habilite uma extensão de carteira.");
       return;
     }
     try {
@@ -149,18 +156,19 @@ export default function App() {
   async function payBill(bill: Bill) {
     const payer = walletRef.current;
     const provider = window.ethereum;
+    if (paying) return;
     if (!config || !publicClient || !payer || !provider) {
       setTransaction({ phase: "error", message: "Não foi possível realizar o pagamento. Conecte sua carteira." });
       return;
     }
     if (payer.chainId !== CHAIN_ID) {
-      setTransaction({ phase: "error", message: "Conecte sua carteira à rede Anvil local (31337)." });
+      setTransaction({ phase: "error", message: "Conecte sua carteira à rede do sistema para pagar." });
       return;
     }
 
     // Só atualiza o feedback se a conta que iniciou o pagamento ainda for a conta ativa.
     const stillPayer = () => sameAddress(walletRef.current?.address, payer.address);
-    setTransaction({ phase: "awaiting-wallet" });
+    setTransaction({ phase: "preparing" });
     let submittedHash: Hash | undefined;
     try {
       const result = await submitBillPayment(
@@ -175,122 +183,148 @@ export default function App() {
         },
         () => {
           if (submittedHash && stillPayer()) setTransaction({ phase: "confirming", hash: submittedHash });
+        },
+        () => {
+          if (stillPayer()) setTransaction({ phase: "awaiting-wallet" });
         }
       );
       if (stillPayer()) setTransaction({ phase: "confirmed", hash: result.hash });
     } catch (error) {
       if (stillPayer()) {
-        setTransaction({
-          phase: "error",
-          message: `Não foi possível realizar o pagamento. ${messageFromError(error)}`,
-          ...(submittedHash ? { hash: submittedHash } : {})
-        });
+        setTransaction(error instanceof TransactionRevertedError
+          ? { phase: "reverted", hash: error.hash, message: "O pagamento não foi aceito." }
+          : {
+              phase: "error",
+              message: `Não foi possível realizar o pagamento. ${messageFromError(error)}`,
+              ...(submittedHash ? { hash: submittedHash } : {})
+            });
       }
     } finally {
       void loadContext();
     }
   }
 
-  const paying = transaction.phase === "awaiting-wallet"
-    || transaction.phase === "submitted"
-    || transaction.phase === "confirming";
+  useEffect(() => {
+    if (!statementBill?.paid || !publicClient || !config) return;
+    let active = true;
+    const billId = statementBill.id;
+    findBillPaymentTx(publicClient, config, billId)
+      .catch(() => null)
+      .then((hash) => { if (active) setPaymentTx({ billId, hash }); });
+    return () => { active = false; };
+  }, [statementBill, publicClient, config]);
+
+  const paying = isTransactionInFlight(transaction);
+  const statement = statementBill && visibleContext && config
+    ? buildStatement(statementBill, visibleContext.meters, { registryAddress: config.registryAddress, chainId: CHAIN_ID }, nowSeconds())
+    : null;
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-mark">T</div>
-          <div><strong>Energia</strong><span>Cliente · TCC</span></div>
-        </div>
-        <nav aria-label="Navegação principal">
-          {navigation.map((item) => (
-            <button
-              aria-current={page === item.id ? "page" : undefined}
-              className={`nav-item ${page === item.id ? "nav-active" : ""}`}
-              key={item.id}
-              onClick={() => setPage(item.id)}
-            >
-              <span className="nav-icon">{item.icon}</span>
-              {item.label}
-            </button>
-          ))}
-        </nav>
-        <div className="sidebar-foot">
-          <span className="network-dot" />
-          <div><strong>Anvil local</strong><small>Chain ID {CHAIN_ID}</small></div>
-        </div>
-      </aside>
-
-      <main className="main-area">
-        <header className="topbar">
-          <div className="network-label"><span className="network-dot" /> Anvil local · Chain ID {CHAIN_ID}</div>
+    <div className="shell">
+      <header className="appbar">
+        <div className="appbar-inner">
+          <div className="brand">
+            <LumenMark size={30} variant="client" />
+            <div><strong>Lumen</strong><span>Minha energia</span></div>
+          </div>
+          <nav aria-label="Navegação principal" className="topnav">
+            {navigation.map(({ id, label, icon: Icon }) => (
+              <button aria-current={page === id ? "page" : undefined} className="topnav-item" key={id} onClick={() => setPage(id)} type="button">
+                <Icon aria-hidden size={16} />
+                <span>{label}</span>
+              </button>
+            ))}
+          </nav>
           <div className="wallet-area">
             {wallet ? (
-              <div className="wallet-chip">
-                <span className={`status-dot ${onLocalNetwork ? "dot-good" : "dot-alert"}`} />
-                <span className="wallet-address">{wallet.address}</span>
-                <span className="wallet-role">Minha conta</span>
-              </div>
+              <>
+                <Button
+                  aria-label="Atualizar dados"
+                  disabled={loading || !onLocalNetwork}
+                  icon={<RefreshCw aria-hidden className={loading ? "ui-spin" : undefined} size={15} />}
+                  onClick={() => void loadContext()}
+                  size="sm"
+                  variant="ghost"
+                />
+                <button className="wallet-chip" onClick={() => void connectWallet()} title={`${wallet.address} · clique para trocar de conta`} type="button">
+                  <span className={`network-dot ${onLocalNetwork ? "network-ok" : "network-bad"}`} aria-hidden />
+                  <code>{formatAddress(wallet.address)}</code>
+                </button>
+              </>
             ) : (
-              <button className="button button-primary" onClick={() => void connectWallet()}>
-                Conectar carteira
-              </button>
-            )}
-            {wallet && (
-              <button className="button button-quiet button-small" onClick={() => void connectWallet()}>
-                Reconectar
-              </button>
+              <Button icon={<Wallet aria-hidden size={16} />} onClick={() => void connectWallet()} variant="primary">Conectar carteira</Button>
             )}
           </div>
-        </header>
-
-        <div className="content-area">
-          {!wallet && (
-            <div className="notice notice-info">Conecte sua carteira à rede Anvil local.</div>
-          )}
-          {wallet && !onLocalNetwork && (
-            <div className="notice notice-warning">
-              Rede incorreta (Chain ID {wallet.chainId}). Conecte sua carteira à rede Anvil local ({CHAIN_ID}).
-            </div>
-          )}
-          {configError && <div className="notice notice-error">{configError}</div>}
-          {walletError && <div className="notice notice-error">{walletError}</div>}
-          {loadError && (
-            <div className="notice notice-error">
-              <span>{loadError}</span>
-              <button className="button button-small button-quiet" onClick={() => void loadContext()}>Tentar novamente</button>
-            </div>
-          )}
-          {config && (
-            <div className="connection-meta">
-              <span>EnergyRegistry</span><code>{config.registryAddress}</code>
-            </div>
-          )}
-          <TransactionFeedback state={transaction} />
-
-          {wallet && onLocalNetwork && !visibleContext && !loadError && (
-            <p className="muted">Consultando a blockchain…</p>
-          )}
-          {wallet && onLocalNetwork && visibleContext && (
-            <>
-              {page === "dashboard" && (
-                <Dashboard account={wallet.address} context={visibleContext} loading={loading} onRefresh={() => void loadContext()} />
-              )}
-              {page === "meter" && <MyMeters meters={visibleContext.meters} />}
-              {page === "consumption" && <Consumption meters={visibleContext.meters} />}
-              {page === "bills" && (
-                <Bills
-                  bills={visibleContext.bills}
-                  wallet={wallet}
-                  chainId={CHAIN_ID}
-                  paying={paying}
-                  onPay={(bill) => void payBill(bill)}
-                />
-              )}
-            </>
-          )}
         </div>
+      </header>
+
+      <main className="content">
+        <div className="notices">
+          {configError && <Notice title="Configuração inválida" tone="danger">{configError}</Notice>}
+          {walletError && <Notice tone="danger">{walletError}</Notice>}
+          {wallet && !onLocalNetwork && (
+            <Notice title="Rede incorreta" tone="warning">A carteira está conectada a outra rede. Selecione a rede do sistema (#{CHAIN_ID}) na sua carteira.</Notice>
+          )}
+          {loadError && (
+            <Notice action={<Button onClick={() => void loadContext()} size="sm">Tentar novamente</Button>} title="Não foi possível carregar seus dados" tone="danger">
+              {loadError}
+            </Notice>
+          )}
+          <TxStatus
+            labels={{ "awaiting-wallet": "Aguardando aprovação do pagamento na carteira…", confirmed: "Pagamento confirmado." }}
+            onDismiss={() => setTransaction({ phase: "idle" })}
+            state={transaction}
+          />
+        </div>
+
+        {!wallet && (
+          <section className="welcome">
+            <EmptyState
+              action={<Button icon={<Wallet aria-hidden size={16} />} onClick={() => void connectWallet()} variant="primary">Conectar carteira</Button>}
+              icon={<Zap size={20} />}
+              title="Conecte a carteira associada ao seu medidor"
+            >
+              Acompanhe seu consumo, consulte cobranças e faça pagamentos com segurança.
+            </EmptyState>
+          </section>
+        )}
+        {wallet && onLocalNetwork && !visibleContext && !loadError && (
+          <p aria-live="polite" className="ui-muted loading-line">Carregando seus dados…</p>
+        )}
+        {wallet && onLocalNetwork && visibleContext && (
+          <>
+            {page === "home" && (
+              <Home
+                chainId={CHAIN_ID}
+                context={visibleContext}
+                onNavigate={setPage}
+                onPay={(bill) => void payBill(bill)}
+                onStatement={setStatementBill}
+                paying={paying}
+                wallet={wallet}
+              />
+            )}
+            {page === "consumption" && <Consumption meters={visibleContext.meters} />}
+            {page === "bills" && (
+              <Bills
+                bills={visibleContext.bills}
+                chainId={CHAIN_ID}
+                onPay={(bill) => void payBill(bill)}
+                onStatement={setStatementBill}
+                paying={paying}
+                wallet={wallet}
+              />
+            )}
+            {page === "meter" && <MyMeters meters={visibleContext.meters} />}
+          </>
+        )}
       </main>
+      <BillStatement
+        onClose={() => setStatementBill(null)}
+        paymentTx={paymentTx?.billId === statementBill?.id ? paymentTx?.hash : null}
+        statement={statement}
+      />
+      {config && <footer className="appfoot">Registro <code>{config.registryAddress}</code> · Rede #{CHAIN_ID}</footer>}
     </div>
   );
 }

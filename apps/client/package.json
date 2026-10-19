@@ -14,13 +14,20 @@
     "@tcc/abi": "file:../../packages/abi",
     "@tcc/config": "file:../../packages/config",
     "@tcc/types": "file:../../packages/types",
+    "@tcc/ui": "file:../../packages/ui",
+    "lucide-react": "^0.544.0",
+    "qrcode": "^1.5.4",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "viem": "^2.37.5"
   },
   "devDependencies": {
+    "@testing-library/react": "^16.3.0",
+    "@testing-library/user-event": "^14.6.1",
+    "@types/qrcode": "^1.5.5",
     "@types/react": "^19.1.13",
     "@types/react-dom": "^19.1.9",
+    "jsdom": "^26.1.0",
     "typescript": "^5.9.3",
     "vite": "^7.1.7",
     "vitest": "^3.2.4"

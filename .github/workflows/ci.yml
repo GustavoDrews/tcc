@@ -108,12 +108,16 @@ jobs:
       - name: Build contracts
         working-directory: contracts
         run: forge build
-      # Um Anvil por app: o teste do Distributor cria fatura e o do Client paga; não compartilham estado.
+      # Um Anvil por app (runner próprio): o teste do Distributor cria fatura e o do Client paga; não compartilham estado.
+      # Além do Seed, cada suíte nova implanta o próprio EnergyRegistry a partir de contracts/out (forge build acima).
       - name: Anvil efêmero + Deploy + Seed
         working-directory: contracts
         run: |
           anvil --port 8545 --silent > "$RUNNER_TEMP/anvil.log" 2>&1 &
-          for _ in $(seq 1 60); do cast block-number --rpc-url http://127.0.0.1:8545 >/dev/null 2>&1 && break; sleep 0.5; done
+          echo "ANVIL_PID=$!" >> "$GITHUB_ENV"
+          ready=false
+          for _ in $(seq 1 60); do cast block-number --rpc-url http://127.0.0.1:8545 >/dev/null 2>&1 && { ready=true; break; }; sleep 0.5; done
+          if [ "$ready" != true ]; then echo "Anvil não respondeu" >&2; cat "$RUNNER_TEMP/anvil.log" >&2; exit 1; fi
           RPC_URL=http://127.0.0.1:8545 OUTPUT_FILE="$RUNNER_TEMP/registry.env" sh ../docker/scripts/deploy-seed.sh
           sed -n 's/^ENERGY_REGISTRY_ADDRESS=/VITE_ENERGY_REGISTRY_ADDRESS=/p' "$RUNNER_TEMP/registry.env" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v6
@@ -128,7 +132,19 @@ jobs:
         run: |
           test -n "$VITE_ENERGY_REGISTRY_ADDRESS"
           npm ci
-          npm run test:integration
+          npm run test:integration -- --reporter=default --reporter=junit --outputFile.junit="$RUNNER_TEMP/junit-${{ matrix.app }}.xml"
+      - name: Encerrar Anvil
+        if: always()
+        run: kill "$ANVIL_PID" 2>/dev/null || true
+      - name: Relatório e log do Anvil
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-integration-${{ matrix.app }}
+          path: |
+            ${{ runner.temp }}/junit-${{ matrix.app }}.xml
+            ${{ runner.temp }}/anvil.log
+          if-no-files-found: warn
 
   firmware:
     name: Firmware (ESP32)

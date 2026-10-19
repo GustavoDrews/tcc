@@ -52,7 +52,7 @@ ESP32 ──(HTTPS + mTLS, leitura assinada Ed25519)──▶ Oracle ──(tx r
 | RPC Gateway | `docker/rpc-gateway/` | Proxy com allowlist de métodos JSON-RPC na VPS | Node (`node --test`) |
 | OTA | `services/ota/` | Manifesto + binário de firmware por HTTPS | Python 3.13 (`unittest`) |
 | Firmware | `firmware/esp32/` | Medição, assinatura, enrollment, OTA | PlatformIO (`espressif32@7.1.3`), Arduino + ESP-IDF, Unity (nativo) |
-| Pacotes | `packages/{abi,config,types}` | ABI versionada, config de rede, tipos (`@tcc/*`) | TypeScript / JSON |
+| Pacotes | `packages/{abi,config,types,ui}` | ABI versionada, config de rede, tipos, design system dos dApps (`@tcc/*`) | TypeScript / JSON / React |
 | Infra | `compose*.yaml`, `docker/`, `.github/workflows/` | Compose local e VPS, Cloudflare Tunnel, CI e deploy | Docker Compose, GitHub Actions |
 
 Hardware: ESP32-WROOM-32 (DOIT DevKit V1), ZMPT101B (tensão, `GPIO35`), ZMCT103C (corrente, `GPIO34`). Nunca ligue a rede elétrica direto à ESP32.
@@ -85,7 +85,7 @@ Execute a partir do diretório de cada componente. `contracts/lib/forge-std` é 
 | Compose | `docker compose -f compose.yaml config -q`; VPS: adicione `-f compose.vps.yaml` | — | — |
 
 - Os testes do Oracle carregam `contracts/out/EnergyRegistry.sol/EnergyRegistry.json`: rode `forge build` em `contracts/` primeiro.
-- As suítes de integração nunca aparecem como puladas: `npm test` carrega só os testes unitários; `npm run test:integration` (Oracle, Client, Distributor) carrega só a suíte do Anvil e falha sem um nó. Rode-as contra um Anvil efêmero em outra porta, nunca o nó de dev em 8545 (a suíte do Oracle avança o tempo e alterna o automine; a suíte do Distributor cria uma cobrança). Os frontends precisam de Deploy + Seed primeiro: `cd contracts && RPC_URL=http://127.0.0.1:18546 OUTPUT_FILE=/tmp/r.env sh ../docker/scripts/deploy-seed.sh`, depois `VITE_ANVIL_RPC_URL` + `VITE_ENERGY_REGISTRY_ADDRESS`. O CI roda todas elas.
+- As suítes de integração nunca aparecem como puladas: `npm test` carrega só os testes unitários; `npm run test:integration` (Oracle, Client, Distributor) carrega só a suíte do Anvil e falha sem um nó. Rode-as contra um Anvil efêmero em outra porta, nunca o nó de dev em 8545 (a suíte do Oracle avança o tempo e alterna o automine; a suíte do Distributor cria uma cobrança). Os frontends precisam de `forge build` (as suítes novas implantam o próprio contrato a partir de `contracts/out`) e de Deploy + Seed: `cd contracts && RPC_URL=http://127.0.0.1:18546 OUTPUT_FILE=/tmp/r.env sh ../docker/scripts/deploy-seed.sh`, depois `VITE_ANVIL_RPC_URL` + `VITE_ENERGY_REGISTRY_ADDRESS`. O CI roda todas elas.
 - Após qualquer mudança na interface pública do contrato: `npm run generate --prefix packages/abi` (regenera o `packages/abi/EnergyRegistry.json` versionado), depois atualize chamadas do Oracle, `packages/types`, frontends e protocolo do firmware só onde forem afetados.
 - Stack local completa: `cp .env.example .env` depois `./docker/scripts/up.sh` (roda `docker compose down`, recria o Anvil, gera certs de dev, faz deploy + seed do contrato, inicia os serviços).
 
