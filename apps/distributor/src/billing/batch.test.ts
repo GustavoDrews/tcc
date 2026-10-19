@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { RegistryWrite, WritePhase, WriteResult } from "../blockchain/registry";
 import { TransactionOutcomeUnknownError } from "../blockchain/errors";
-import { HASH, bill, billCreatedLog, contractRevert, meterView, receipt, userRejection } from "../test/fixtures";
-import { planNextBill, prepareRetry, runBatch, summarizeBatch, type BatchItem } from "./batch";
+import { HASH, bill, billCreatedLog, contractRevert, meterView, reading, receipt, userRejection } from "../test/fixtures";
+import { defaultReferenceMonth, planNextBill, prepareRetry, referenceMonthOptions, runBatch, summarizeBatch, type BatchItem } from "./batch";
 
 const TARIFF = 150n;
 
@@ -30,6 +30,56 @@ describe("planNextBill", () => {
     const plan = planNextBill(meterView({ id: 1n, energies: [1n, 2n], active: false, tamper: true }), [], TARIFF);
     expect(plan.eligible).toBe(true);
     expect(plan.warnings).toEqual(["inactive", "tamper"]);
+  });
+});
+
+// Leituras mensais no fuso de São Paulo: 20/08, 19/09, 30/09 23:00 (ainda setembro) e 18/10/2026.
+const sp = (iso: string) => BigInt(Math.floor(Date.parse(`${iso}-03:00`) / 1000));
+function monthlyMeter(id: bigint, customer?: null) {
+  const view = meterView({ id, customer });
+  return {
+    ...view,
+    readings: [
+      reading(0, 1_000_000n, sp("2026-08-20T10:00:00")),
+      reading(1, 1_150_000n, sp("2026-09-19T10:00:00")),
+      reading(2, 1_160_000n, sp("2026-09-30T23:00:00")),
+      reading(3, 1_330_000n, sp("2026-10-18T10:00:00"))
+    ]
+  };
+}
+const SEP = { year: 2026, month: 9 };
+const OCT = { year: 2026, month: 10 };
+
+describe("planNextBill por mês de referência", () => {
+  it("vai da última leitura faturada até a última leitura dentro do mês (fuso SP)", () => {
+    const plan = planNextBill(monthlyMeter(1n), [], TARIFF, SEP);
+    expect(plan).toMatchObject({ eligible: true, month: SEP, startIndex: 0n, endIndex: 2n, consumptionWh: 160_000n });
+    expect(planNextBill(monthlyMeter(1n), [bill(1n, 1n, 0n, 2n)], TARIFF, OCT))
+      .toMatchObject({ eligible: true, startIndex: 2n, endIndex: 3n, consumptionWh: 170_000n });
+  });
+
+  it("mês sem leitura ou já faturado fica inelegível", () => {
+    expect(planNextBill(monthlyMeter(1n), [], TARIFF, { year: 2026, month: 11 }).reason).toBe("no-reading-in-month");
+    expect(planNextBill(monthlyMeter(1n), [bill(1n, 1n, 0n, 3n)], TARIFF, SEP).reason).toBe("insufficient-readings");
+    expect(planNextBill(monthlyMeter(1n), [], TARIFF, { year: 2026, month: 8 }).reason).toBe("insufficient-readings");
+  });
+
+  it("lista meses com leitura (mais recente primeiro) e sugere o mais recente com período elegível", () => {
+    expect(referenceMonthOptions([monthlyMeter(1n), monthlyMeter(2n)])).toEqual([OCT, SEP, { year: 2026, month: 8 }]);
+    expect(defaultReferenceMonth([monthlyMeter(1n)], [], TARIFF)).toEqual(OCT);
+    // Outubro já faturado: sugere setembro só se houver período elegível; aqui também não há, então cai no mais recente.
+    expect(defaultReferenceMonth([monthlyMeter(1n)], [bill(1n, 1n, 0n, 3n)], TARIFF)).toEqual(OCT);
+    // Só o medidor 2 é faturável e ele não tem leitura em outubro: a sugestão é setembro.
+    const septemberOnly = { ...monthlyMeter(2n), readings: monthlyMeter(2n).readings.slice(0, 3) };
+    expect(defaultReferenceMonth([monthlyMeter(1n, null), septemberOnly], [], TARIFF)).toEqual(SEP);
+    expect(defaultReferenceMonth([], [], TARIFF)).toBeNull();
+  });
+
+  it("a repetição replaneja no mesmo mês de referência", async () => {
+    const plan = planNextBill(monthlyMeter(1n), [], TARIFF, SEP);
+    const items: BatchItem[] = [{ plan, status: { state: "failed", failure: { kind: "rejected", recoverable: true, message: "x" } } as BatchItem["status"] }];
+    const retried = await prepareRetry(items, { meters: [monthlyMeter(1n)], bills: [], tariffWeiPerWh: TARIFF }, async () => null);
+    expect(retried[0].plan).toMatchObject({ month: SEP, endIndex: 2n });
   });
 });
 

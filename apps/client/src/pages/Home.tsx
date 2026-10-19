@@ -2,6 +2,7 @@ import type { Bill } from "@tcc/types/src/index";
 import { FileText } from "lucide-react";
 import {
   Badge,
+  BrlEquivalent,
   Button,
   EmptyState,
   Metric,
@@ -71,6 +72,7 @@ export function Home({ context, wallet, chainId, paying, onPay, onStatement, onN
                 <Badge tone={billStateLabels[billState(next, now)].tone}>{billStateLabels[billState(next, now)].label}</Badge>
               </div>
               <p className="hero-value">{formatValue(next.amountWei)}</p>
+              <BrlEquivalent amountWei={next.amountWei} />
               <p className="ui-muted">Vencimento {formatDay(next.dueDate)} · {formatKwh(next.consumptionWh)}</p>
               <div className="row-actions">
                 <Button disabled={paying || !canOfferPayment(next, wallet, chainId)} onClick={() => onPay(next)} variant="primary">Pagar</Button>

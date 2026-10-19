@@ -43,6 +43,11 @@ function setup() {
   return { config, publicClient: createRegistryPublicClient(config) };
 }
 
+// Tarifas do Seed (wei/Wh): ~R$ 0,98/kWh e ~R$ 1,04/kWh na cotação de referência.
+const T1 = 81_000_000_000n;
+const T2 = 86_000_000_000n;
+const BILL_14 = 184_000n * T2;
+
 describe("Anvil client integration (seed scenario)", () => {
   it("resolves meters, bills and consumption per wallet from the contract", async () => {
     const { config, publicClient } = setup();
@@ -56,16 +61,16 @@ describe("Anvil client integration (seed scenario)", () => {
 
     // Seed: 4 faturas históricas pagas por medidor (ids 1..12) + pendentes 13, 14 (A) e 15 (B).
     expect(a.bills.map((bill) => bill.id)).toEqual([1n, 2n, 3n, 4n, 13n, 14n]);
-    expect(a.bills.map((bill) => bill.consumptionWh)).toEqual([850n, 930n, 840n, 880n, 130n, 270n]);
-    expect(a.bills.map((bill) => bill.amountWei)).toEqual([85000n, 93000n, 84000n, 88000n, 13000n, 40500n]);
+    expect(a.bills.map((bill) => bill.consumptionWh)).toEqual([165_000n, 175_000n, 162_000n, 178_000n, 158_000n, 184_000n]);
+    expect(a.bills.map((bill) => bill.amountWei)).toEqual([...[165_000n, 175_000n, 162_000n, 178_000n, 158_000n].map((wh) => wh * T1), BILL_14]);
     expect(a.bills.map((bill) => bill.paid)).toEqual([true, true, true, true, false, false]);
     expect(a.bills.every((bill) => bill.customer.toLowerCase() === CLIENT_A.toLowerCase())).toBe(true);
     expect(b.bills.map((bill) => bill.id)).toEqual([5n, 6n, 7n, 8n, 15n]);
     expect(c.bills.map((bill) => bill.id)).toEqual([9n, 10n, 11n, 12n]);
     expect(c.bills.every((bill) => bill.paid)).toBe(true);
 
-    expect(consumptionSegments(a.meters[0].readings).map((s) => s.consumptionWh)).toEqual([850n, 930n, 840n, 880n, 130n, 270n]);
-    expect(consumptionSegments(c.meters[0].readings).map((s) => s.consumptionWh)).toEqual([820n, 830n, 760n, 790n, 250n]);
+    expect(consumptionSegments(a.meters[0].readings).map((s) => s.consumptionWh)).toEqual([165_000n, 175_000n, 162_000n, 178_000n, 158_000n, 184_000n]);
+    expect(consumptionSegments(c.meters[0].readings).map((s) => s.consumptionWh)).toEqual([132_000n, 139_000n, 127_000n, 137_000n, 141_000n]);
 
     const stranger = await loadCustomerContext(publicClient, config, NO_METER);
     expect(stranger.meters).toEqual([]);
@@ -120,10 +125,10 @@ describe("Anvil client integration (seed scenario)", () => {
   }
 
   it("contract rejects wrong payer, wrong amount and double payment", async () => {
-    await expect(simulatePay(14n, CLIENT_B, 40500n)).rejects.toThrow(/NotBillCustomer/);
-    await expect(simulatePay(14n, CLIENT_A, 40499n)).rejects.toThrow(/IncorrectPaymentAmount/);
-    await expect(simulatePay(14n, CLIENT_A, 40501n)).rejects.toThrow(/IncorrectPaymentAmount/);
-    await expect(simulatePay(1n, CLIENT_A, 85000n)).rejects.toThrow(/BillAlreadyPaid/);
+    await expect(simulatePay(14n, CLIENT_B, BILL_14)).rejects.toThrow(/NotBillCustomer/);
+    await expect(simulatePay(14n, CLIENT_A, BILL_14 - 1n)).rejects.toThrow(/IncorrectPaymentAmount/);
+    await expect(simulatePay(14n, CLIENT_A, BILL_14 + 1n)).rejects.toThrow(/IncorrectPaymentAmount/);
+    await expect(simulatePay(1n, CLIENT_A, 165_000n * T1)).rejects.toThrow(/BillAlreadyPaid/);
     const { config, publicClient } = setup();
     const a = await loadCustomerContext(publicClient, config, CLIENT_A);
     expect(a.bills.find((bill) => bill.id === 14n)?.paid).toBe(false);
@@ -134,13 +139,13 @@ describe("Anvil client integration (seed scenario)", () => {
     const a = await loadCustomerContext(publicClient, config, CLIENT_A);
     const b = await loadCustomerContext(publicClient, config, CLIENT_B);
     const c = await loadCustomerContext(publicClient, config, CLIENT_C);
-    expect(a.meters[0].readings.map((r) => r.energyWh)).toEqual([6500n, 7350n, 8280n, 9120n, 10000n, 10130n, 10400n]);
-    expect(b.meters[0].readings.map((r) => r.energyWh)).toEqual([46200n, 47150n, 48080n, 49040n, 50000n, 50180n]);
-    expect(c.meters[0].readings.map((r) => r.energyWh)).toEqual([16800n, 17620n, 18450n, 19210n, 20000n, 20250n]);
+    expect(a.meters[0].readings.map((r) => r.energyWh)).toEqual([1_200_000n, 1_365_000n, 1_540_000n, 1_702_000n, 1_880_000n, 2_038_000n, 2_222_000n]);
+    expect(b.meters[0].readings.map((r) => r.energyWh)).toEqual([4_620_000n, 4_835_000n, 5_048_000n, 5_259_000n, 5_470_000n, 5_688_000n]);
+    expect(c.meters[0].readings.map((r) => r.energyWh)).toEqual([1_680_000n, 1_812_000n, 1_951_000n, 2_078_000n, 2_215_000n, 2_356_000n]);
     console.log("reading sample", JSON.stringify(a.meters[0].readings[0], (_k, v) => typeof v === "bigint" ? v.toString() : v));
-    expect(a.bills.map((bill) => bill.tariffWeiPerWh)).toEqual([100n, 100n, 100n, 100n, 100n, 150n]);
+    expect(a.bills.map((bill) => bill.tariffWeiPerWh)).toEqual([T1, T1, T1, T1, T1, T2]);
     expect(b.bills.filter((bill) => !bill.paid).map((bill) => [bill.id, bill.consumptionWh, bill.tariffWeiPerWh, bill.amountWei]))
-      .toEqual([[15n, 180n, 150n, 27000n]]);
+      .toEqual([[15n, 218_000n, T2, 218_000n * T2]]);
     expect(a.meters.every((m) => m.meter.active)).toBe(true);
     for (const wallet of [CLIENT_A, CLIENT_B, CLIENT_C, CLIENT_A]) {
       const ctx = await loadCustomerContext(publicClient, config, wallet as `0x${string}`);

@@ -2,27 +2,34 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Layers } from "lucide-react";
 import {
   Badge,
+  BrlEquivalent,
   Button,
   DataTable,
   Dialog,
   EmptyState,
   Field,
   Notice,
+  QuoteReference,
   Stepper,
   formatAddress,
   formatBytes32,
   formatDay,
   formatValue,
   formatKwh,
-  type Column
+  formatReferenceMonth,
+  monthId,
+  type Column,
+  type MonthKey
 } from "@tcc/ui";
 import type { AdminActions } from "../App";
 import type { RegistrySnapshot } from "../blockchain/registry";
 import {
   batchKey,
+  defaultReferenceMonth,
   ineligibilityLabels,
   planNextBill,
   prepareRetry,
+  referenceMonthOptions,
   runBatch,
   summarizeBatch,
   type BatchItem,
@@ -61,20 +68,28 @@ function periodLabel(plan: BillPlan): string {
     : "—";
 }
 
+// "09/2026" (mês da leitura atual), com as datas das leituras no title.
+function ReferenceCell({ plan }: { plan: BillPlan }) {
+  if (!plan.end || plan.endIndex <= plan.startIndex) return <span className="ui-muted">—</span>;
+  return <span className="nowrap" title={periodLabel(plan)}>{formatReferenceMonth(plan.end.timestamp)}</span>;
+}
+
 export function BatchBilling({ open, snapshot, actions, disabled, onClose }: BatchBillingProps) {
   const [stage, setStage] = useState<Stage>("select");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [dueText, setDueText] = useState(defaultDueDate);
   const [dueError, setDueError] = useState("");
+  const [month, setMonth] = useState<MonthKey | null>(null);
   const [items, setItems] = useState<BatchItem[]>([]);
   const [running, setRunning] = useState(false);
   const runningRef = useRef(false);
   const stopRef = useRef(false);
   const dueRef = useRef<bigint>(0n);
 
+  const months = useMemo(() => referenceMonthOptions(snapshot.meters), [snapshot]);
   const plans = useMemo(
-    () => snapshot.meters.map((view) => planNextBill(view, snapshot.bills, snapshot.tariffWeiPerWh)),
-    [snapshot]
+    () => (month ? snapshot.meters.map((view) => planNextBill(view, snapshot.bills, snapshot.tariffWeiPerWh, month)) : []),
+    [snapshot, month]
   );
   const eligible = plans.filter((plan) => plan.eligible);
 
@@ -85,6 +100,8 @@ export function BatchBilling({ open, snapshot, actions, disabled, onClose }: Bat
     setItems([]);
     setDueText(defaultDueDate());
     setDueError("");
+    setMonth(defaultReferenceMonth(snapshot.meters, snapshot.bills, snapshot.tariffWeiPerWh));
+    // Só ao abrir: um refresh do snapshot não troca o mês escolhido.
   }, [open]);
 
   // Seleção sempre restrita aos elegíveis atuais (o snapshot pode mudar após um refresh).
@@ -146,7 +163,7 @@ export function BatchBilling({ open, snapshot, actions, disabled, onClose }: Bat
   const selectColumns: Array<Column<BillPlan>> = [
     { key: "meter", header: "Medidor", render: (plan) => <strong>#{plan.meterId.toString()}</strong>, sortValue: (plan) => plan.meterId },
     { key: "customer", header: "Cliente", render: (plan) => plan.customer ? <code title={plan.customer}>{formatAddress(plan.customer)}</code> : <span className="ui-muted">—</span>, sortValue: (plan) => plan.customer ?? "" },
-    { key: "period", header: "Período", render: (plan) => <span className="nowrap">{periodLabel(plan)}</span> },
+    { key: "reference", header: "Referência", render: (plan) => <ReferenceCell plan={plan} />, sortValue: (plan) => plan.end?.timestamp ?? 0n },
     { key: "readings", header: "Leituras", priority: "low", render: (plan) => plan.endIndex > plan.startIndex ? `${plan.startIndex} → ${plan.endIndex}` : "—" },
     { key: "consumption", header: "Consumo", align: "end", render: (plan) => plan.consumptionWh === null ? "—" : formatKwh(plan.consumptionWh), sortValue: (plan) => plan.consumptionWh },
     { key: "amount", header: "Valor estimado", align: "end", render: (plan) => plan.estimatedAmountWei === null ? "—" : formatValue(plan.estimatedAmountWei), sortValue: (plan) => plan.estimatedAmountWei },
@@ -209,12 +226,23 @@ export function BatchBilling({ open, snapshot, actions, disabled, onClose }: Bat
       {stage === "select" && (
         <>
           <div className="batch-head">
+            <Field hint="Mês da leitura atual de cada cobrança." id="batch-month" label="Mês de referência" required>
+              <select
+                onChange={(event) => { setMonth(months.find((key) => monthId(key) === event.target.value) ?? null); setSelected(new Set()); }}
+                value={month ? monthId(month) : ""}
+              >
+                {months.length === 0 && <option value="">Sem leituras</option>}
+                {months.map((key) => <option key={monthId(key)} value={monthId(key)}>{formatReferenceMonth(key)}</option>)}
+              </select>
+            </Field>
             <Field error={dueError} hint="Aplicado a todas as cobranças deste lote." id="batch-due" label="Vencimento" required>
               <input onChange={(event) => { setDueText(event.target.value); setDueError(""); }} type="datetime-local" value={dueText} />
             </Field>
             <p className="ui-muted">
-              Período de cada medidor: da leitura final da última cobrança (ou da primeira leitura) até a leitura mais recente.
+              Cada medidor é cobrado da leitura final da última cobrança (ou da primeira leitura) até a última leitura do mês de
+              referência{month ? ` (${formatReferenceMonth(month)})` : ""}.
               Valores estimados com a tarifa vigente ({snapshot.tariffWeiPerWh.toString()} wei/Wh); o valor oficial é calculado na emissão.
+              <BrlEquivalent amountWei={snapshot.tariffWeiPerWh * 1000n} unit="/kWh" />
             </p>
           </div>
           <DataTable
@@ -239,23 +267,34 @@ export function BatchBilling({ open, snapshot, actions, disabled, onClose }: Bat
           </Notice>
           <div className="ui-table-scroll">
             <table className="ui-table">
-              <thead><tr><th>Medidor</th><th>Cliente</th><th>Período</th><th>Leituras</th><th className="ui-align-end">Consumo</th><th className="ui-align-end">Valor estimado</th></tr></thead>
+              <thead><tr><th>Medidor</th><th>Cliente</th><th>Referência</th><th>Leituras</th><th className="ui-align-end">Consumo</th><th className="ui-align-end">Valor estimado</th></tr></thead>
               <tbody>
                 {selectedPlans.map((plan) => (
                   <tr key={batchKey(plan)}>
                     <td>#{plan.meterId.toString()}</td>
                     <td><code>{plan.customer ? formatAddress(plan.customer) : "—"}</code></td>
-                    <td>{periodLabel(plan)}</td>
+                    <td><ReferenceCell plan={plan} /></td>
                     <td>{plan.startIndex.toString()} → {plan.endIndex.toString()}</td>
                     <td className="ui-align-end">{formatKwh(plan.consumptionWh ?? 0n)}</td>
                     <td className="ui-align-end">{formatValue(plan.estimatedAmountWei ?? 0n)}</td>
                   </tr>
                 ))}
               </tbody>
-              <tfoot><tr><td colSpan={5}><strong>Total estimado</strong></td><td className="ui-align-end"><strong>{formatValue(totalEstimated)}</strong></td></tr></tfoot>
+              <tfoot><tr><td colSpan={5}><strong>Total estimado</strong></td><td className="ui-align-end"><strong>{formatValue(totalEstimated)}</strong><BrlEquivalent amountWei={totalEstimated} /></td></tr></tfoot>
             </table>
           </div>
           <p className="ui-muted">Vencimento: {dueText.replace("T", " ")}</p>
+          <section aria-label="Equivalente aproximado do lote em reais" className="batch-quote">
+            <p>
+              Tarifa vigente: {snapshot.tariffWeiPerWh.toString()} wei/Wh
+              <BrlEquivalent amountWei={snapshot.tariffWeiPerWh * 1000n} unit="/kWh" />
+            </p>
+            <p className="ui-muted">
+              Equivalente do total calculado com a cotação de referência disponível no momento desta visualização. Uma
+              cotação nova pode mudar o valor em R$, nunca o valor em ETH das cobranças.
+            </p>
+            <QuoteReference amountWei={totalEstimated} />
+          </section>
         </>
       )}
 

@@ -25,7 +25,7 @@ import { MyMeters } from "./pages/MyMeters";
 import type { Bill } from "@tcc/types/src/index";
 import type { Hash } from "viem";
 import { Activity, Gauge, House, Receipt, RefreshCw, Wallet, Zap } from "lucide-react";
-import { Button, EmptyState, Notice, TxStatus, formatAddress, isTransactionInFlight, nowSeconds, type TransactionState } from "@tcc/ui";
+import { Button, EmptyState, LumenMark, Notice, TxStatus, formatAddress, isTransactionInFlight, nowSeconds, type TransactionState } from "@tcc/ui";
 
 type Page = "home" | "consumption" | "bills" | "meter";
 
@@ -224,8 +224,8 @@ export default function App() {
       <header className="appbar">
         <div className="appbar-inner">
           <div className="brand">
-            <span className="brand-mark" aria-hidden><Zap size={17} /></span>
-            <strong>Minha energia</strong>
+            <LumenMark size={30} variant="client" />
+            <div><strong>Lumen</strong><span>Minha energia</span></div>
           </div>
           <nav aria-label="Navegação principal" className="topnav">
             {navigation.map(({ id, label, icon: Icon }) => (

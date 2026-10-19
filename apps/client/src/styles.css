@@ -21,17 +21,9 @@
   padding: 0 24px;
 }
 .brand { align-items: center; display: flex; gap: 10px; }
-.brand strong { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
-.brand-mark {
-  align-items: center;
-  background: var(--forest-900);
-  border-radius: var(--radius);
-  color: var(--mint-300);
-  display: inline-flex;
-  height: 30px;
-  justify-content: center;
-  width: 30px;
-}
+.brand strong { display: block; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
+.brand div span { color: var(--muted); display: block; font-size: 12px; line-height: 1.2; }
+.brand .ui-logo { flex: none; }
 .topnav { align-self: stretch; display: flex; gap: 4px; }
 .topnav-item {
   align-items: center;
@@ -94,6 +86,7 @@
 /* Segunda via */
 .statement { color: var(--ink); display: grid; gap: 22px; }
 .statement-head { align-items: flex-start; border-bottom: 2px solid var(--forest-900); display: flex; gap: 16px; justify-content: space-between; padding-bottom: 14px; }
+.statement-brand { align-items: center; color: var(--forest-900); display: flex; font-size: 15px; font-weight: 700; gap: 8px; letter-spacing: -0.01em; }
 .statement-kicker { color: var(--accent); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .statement-head h3 { font-size: 20px; font-weight: 700; }
 .statement-status { align-items: flex-end; display: grid; gap: 4px; justify-items: end; }
@@ -108,7 +101,10 @@
 .statement-table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; width: 100%; }
 .statement-table th { border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; font-weight: 600; padding: 6px 8px; text-align: left; }
 .statement-table td { border-bottom: 1px solid var(--gray-100); padding: 8px; }
+.statement-table td small { color: var(--muted); display: block; font-size: 12px; }
 .statement-note { color: var(--muted); font-size: 12.5px; margin-top: 8px; }
+.statement-brl { border: 1px dashed var(--line-strong); border-radius: var(--radius); padding: 12px 16px; }
+.statement-brl .statement-note { margin: 0 0 6px; }
 .statement-na { color: var(--muted); font-style: italic; }
 .statement-grid { display: grid; gap: 10px 24px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
 .statement-grid dt { color: var(--muted); font-size: 12px; }

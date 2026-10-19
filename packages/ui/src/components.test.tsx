@@ -7,6 +7,7 @@ import { BarChart, StepLineChart } from "./charts/charts";
 import { Button } from "./components/Button";
 import { DataTable, compareSortValues, type Column } from "./components/DataTable";
 import { Dialog } from "./components/Dialog";
+import { LumenMark } from "./components/Logo";
 import { Badge, EmptyState, Field, Notice } from "./components/primitives";
 import { TxStatus, isTransactionInFlight } from "./components/TxStatus";
 
@@ -245,5 +246,17 @@ describe("gráficos", () => {
     );
     expect(screen.getByRole("img").querySelectorAll("circle")).toHaveLength(2);
     expect(screen.getByRole("img").querySelector("path")?.getAttribute("d")).toMatch(/^M .* H .* V /);
+  });
+});
+
+describe("LumenMark", () => {
+  it("usa as cores de cada variante da marca", () => {
+    const { container } = render(<><LumenMark variant="client" /><LumenMark size={16} variant="distributor" /></>);
+    const [client, distributor] = Array.from(container.querySelectorAll("svg"));
+    expect(client.querySelector("rect")?.getAttribute("fill")).toBe("#0f3a2b");
+    expect(client.querySelector("path")?.getAttribute("fill")).toBe("#9fd3b4");
+    expect(distributor.querySelector("rect")?.getAttribute("fill")).toBe("#1d7a52");
+    expect(distributor.getAttribute("width")).toBe("16");
+    expect(client.getAttribute("aria-hidden")).toBe("true");
   });
 });

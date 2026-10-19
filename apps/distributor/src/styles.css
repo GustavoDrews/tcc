@@ -16,16 +16,7 @@
   z-index: 10;
 }
 .brand { align-items: center; display: flex; gap: 10px; padding: 4px 8px 22px; }
-.brand-mark {
-  align-items: center;
-  background: var(--emerald-600);
-  border-radius: var(--radius);
-  color: #fff;
-  display: inline-flex;
-  height: 32px;
-  justify-content: center;
-  width: 32px;
-}
+.brand .ui-logo { flex: none; }
 .brand strong { color: #fff; display: block; font-size: 14px; font-weight: 650; }
 .brand div span { color: #8fb09c; display: block; font-size: 12px; }
 .sidebar nav { display: grid; gap: 2px; }
@@ -123,6 +114,29 @@
 .stack { display: grid; gap: 16px; }
 .inline-form { align-items: flex-end; display: flex; flex-wrap: wrap; gap: 10px; }
 .inline-form .ui-field { flex: 1 1 260px; max-width: 420px; }
+/* Tarifa: dois passos lado a lado (calcular em R$ → gravar em wei/Wh) */
+.tariff-grid { background: var(--surface-muted); border: 1px solid var(--line); border-radius: var(--radius-lg); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tariff-step { align-content: start; display: grid; gap: 6px; padding: 16px 18px; }
+.tariff-step + .tariff-step { border-left: 1px solid var(--line); }
+.tariff-step label { color: var(--ink-soft); font-size: 13px; font-weight: 600; }
+.tariff-step-title { align-items: center; color: var(--ink); display: flex; font-size: 13.5px; font-weight: 650; gap: 8px; margin-bottom: 4px; }
+.tariff-step-title > span { align-items: center; background: var(--accent-soft); border-radius: 999px; color: var(--accent-strong); display: inline-flex; font-size: 12px; height: 20px; justify-content: center; width: 20px; }
+.tariff-control { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
+.tariff-input {
+  align-items: center; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius);
+  color: var(--muted); display: inline-flex; font-size: 13px; gap: 6px; min-height: 38px; padding: 0 11px;
+}
+.tariff-input:focus-within { border-color: var(--accent); outline: 2px solid rgb(35 146 95 / 22%); }
+.tariff-input-invalid { border-color: var(--danger-fg); }
+.tariff-input input {
+  background: transparent; border: 0; color: var(--ink); font-size: 14px; font-variant-numeric: tabular-nums;
+  outline: none; padding: 8px 0; text-align: right; width: 7ch;
+}
+.tariff-input-wide input { width: 15ch; }
+.tariff-confirm-actions { display: flex; gap: 6px; }
+.tariff-confirm { align-items: center; background: var(--warning-bg); border-radius: var(--radius); display: flex; flex-wrap: wrap; font-size: 13px; gap: 8px 12px; justify-content: space-between; margin-top: 6px; padding: 10px 12px; }
+.plan-summary { display: grid; gap: 8px; }
+.tariff-note { font-size: 12.5px; margin-top: 10px; }
 .confirm-inline { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
 .detail-actions { align-items: flex-end; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; margin-top: 20px; padding-top: 18px; }
 .issue-list { margin: 4px 0 0; padding-left: 18px; }
@@ -167,8 +181,10 @@
 .tone-info { color: var(--info-fg); }
 
 /* Lote */
-.batch-head { align-items: flex-end; display: grid; gap: 16px; grid-template-columns: minmax(220px, 280px) 1fr; margin-bottom: 14px; }
+.batch-head { align-items: flex-end; display: grid; gap: 16px; grid-template-columns: minmax(150px, 190px) minmax(220px, 280px) 1fr; margin-bottom: 14px; }
 .batch-head p { font-size: 13px; }
+.batch-quote { border-top: 1px solid var(--line); display: grid; gap: 8px; margin-top: 12px; padding-top: 12px; }
+.batch-quote > p { font-size: 13px; }
 .footer-count { color: var(--muted); font-size: 13px; margin-right: auto; }
 .batch-progress { align-items: center; display: grid; gap: 6px; margin-bottom: 14px; }
 .batch-progress progress { accent-color: var(--accent); height: 8px; width: 100%; }
@@ -185,6 +201,8 @@
 .batch-result-status { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; }
 
 @media (max-width: 960px) {
+  .tariff-grid { grid-template-columns: 1fr; }
+  .tariff-step + .tariff-step { border-left: 0; border-top: 1px solid var(--line); }
   .sidebar {
     bottom: auto;
     flex-direction: row;

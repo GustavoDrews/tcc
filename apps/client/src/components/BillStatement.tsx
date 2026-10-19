@@ -6,14 +6,18 @@ import {
   Badge,
   Button,
   Dialog,
+  LumenMark,
+  QuoteReference,
   billStateLabels,
   bytes32ToText,
+  daysBetween,
   formatBytes32,
   formatDate,
   formatDay,
   formatEth,
   formatValue,
   formatKwh,
+  formatReferenceMonth,
   formatWei,
   formatWh
 } from "@tcc/ui";
@@ -64,6 +68,7 @@ export function BillStatement({ statement, onClose, paymentTx = null, print = ()
       title={`${kind} · Cobrança #${statement.billId}`}
     >
       <article aria-label={`${kind} da cobrança ${statement.billId}`} className="statement">
+        <p className="statement-brand"><LumenMark size={24} variant="client" />Lumen</p>
         <header className="statement-head">
           <div>
             <p className="statement-kicker">{kind}</p>
@@ -78,7 +83,11 @@ export function BillStatement({ statement, onClose, paymentTx = null, print = ()
 
         <div className="statement-total">
           <div>
-            <span>{receipt ? "Valor pago" : "Valor"}</span>
+            <span>Referência</span>
+            <strong>{formatReferenceMonth(statement.periodEnd)}</strong>
+          </div>
+          <div>
+            <span>{receipt ? "Valor pago (ETH)" : "Total a pagar (ETH)"}</span>
             <strong>{formatValue(statement.amountWei)}</strong>
             <small>{formatEth(statement.amountWei)}</small>
           </div>
@@ -86,12 +95,13 @@ export function BillStatement({ statement, onClose, paymentTx = null, print = ()
             <span>Vencimento</span>
             <strong>{formatDay(statement.dueDate)}</strong>
           </div>
-          <div>
-            <span>Consumo</span>
-            <strong>{formatKwh(statement.consumptionWh)}</strong>
-            <small>{formatWh(statement.consumptionWh)}</small>
-          </div>
         </div>
+
+        <section aria-label="Equivalente aproximado em reais" className="statement-brl">
+          <h4>Equivalente aproximado em reais (BRL)</h4>
+          {receipt && <p className="statement-note">Calculado com a cotação atual, não com a da data do pagamento.</p>}
+          <QuoteReference amountWei={statement.amountWei} />
+        </section>
 
         {receipt ? (
           <section>
@@ -119,21 +129,17 @@ export function BillStatement({ statement, onClose, paymentTx = null, print = ()
         )}
 
         <section>
-          <h4>Período e leituras</h4>
+          <h4>Leituras</h4>
           <table className="statement-table">
-            <thead><tr><th>Leitura</th><th>Data</th><th className="ui-align-end">Contador</th><th>Código de autenticação</th></tr></thead>
+            <thead>
+              <tr><th>Leitura anterior</th><th>Leitura atual</th><th className="ui-align-end">Nº de dias</th><th className="ui-align-end">Consumo</th></tr>
+            </thead>
             <tbody>
               <tr>
-                <td>Inicial · leitura nº {statement.startReadingIndex.toString()}</td>
-                <td>{formatDate(statement.periodStart)}</td>
-                <td className="ui-align-end">{statement.startReading ? formatWh(statement.startReading.energyWh) : unavailable}</td>
-                <td><code>{statement.startReading ? formatBytes32(statement.startReading.dataHash) : "—"}</code></td>
-              </tr>
-              <tr>
-                <td>Final · leitura nº {statement.endReadingIndex.toString()}</td>
-                <td>{formatDate(statement.periodEnd)}</td>
-                <td className="ui-align-end">{statement.endReading ? formatWh(statement.endReading.energyWh) : unavailable}</td>
-                <td><code>{statement.endReading ? formatBytes32(statement.endReading.dataHash) : "—"}</code></td>
+                <td>{formatDay(statement.periodStart)}<small>{statement.startReading ? formatWh(statement.startReading.energyWh) : unavailable}</small></td>
+                <td>{formatDay(statement.periodEnd)}<small>{statement.endReading ? formatWh(statement.endReading.energyWh) : unavailable}</small></td>
+                <td className="ui-align-end">{daysBetween(statement.periodStart, statement.periodEnd).toString()}</td>
+                <td className="ui-align-end">{formatKwh(statement.consumptionWh)}<small>{formatWh(statement.consumptionWh)}</small></td>
               </tr>
             </tbody>
           </table>
@@ -148,6 +154,14 @@ export function BillStatement({ statement, onClose, paymentTx = null, print = ()
         <section>
           <h4>Dados para conferência</h4>
           <dl className="statement-grid">
+            <div>
+              <dt>Leitura anterior · nº {statement.startReadingIndex.toString()}</dt>
+              <dd>{formatDate(statement.periodStart)} · <code title="Código de autenticação (dataHash)">{statement.startReading ? formatBytes32(statement.startReading.dataHash) : "—"}</code></dd>
+            </div>
+            <div>
+              <dt>Leitura atual · nº {statement.endReadingIndex.toString()}</dt>
+              <dd>{formatDate(statement.periodEnd)} · <code title="Código de autenticação (dataHash)">{statement.endReading ? formatBytes32(statement.endReading.dataHash) : "—"}</code></dd>
+            </div>
             <div><dt>Tarifa desta cobrança</dt><dd>{formatWei(statement.tariffWeiPerWh)} por Wh</dd></div>
             <div><dt>Cálculo</dt><dd>{statement.consumptionWh.toString()} Wh × {statement.tariffWeiPerWh.toString()} wei/Wh</dd></div>
             <div><dt>Carteira do cliente</dt><dd><code>{statement.customer}</code></dd></div>

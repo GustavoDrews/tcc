@@ -7,4 +7,46 @@ Design system compartilhado pelos dApps `apps/client` e `apps/distributor`.
 - Gráficos SVG próprios (`BarChart`, `StepLineChart`), com rótulo acessível e tabela alternativa. O valor numérico é usado só na geometria; o texto exibido vem formatado a partir de `bigint`.
 - `format.ts`: datas no fuso `America/Sao_Paulo`, mili-unidades → unidade com 3 casas (`formatMilli`, `formatKwh`) e `formatValue`, que exibe wei abaixo de 10^12 wei e ETH acima.
 
-Sem `node_modules` próprio: as dependências pares (`react`, `react-dom`, `lucide-react`, `viem`) são resolvidas pelo app. Os testes (`src/*.test.ts[x]`) rodam no `npm test` de cada app.
+Sem `node_modules` próprio: as dependências pares (`react`, `react-dom`, `lucide-react`, `viem`) são resolvidas pelo app. Os testes (`src/**/*.test.ts[x]`) rodam no `npm test` de cada app.
+
+## Cotação ETH/BRL (equivalente informativo)
+
+`src/quote/` exibe, ao lado do valor em ETH, o equivalente aproximado em reais. **A cobrança continua calculada, registrada e paga em ETH**: o valor devido é sempre `amountWei` lido do contrato. A cotação não entra em nenhuma transação, não altera tarifa nem cobrança, não é registrada on-chain e não tem relação com o Oracle de leituras.
+
+- **Fonte:** CoinGecko, acesso público **sem chave**. `GET https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=brl&include_last_updated_at=true&precision=full`. A requisição leva só o par ETH/BRL: nenhuma carteira, cobrança ou consumo. O provedor vê o IP do navegador.
+- **Por que sem chave:** a chave Demo vai na URL (`x_cg_demo_api_key`) e ficaria no bundle público. Sem chave não há segredo a proteger nem `VITE_*` nova.
+- **Limites do acesso sem chave:** rate limit por IP, compartilhado e sem número publicado. Toda requisição conta, inclusive as que falham. O preço da fonte atualiza a cada ~60 s. É um preço agregado de mercado, não uma cotação executável.
+- **Política** (constantes em `ethBrl.ts`):
+
+  | Item | Valor |
+  |---|---|
+  | Consulta | 1 por app (`QuoteProvider` em `main.tsx`), compartilhada por todos os componentes; nova consulta a cada 5 min (≤ 12/h por aba) |
+  | Tempo limite | 8 s (`AbortSignal.timeout`) |
+  | Falha (HTTP, 429, timeout, rede, resposta inválida) | mantém a última cotação válida; sem retry extra, só no próximo ciclo |
+  | Atualizada | `last_updated_at` da fonte com até 15 min |
+  | Desatualizada | mais de 15 min: valor exibido com aviso e idade |
+  | Indisponível | mais de 1 h, ou nenhuma cotação válida: nenhum valor em R$ é exibido, só o ETH |
+
+  A idade é medida pelo `last_updated_at` informado pela fonte, não pelo horário em que a resposta chegou.
+- **Validação:** `ethereum.brl` precisa ser número finito > 0 sem notação exponencial; `last_updated_at`, inteiro > 0 e no máximo 5 min no futuro. Preço ausente, nulo, negativo, zero, string, `NaN`/`Infinity` ou formato inesperado é rejeitado; nunca vira um preço fictício nem zero.
+- **Precisão:** sem ponto flutuante na conversão. O preço é guardado em ponto fixo com 8 casas (`parseUnits` do viem → `bigint`); `centavos = round_half_up(amountWei × preçoE8 / 10^24)`. Arredondamento só no final, para 2 casas, formatado em pt-BR (`R$ 1.234,56`). Valor positivo que arredonda a zero aparece como `< R$ 0,01`; é o caso das cobranças do Seed (13 000–40 500 wei).
+- **Tarifa:** `parseBrlInput` + `brlPerKwhToWeiPerWh` sugerem a tarifa em wei/Wh a partir de R$/kWh (referência `REFERENCE_TARIFF_BRL_PER_KWH = 0,98`). É o único ponto em que a cotação alimenta uma escrita, e só como sugestão revisada pelo owner antes do `setTariff`. A cobrança continua sendo `consumo × tarifa gravada`, calculada no contrato.
+- **Componentes:** `BrlEquivalent` (linha secundária sob o ETH, com cotação e horário no `title` e em texto para leitor de tela) e `QuoteReference` (equivalente + cotação de referência + fonte + horário + aviso). Sem provider, ambos mostram "indisponível".
+- **Onde aparece:** Cliente: início, tabela de cobranças e segunda via/recibo (no recibo, com a cotação atual, não a da data do pagamento). Distribuidora: visão geral (em aberto/recebido), tabela de cobranças, cobrança individual e total/prévia do lote. A tabela de seleção do lote fica sem R$ por linha.
+- **Limitações / roadmap:** se o CoinGecko passar a exigir chave ou remover o CORS (`access-control-allow-origin: *` hoje), a consulta precisa passar por um componente server-side (ex.: rota no RPC Gateway). Hoje não há CSP em `docker/nginx/default.conf`; ao criar uma, `connect-src` precisa incluir `https://api.coingecko.com`, além do RPC.
+- **Testes:** `src/quote/ethBrl.test.ts` (conversão, arredondamento, parser, HTTP 429/503/500, timeout, idade) e `src/quote/quote.test.tsx` (cache, refresh, fallback, desatualizada/indisponível, acessibilidade) rodam no `npm test` de cada app. A integração (`apps/*/src/**/quote.integration.test.tsx`) usa cobranças reais no Anvil efêmero e um provedor HTTP controlado em `127.0.0.1` (`src/test/quoteServer.ts`), sem Internet.
+
+## Identidade visual Lumen
+
+- **Nome:** Lumen. Cliente: "Lumen · Minha energia"; distribuidora: "Lumen · Distribuidora".
+- **Símbolo:** raio sólido dentro de um bloco arredondado (`LumenMark`, `src/components/Logo.tsx`; viewBox 32×32, `rx=8`). Forma cheia, sem traços finos, para continuar legível em 16 px.
+- **Variantes:**
+
+  | Variante | Fundo | Raio | Uso |
+  |---|---|---|---|
+  | `client` | `#0f3a2b` (`--forest-900`) | `#9fd3b4` (`--mint-300`) | dApp do cliente, segunda via e recibo |
+  | `distributor` | `#1d7a52` (`--emerald-600`) | `#ffffff` | dApp da distribuidora |
+
+- **Tamanho mínimo:** 16 px (favicon). Mantenha ao redor do símbolo uma margem de pelo menos 1/4 do seu tamanho.
+- **Favicon:** `apps/<app>/public/favicon.svg` repete o desenho de `LumenMark` (mesmo `LUMEN_BOLT_PATH` e cores); ao alterar o símbolo, atualize os três arquivos.
+- **Paleta e tipografia:** tokens de `src/styles.css` (forest/emerald/mint, Inter); a marca não introduz cores novas.

@@ -11,8 +11,10 @@ contract SeedScript is Script {
     address internal constant DEFAULT_CLIENT_B = 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC;
     address internal constant DEFAULT_CLIENT_C = 0x90F79bf6EB2c4f870365E785982E1f101E93b906;
 
-    uint256 internal constant TARIFF_1_WEI_PER_WH = 100;
-    uint256 internal constant TARIFF_2_WEI_PER_WH = 150;
+    // Referência de demonstração: ~R$ 0,98/kWh com ETH a ~R$ 12.100 (out/2026). O contrato só conhece wei/Wh;
+    // o equivalente em R$ varia com a cotação. 81e9 wei/Wh ≈ R$ 0,98/kWh; 86e9 wei/Wh ≈ R$ 1,04/kWh (reajuste).
+    uint256 internal constant TARIFF_1_WEI_PER_WH = 81_000_000_000;
+    uint256 internal constant TARIFF_2_WEI_PER_WH = 86_000_000_000;
 
     address internal clientA;
     address internal clientB;
@@ -52,32 +54,32 @@ contract SeedScript is Script {
             registry.setMeterCustomer(ids[i], clients[i]);
         }
 
-        // Histórico: 4 leituras mensais por medidor (t0 - 120d ... t0 - 30d), antes das leituras recentes.
-        uint256 t0 = block.timestamp - 4 days;
+        // Leituras mensais (contador cumulativo em Wh; consumo residencial de ~130–220 kWh/mês).
+        // Índices 0..3: histórico (T - 180d ... T - 90d), faturado e pago. Índices 4..: períodos recentes.
+        uint256 t = block.timestamp;
         uint256[4][3] memory history = [
-            [uint256(6500), 7350, 8280, 9120],
-            [uint256(46200), 47150, 48080, 49040],
-            [uint256(16800), 17620, 18450, 19210]
+            [uint256(1_200_000), 1_365_000, 1_540_000, 1_702_000],
+            [uint256(4_620_000), 4_835_000, 5_048_000, 5_259_000],
+            [uint256(1_680_000), 1_812_000, 1_951_000, 2_078_000]
         ];
         for (uint256 i = 0; i < 3; i++) {
             for (uint256 j = 0; j < 4; j++) {
-                _record(registry, ids[i], t0 - (4 - j) * 30 days, history[i][j], 400000, 1818, 910, j + 1);
+                _record(registry, ids[i], t - (6 - j) * 30 days, history[i][j], 400000, 1818, 910, j + 1);
             }
         }
 
-        // Leituras recentes, 1 dia entre si, terminando antes do bloco atual.
-        // Medidor 1: 10000 -> 10130 -> 10400 Wh
-        _record(registry, m1, t0, 10000, 450000, 2045, 920, 5);
-        _record(registry, m1, t0 + 1 days, 10130, 520000, 2364, 935, 6);
-        _record(registry, m1, t0 + 2 days, 10400, 610000, 2773, 940, 7);
-        // Medidor 2: 50000 -> 50180 Wh
-        _record(registry, m2, t0, 50000, 380000, 1727, 905, 5);
-        _record(registry, m2, t0 + 1 days, 50180, 410000, 1864, 912, 6);
-        // Medidor 3: 20000 -> 20250 Wh
-        _record(registry, m3, t0, 20000, 300000, 1364, 900, 5);
-        _record(registry, m3, t0 + 1 days, 20250, 330000, 1500, 910, 6);
+        // Medidor 1: 1702 -> 1880 -> 2038 -> 2222 kWh (T - 60d, T - 30d, T - 1d)
+        _record(registry, m1, t - 60 days, 1_880_000, 450000, 2045, 920, 5);
+        _record(registry, m1, t - 30 days, 2_038_000, 520000, 2364, 935, 6);
+        _record(registry, m1, t - 1 days, 2_222_000, 610000, 2773, 940, 7);
+        // Medidor 2: 5259 -> 5470 -> 5688 kWh
+        _record(registry, m2, t - 60 days, 5_470_000, 380000, 1727, 905, 5);
+        _record(registry, m2, t - 30 days, 5_688_000, 410000, 1864, 912, 6);
+        // Medidor 3: 2078 -> 2215 -> 2356 kWh (último período fica para a cobrança em lote)
+        _record(registry, m3, t - 60 days, 2_215_000, 300000, 1364, 900, 5);
+        _record(registry, m3, t - 30 days, 2_356_000, 330000, 1500, 910, 6);
 
-        // Faturas históricas (ids 1..12): 4 períodos mensais por medidor a 100 wei/Wh, pagas pelo cliente.
+        // Faturas históricas (ids 1..12): 4 períodos mensais por medidor na tarifa 1, pagas pelo cliente.
         // createdAt/paidAt/dueDate usam o relógio atual do Anvil; só o período (periodStart/End) é histórico.
         uint256 dueDate = block.timestamp + 7 days;
         registry.setTariff(TARIFF_1_WEI_PER_WH);
@@ -97,10 +99,10 @@ contract SeedScript is Script {
         vm.startBroadcast(admin);
 
         // Faturas pendentes (ids 13..15) sobre as leituras recentes.
-        registry.createBill(m1, 4, 5, dueDate); // Bill 13: 130 Wh x 100 = 13000 wei
+        registry.createBill(m1, 4, 5, dueDate); // Bill 13: 158 kWh x tarifa 1 = 0,012798 ETH
         registry.setTariff(TARIFF_2_WEI_PER_WH);
-        registry.createBill(m1, 5, 6, dueDate); // Bill 14: 270 Wh x 150 = 40500 wei
-        registry.createBill(m2, 4, 5, dueDate); // Bill 15: 180 Wh x 150 = 27000 wei
+        registry.createBill(m1, 5, 6, dueDate); // Bill 14: 184 kWh x tarifa 2 = 0,015824 ETH
+        registry.createBill(m2, 4, 5, dueDate); // Bill 15: 218 kWh x tarifa 2 = 0,018748 ETH
     }
 
     function _record(
@@ -132,12 +134,12 @@ contract SeedScript is Script {
         console.log("Client B:", clientB);
         console.log("Client C:", clientC);
         console.log("Meters: 1 (Client A, 7 readings), 2 (Client B, 6 readings), 3 (Client C, 6 readings)");
-        console.log("Tariffs (wei/Wh): 100, then 150");
+        console.log("Tariffs (wei/Wh): 81e9 (~R$ 0,98/kWh), then 86e9 (~R$ 1,04/kWh) at ETH ~R$ 12.100");
         console.log("Bills 1-4 (meter 1, A), 5-8 (meter 2, B), 9-12 (meter 3, C): monthly history, PAID");
-        console.log("Bill 13: meter 1, 130 Wh x 100 = 13000 wei, PENDING, customer A");
-        console.log("Bill 14: meter 1, 270 Wh x 150 = 40500 wei, PENDING, customer A");
-        console.log("Bill 15: meter 2, 180 Wh x 150 = 27000 wei, PENDING, customer B");
-        console.log("Meter 3: 250 Wh (20000 -> 20250), no bill created");
+        console.log("Bill 13: meter 1, 158 kWh x 81e9 = 0.012798 ETH, PENDING, customer A");
+        console.log("Bill 14: meter 1, 184 kWh x 86e9 = 0.015824 ETH, PENDING, customer A");
+        console.log("Bill 15: meter 2, 218 kWh x 86e9 = 0.018748 ETH, PENDING, customer B");
+        console.log("Meter 3: 141 kWh (2215 -> 2356 kWh), no bill created (use batch billing)");
         console.log("====================================");
     }
 }

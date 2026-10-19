@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Bill, EnergyReading, Meter } from "@tcc/types/src/index";
-import { stringToHex } from "viem";
+import { parseEther, stringToHex } from "viem";
+import { QuoteProvider, type EthBrlQuote } from "@tcc/ui";
 import { buildStatement, paymentUri } from "../bills/statement";
 import type { CustomerMeterView } from "../blockchain/registry";
 import { Bills } from "../pages/Bills";
@@ -54,6 +56,16 @@ describe("BillStatement (segunda via)", () => {
     expect(within(doc).getByText("270 Wh × 150 wei/Wh")).toBeTruthy();
     expect(within(doc).getByText("10.130 Wh")).toBeTruthy();
     expect(within(doc).getByText("10.400 Wh")).toBeTruthy();
+    // Layout de fatura: Ref. (mês da leitura atual) · Total a pagar · Vencimento; leitura anterior | atual | nº de dias.
+    expect(within(doc).getByText("03/2026")).toBeTruthy();
+    expect(doc.textContent).not.toContain("Ref.");
+    expect(within(doc).getByText("Total a pagar (ETH)")).toBeTruthy();
+    const readings = within(doc).getByRole("table");
+    expect(within(readings).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Leitura anterior", "Leitura atual", "Nº de dias", "Consumo"]);
+    expect(within(readings).getByText("23")).toBeTruthy(); // 10/02 → 05/03
+    expect(doc.textContent).not.toMatch(/Próxima leitura/i);
+    expect(within(doc).getByText(/Leitura anterior · nº 1/)).toBeTruthy();
+    expect(within(doc).getByText(/Leitura atual · nº 2/)).toBeTruthy();
     expect(within(doc).getByText(/conferido com as leituras registradas/)).toBeTruthy();
     expect(within(doc).getByText("Em aberto")).toBeTruthy();
     expect(within(doc).getByText(network.registryAddress)).toBeTruthy();
@@ -77,7 +89,7 @@ describe("BillStatement (segunda via)", () => {
     const hash = `0x${"ab".repeat(32)}` as const;
     const { rerender } = render(<BillStatement onClose={() => undefined} paymentTx={hash} statement={paid} />);
     const doc = screen.getByRole("article", { name: "Recibo da cobrança 2" });
-    expect(within(doc).getByText("Valor pago")).toBeTruthy();
+    expect(within(doc).getByText("Valor pago (ETH)")).toBeTruthy();
     expect(within(doc).getByText(hash)).toBeTruthy();
     expect(within(doc).queryByRole("img")).toBeNull();
     expect(doc.textContent).not.toContain("Segunda via");
@@ -93,6 +105,43 @@ describe("BillStatement (segunda via)", () => {
     expect(screen.getByText("Vencida")).toBeTruthy();
     expect(screen.getAllByText("Indisponível nesta consulta")).toHaveLength(2);
     expect(screen.getByText(/leituras do período indisponíveis/)).toBeTruthy();
+  });
+});
+
+describe("Equivalente em R$ (cotação informativa)", () => {
+  const nowS = () => BigInt(Math.floor(Date.now() / 1000));
+  const quote = (ageS = 60n): EthBrlQuote => ({ priceBrlE8: 12_000n * 10n ** 8n, sourceUpdatedAt: nowS() - ageS, fetchedAt: nowS(), source: "CoinGecko" });
+  const big = { ...bill, amountWei: parseEther("0.02") };
+  const withQuote = (node: ReactNode, fetchQuote: () => Promise<EthBrlQuote>) => <QuoteProvider fetchQuote={fetchQuote}>{node}</QuoteProvider>;
+
+  it("segunda via mostra o valor devido em ETH e o equivalente aproximado em R$ com cotação e horário", async () => {
+    const fetchQuote = vi.fn(async () => quote());
+    render(withQuote(<BillStatement onClose={() => undefined} statement={buildStatement(big, [meter], network, 1_000n)} />, fetchQuote));
+    const doc = screen.getByRole("article", { name: "Segunda via da cobrança 2" });
+    expect(within(doc).getByText("Total a pagar (ETH)")).toBeTruthy();
+    expect(within(doc).getAllByText("0.02 ETH").length).toBeGreaterThan(0);
+    expect(await within(doc).findByText("≈ R$ 240,00")).toBeTruthy();
+    expect(within(doc).getByText(/Cotação de referência: R\$ 12\.000,00 \/ ETH · fonte CoinGecko · atualizada em/)).toBeTruthy();
+    expect(within(doc).getByText(/não altera o valor devido em ETH/)).toBeTruthy();
+    expect(within(doc).getByText(/value=20000000000000000/)).toBeTruthy();
+    expect(fetchQuote).toHaveBeenCalledTimes(1);
+  });
+
+  it("sem cotação a segunda via continua com o valor em ETH e avisa a indisponibilidade", async () => {
+    render(withQuote(<BillStatement onClose={() => undefined} statement={buildStatement(big, [meter], network, 1_000n)} />, async () => { throw new Error("offline"); }));
+    const doc = screen.getByRole("article");
+    expect(await within(doc).findByText(/Equivalente em reais indisponível/)).toBeTruthy();
+    expect(within(doc).getAllByText("0.02 ETH").length).toBeGreaterThan(0);
+    expect(within(doc).queryByText(/≈ R\$/)).toBeNull();
+  });
+
+  it("tabela de cobranças mostra R$ como linha secundária, com aviso quando a cotação está desatualizada", async () => {
+    render(withQuote(<Bills bills={[big]} chainId={31337} onPay={() => undefined} onStatement={() => undefined} paying={false} wallet={null} />, async () => quote(20n * 60n)));
+    const row = screen.getAllByRole("row")[1];
+    expect(within(row).getByText("0.02 ETH")).toBeTruthy();
+    const brl = await within(row).findByText(/≈ R\$ 240,00/);
+    expect(brl.textContent).toContain("cotação desatualizada (há 20 min)");
+    expect(brl.getAttribute("title")).toMatch(/Cotação CoinGecko: R\$ 12\.000,00 por ETH, atualizada em .* \(desatualizada\)/);
   });
 });
 
@@ -112,6 +161,7 @@ describe("Bills (cliente)", () => {
       />
     );
     const rows = screen.getAllByRole("row").slice(1);
+    expect(within(rows[0]).getByText("03/2026")).toBeTruthy();
     expect(within(rows[0]).getByRole("button", { name: "Pagar" })).toBeTruthy();
     expect(within(rows[1]).queryByRole("button", { name: "Pagar" })).toBeNull();
     expect(within(rows[0]).getByRole("button", { name: "Segunda via" })).toBeTruthy();

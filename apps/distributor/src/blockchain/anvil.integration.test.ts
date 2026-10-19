@@ -46,7 +46,8 @@ describe("Anvil distributor integration", () => {
     expect(initial.meters.map((meter) => meter.readings.length)).toEqual([7, 6, 6]);
     // Seed: 12 faturas históricas pagas (ids 1..12) + 3 pendentes (13..15).
     expect(initial.bills.filter((bill) => bill.paid)).toHaveLength(12);
-    expect(initial.bills.filter((bill) => !bill.paid).map((bill) => bill.amountWei)).toEqual([13000n, 40500n, 27000n]);
+    // Tarifas do Seed: 81e9 e depois 86e9 wei/Wh (~R$ 0,98 e ~R$ 1,04/kWh na cotação de referência).
+    expect(initial.bills.filter((bill) => !bill.paid).map((bill) => bill.amountWei)).toEqual([158_000n * 81_000_000_000n, 184_000n * 86_000_000_000n, 218_000n * 86_000_000_000n]);
 
     const phases: string[] = [];
     let submittedHash: Hash | undefined;
@@ -69,7 +70,7 @@ describe("Anvil distributor integration", () => {
 
     const afterCreation = await loadRegistrySnapshot(publicClient, config);
     expect(afterCreation.bills).toHaveLength(16);
-    expect(afterCreation.bills[15].consumptionWh).toBe(250n);
+    expect(afterCreation.bills[15].consumptionWh).toBe(141_000n);
     expect(afterCreation.bills[15].paid).toBe(false);
 
     await expect(

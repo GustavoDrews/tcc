@@ -461,3 +461,10 @@ code, .ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
   .ui-dialog { box-shadow: none; width: 100%; }
   .ui-dialog-header button, .ui-dialog-footer, .ui-chart-data { display: none !important; }
 }
+
+/* Equivalente em R$ (informativo; o valor devido é sempre o em ETH) */
+.ui-brl { color: var(--muted); display: block; font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 400; }
+.ui-brl-stale { color: var(--warning-fg); }
+.ui-quote { display: grid; gap: 4px; font-size: 12.5px; }
+.ui-quote-amount { font-size: 18px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.ui-quote-stale [role="note"] { color: var(--warning-fg); font-weight: 600; }

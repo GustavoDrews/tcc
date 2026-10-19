@@ -1,5 +1,6 @@
 import type { Address, Hash } from "viem";
 import type { Bill, EnergyReading } from "@tcc/types/src/index";
+import { addMonths, monthId, monthOf, monthStart, type MonthKey } from "@tcc/ui";
 import { classifyFailure, type ClassifiedFailure } from "../blockchain/errors";
 import { createdBillId, type MeterView, type RegistryWrite, type WritePhase, type WriteResult } from "../blockchain/registry";
 
@@ -7,6 +8,7 @@ export type Ineligibility =
   | "no-customer"
   | "no-tariff"
   | "insufficient-readings"
+  | "no-reading-in-month"
   | "counter-decreased"
   | "zero-consumption"
   | "already-billed";
@@ -15,6 +17,7 @@ export const ineligibilityLabels: Record<Ineligibility, string> = {
   "no-customer": "Sem cliente associado",
   "no-tariff": "Tarifa não configurada",
   "insufficient-readings": "Sem leitura nova",
+  "no-reading-in-month": "Sem leitura no mês",
   "counter-decreased": "Contador diminuiu",
   "zero-consumption": "Consumo zero",
   "already-billed": "Período já cobrado"
@@ -27,6 +30,8 @@ export interface BillPlan {
   customer: Address | null;
   startIndex: bigint;
   endIndex: bigint;
+  // Mês de referência pedido (null = até a leitura mais recente).
+  month: MonthKey | null;
   start: EnergyReading | null;
   end: EnergyReading | null;
   consumptionWh: bigint | null;
@@ -37,24 +42,27 @@ export interface BillPlan {
   warnings: BillWarning[];
 }
 
-// Próximo período não faturado: da leitura final da última cobrança do medidor até a leitura mais recente.
+// Próximo período não faturado: da leitura final da última cobrança do medidor até a leitura mais recente ou,
+// com `month`, até a última leitura dentro do mês de referência (fuso America/Sao_Paulo).
 // Não recalcula a cobrança: só antecipa os reverts de createBill para não pedir assinaturas inúteis.
-export function planNextBill(view: MeterView, bills: readonly Bill[], tariffWeiPerWh: bigint): BillPlan {
+export function planNextBill(view: MeterView, bills: readonly Bill[], tariffWeiPerWh: bigint, month: MonthKey | null = null): BillPlan {
   const meterBills = bills.filter((bill) => bill.meterId === view.meter.id);
   const startIndex = meterBills.reduce((max, bill) => (bill.endReadingIndex > max ? bill.endReadingIndex : max), 0n);
-  const endIndex = BigInt(Math.max(0, view.readings.length - 1));
+  const lastIndex = month ? lastReadingIndexInMonth(view.readings, month) : view.readings.length - 1;
+  const endIndex = BigInt(Math.max(0, lastIndex));
   const start = view.readings[Number(startIndex)] ?? null;
-  const end = view.readings.length > 0 ? view.readings[view.readings.length - 1] : null;
+  const end = lastIndex >= 0 ? view.readings[lastIndex] : null;
   const warnings: BillWarning[] = [];
   if (!view.meter.active) warnings.push("inactive");
   if (view.meter.tamperDetected) warnings.push("tamper");
 
-  const base = { meterId: view.meter.id, customer: view.customer, startIndex, endIndex, start, end, warnings };
+  const base = { meterId: view.meter.id, customer: view.customer, startIndex, endIndex, month, start, end, warnings };
   const ineligible = (reason: Ineligibility, consumptionWh: bigint | null = null): BillPlan =>
     ({ ...base, consumptionWh, estimatedAmountWei: null, eligible: false, reason });
 
   if (!view.customer) return ineligible("no-customer");
   if (tariffWeiPerWh === 0n) return ineligible("no-tariff");
+  if (month && !end) return ineligible("no-reading-in-month");
   if (!start || !end || endIndex <= startIndex) return ineligible("insufficient-readings");
   if (end.energyWh < start.energyWh) return ineligible("counter-decreased");
   const consumptionWh = end.energyWh - start.energyWh;
@@ -63,6 +71,31 @@ export function planNextBill(view: MeterView, bills: readonly Bill[], tariffWeiP
     return ineligible("already-billed", consumptionWh);
   }
   return { ...base, consumptionWh, estimatedAmountWei: consumptionWh * tariffWeiPerWh, eligible: true };
+}
+
+function lastReadingIndexInMonth(readings: readonly EnergyReading[], month: MonthKey): number {
+  const from = monthStart(month);
+  const to = monthStart(addMonths(month, 1));
+  for (let index = readings.length - 1; index >= 0; index -= 1) {
+    if (readings[index].timestamp >= from && readings[index].timestamp < to) return index;
+  }
+  return -1;
+}
+
+// Meses com ao menos uma leitura, do mais recente ao mais antigo.
+export function referenceMonthOptions(meters: readonly MeterView[]): MonthKey[] {
+  const months = new Map<string, MonthKey>();
+  for (const view of meters) for (const reading of view.readings) {
+    const key = monthOf(reading.timestamp);
+    months.set(monthId(key), key);
+  }
+  return [...months.entries()].sort(([a], [b]) => (a < b ? 1 : -1)).map(([, key]) => key);
+}
+
+// Mês mais recente em que algum medidor tem período elegível; sem nenhum, o mês mais recente com leitura.
+export function defaultReferenceMonth(meters: readonly MeterView[], bills: readonly Bill[], tariffWeiPerWh: bigint): MonthKey | null {
+  const options = referenceMonthOptions(meters);
+  return options.find((month) => meters.some((view) => planNextBill(view, bills, tariffWeiPerWh, month).eligible)) ?? options[0] ?? null;
 }
 
 export type ItemStatus =
@@ -167,7 +200,7 @@ export async function prepareRetry(
       if (receipt === null) return item; // ainda sem resposta do nó: reenviar poderia duplicar
     }
     const view = fresh.meters.find((entry) => entry.meter.id === plan.meterId);
-    const replanned = view ? planNextBill(view, fresh.bills, fresh.tariffWeiPerWh) : null;
+    const replanned = view ? planNextBill(view, fresh.bills, fresh.tariffWeiPerWh, item.plan.month) : null;
     if (!replanned?.eligible || replanned.startIndex !== plan.startIndex || replanned.endIndex !== plan.endIndex) {
       return {
         plan,

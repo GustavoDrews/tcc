@@ -43,10 +43,10 @@ contract DemoScenarioTest is Test, SeedScript {
     }
 
     function test_ConsumptionComesFromOnChainReadings() public view {
-        assertEq(_consumption(1, 4, 5), 130);
-        assertEq(_consumption(1, 5, 6), 270);
-        assertEq(_consumption(2, 4, 5), 180);
-        assertEq(_consumption(3, 4, 5), 250);
+        assertEq(_consumption(1, 4, 5), 158_000);
+        assertEq(_consumption(1, 5, 6), 184_000);
+        assertEq(_consumption(2, 4, 5), 218_000);
+        assertEq(_consumption(3, 4, 5), 141_000);
     }
 
     function test_HistoricalBillsArePaidByTheirCustomers() public view {
@@ -55,7 +55,8 @@ contract DemoScenarioTest is Test, SeedScript {
             EnergyRegistry.Bill memory bill = registry.getBill(id);
             assertTrue(bill.paid);
             assertEq(bill.customer, clients[(id - 1) / 4]);
-            assertEq(bill.tariffWeiPerWh, 100);
+            assertEq(bill.tariffWeiPerWh, TARIFF_1_WEI_PER_WH);
+            assertEq(bill.amountWei, bill.consumptionWh * TARIFF_1_WEI_PER_WH);
         }
     }
 
@@ -63,12 +64,12 @@ contract DemoScenarioTest is Test, SeedScript {
         EnergyRegistry.Bill memory b1 = registry.getBill(13);
         EnergyRegistry.Bill memory b2 = registry.getBill(14);
         EnergyRegistry.Bill memory b3 = registry.getBill(15);
-        assertEq(b1.tariffWeiPerWh, 100);
-        assertEq(b1.amountWei, 13000);
-        assertEq(b2.tariffWeiPerWh, 150);
-        assertEq(b2.amountWei, 40500);
-        assertEq(b3.consumptionWh, 180);
-        assertEq(b3.amountWei, 27000);
+        assertEq(b1.tariffWeiPerWh, TARIFF_1_WEI_PER_WH);
+        assertEq(b1.amountWei, 0.012798 ether);
+        assertEq(b2.tariffWeiPerWh, TARIFF_2_WEI_PER_WH);
+        assertEq(b2.amountWei, 0.015824 ether);
+        assertEq(b3.consumptionWh, 218_000);
+        assertEq(b3.amountWei, 0.018748 ether);
         assertEq(b1.customer, DEFAULT_CLIENT_A);
         assertEq(b3.customer, DEFAULT_CLIENT_B);
         assertFalse(b1.paid || b2.paid || b3.paid);
@@ -77,11 +78,11 @@ contract DemoScenarioTest is Test, SeedScript {
 
     function test_ChangingTariffDoesNotAlterExistingBills() public {
         registry.setTariff(999);
-        assertEq(registry.getBill(13).tariffWeiPerWh, 100);
-        assertEq(registry.getBill(13).amountWei, 13000);
+        assertEq(registry.getBill(13).tariffWeiPerWh, TARIFF_1_WEI_PER_WH);
+        assertEq(registry.getBill(13).amountWei, 0.012798 ether);
         registry.createBill(3, 4, 5, block.timestamp + 1 days);
         assertEq(registry.getBill(16).tariffWeiPerWh, 999);
-        assertEq(registry.getBill(16).amountWei, 250 * 999);
+        assertEq(registry.getBill(16).amountWei, 141_000 * 999);
     }
 
     function test_DuplicateBillReverts() public {
@@ -106,11 +107,11 @@ contract DemoScenarioTest is Test, SeedScript {
         vm.deal(DEFAULT_CLIENT_A, 1 ether);
         uint256 ownerBefore = address(this).balance;
         vm.expectEmit(true, true, true, true);
-        emit BillPaid(13, 1, DEFAULT_CLIENT_A, 13000, block.timestamp);
+        emit BillPaid(13, 1, DEFAULT_CLIENT_A, 0.012798 ether, block.timestamp);
         vm.prank(DEFAULT_CLIENT_A);
-        registry.payBill{value: 13000}(13);
+        registry.payBill{value: 0.012798 ether}(13);
         assertTrue(registry.getBill(13).paid);
-        assertEq(address(this).balance, ownerBefore + 13000);
+        assertEq(address(this).balance, ownerBefore + 0.012798 ether);
         assertFalse(registry.getBill(14).paid);
     }
 }

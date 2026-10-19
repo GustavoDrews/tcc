@@ -2,6 +2,7 @@ import type { Bill } from "@tcc/types/src/index";
 import { FileText, Receipt } from "lucide-react";
 import {
   Badge,
+  BrlEquivalent,
   Button,
   DataTable,
   EmptyState,
@@ -13,6 +14,7 @@ import {
   formatEth,
   formatValue,
   formatKwh,
+  formatReferenceMonth,
   nowSeconds,
   type Column
 } from "@tcc/ui";
@@ -33,9 +35,9 @@ export function Bills({ bills, wallet, chainId, paying, onPay, onStatement }: Bi
   const columns: Array<Column<Bill>> = [
     { key: "id", header: "Cobrança", render: (bill) => <strong>#{bill.id.toString()}</strong>, sortValue: (bill) => bill.id },
     { key: "meter", header: "Medidor", priority: "low", render: (bill) => `#${bill.meterId}`, sortValue: (bill) => bill.meterId },
-    { key: "period", header: "Período", render: (bill) => `${formatDay(bill.periodStart)} – ${formatDay(bill.periodEnd)}`, sortValue: (bill) => bill.periodEnd },
+    { key: "reference", header: "Referência", render: (bill) => <span title={`${formatDay(bill.periodStart)} – ${formatDay(bill.periodEnd)}`}>{formatReferenceMonth(bill.periodEnd)}</span>, sortValue: (bill) => bill.periodEnd },
     { key: "consumption", header: "Consumo", align: "end", render: (bill) => formatKwh(bill.consumptionWh), sortValue: (bill) => bill.consumptionWh },
-    { key: "amount", header: "Valor", align: "end", render: (bill) => <span title={formatEth(bill.amountWei)}>{formatValue(bill.amountWei)}</span>, sortValue: (bill) => bill.amountWei },
+    { key: "amount", header: "Valor", align: "end", render: (bill) => <><span title={formatEth(bill.amountWei)}>{formatValue(bill.amountWei)}</span><BrlEquivalent amountWei={bill.amountWei} /></>, sortValue: (bill) => bill.amountWei },
     { key: "due", header: "Vencimento", render: (bill) => formatDay(bill.dueDate), sortValue: (bill) => bill.dueDate },
     {
       key: "status",
@@ -65,7 +67,7 @@ export function Bills({ bills, wallet, chainId, paying, onPay, onStatement }: Bi
   return (
     <>
       <PageHeader
-        description="Cobranças vinculadas à sua carteira. O pagamento é feito em ETH, no valor exato da cobrança."
+        description="Cobranças vinculadas à sua carteira. O pagamento é feito em ETH, no valor exato da cobrança; o equivalente em R$ é apenas informativo."
         title="Cobranças"
       />
       <Section flush>

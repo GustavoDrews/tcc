@@ -270,7 +270,7 @@ Depois disso, leituras com `tamperDetected = false` são rejeitadas. O sensor f�
 
 ### Seed local
 
-`script/Seed.s.sol` é exclusivo para Anvil local. Em uma implantação vazia, autoriza temporariamente a carteira administrativa como Oracle, registra firmware e 3 medidores, associa as contas Anvil 1–3 (clientes A, B, C), publica leituras acumulativas e cria 3 cobranças pendentes (tarifa 100 e depois 150 wei/Wh). `test/DemoScenario.t.sol` valida o cenário. Não usar em rede pública.
+`script/Seed.s.sol` é exclusivo para Anvil local. Em uma implantação vazia, autoriza temporariamente a carteira administrativa como Oracle, registra firmware e 3 medidores, associa as contas Anvil 1–3 (clientes A, B, C), publica leituras acumulativas e cria 3 cobranças pendentes. Consumo mensal residencial (~130–220 kWh) e tarifas de 81×10⁹ e depois 86×10⁹ wei/Wh, que equivalem a ~R$ 0,98 e ~R$ 1,04/kWh com o ETH a ~R$ 12.100 (out/2026). A referência em R$ é só de demonstração: o contrato guarda wei/Wh, e o equivalente varia com a cotação. `test/DemoScenario.t.sol` valida o cenário. Não usar em rede pública.
 
 ## Eventos
 

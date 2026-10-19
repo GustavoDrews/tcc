@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getAddress, isAddress, type Address, type Hash } from "viem";
 import { Activity, Cpu, Gauge, LayoutDashboard, Receipt, RefreshCw, Wallet } from "lucide-react";
-import { Button, Notice, TxStatus, formatAddress, isTransactionInFlight, type TransactionState } from "@tcc/ui";
+import { Button, LumenMark, Notice, TxStatus, formatAddress, isTransactionInFlight, type TransactionState } from "@tcc/ui";
 import { createRegistryPublicClient } from "./blockchain/clients";
 import { resolveBlockchainConfig, type BlockchainConfig } from "./blockchain/config";
 import { classifyFailure } from "./blockchain/errors";
@@ -204,8 +204,8 @@ export default function App() {
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark" aria-hidden><Gauge size={18} /></span>
-          <div><strong>Gestão de Energia</strong><span>Distribuidora</span></div>
+          <LumenMark size={32} variant="distributor" />
+          <div><strong>Lumen</strong><span>Distribuidora</span></div>
         </div>
         <nav aria-label="Navegação principal">
           {navigation.map(({ id, label, icon: Icon }) => (

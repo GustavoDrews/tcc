@@ -119,13 +119,13 @@ Instruções completas de execução, certificados e troubleshooting: [`docker/R
 
 ## 7. Client
 
-Client consulta medidores associados à carteira, leituras, consumo e cobranças; pagamentos são enviados pela carteira conectada. Não há backend próprio nem banco de dados. O app usa a chain ID `31337` e endereço do contrato fornecidos no build.
+Client consulta medidores associados à carteira, leituras, consumo e cobranças; pagamentos são enviados pela carteira conectada. Valores de cobrança aparecem em ETH (valor devido) com um equivalente informativo em R$ pela cotação pública do CoinGecko ([`packages/ui/README.md`](packages/ui/README.md#cotação-ethbrl-equivalente-informativo)). Não há backend próprio nem banco de dados. O app usa a chain ID `31337` e endereço do contrato fornecidos no build.
 
 Para desenvolvimento isolado, siga [`apps/client/README.md`](apps/client/README.md), configure `VITE_ANVIL_RPC_URL` e `VITE_ENERGY_REGISTRY_ADDRESS`, então execute `npm ci`, `npm test`, `npm run build` e `npm run dev` em `apps/client/`. Builds Docker recebem a configuração por argumentos `VITE_*`.
 
 ## 8. Distributor
 
-Distributor lê e administra medidores, dispositivos, firmware, tarifas e cobranças por meio do contrato e da carteira conectada. A UI não substitui autorização: `EnergyRegistry` valida o owner e as regras on-chain.
+Distributor lê e administra medidores, dispositivos, firmware, tarifas e cobranças por meio do contrato e da carteira conectada. A UI não substitui autorização: `EnergyRegistry` valida o owner e as regras on-chain. Totais e cobranças mostram o equivalente informativo em R$; a tarifa e as cobranças continuam em wei/ETH.
 
 Desenvolvimento isolado e testes: [`apps/distributor/README.md`](apps/distributor/README.md). No Compose local, a aplicação fica na porta `5174`.
 
