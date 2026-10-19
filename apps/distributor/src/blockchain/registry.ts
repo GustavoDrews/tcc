@@ -4,10 +4,13 @@ import {
   createRegistryPublicClient
 } from "./clients";
 import type { BlockchainConfig } from "./config";
-import type { Address, Hash, Hex } from "viem";
+import type { Address, Hash, Hex, TransactionReceipt } from "viem";
 import type { InjectedProvider } from "../types/window";
-import { createWalletClient, custom } from "viem";
+import { createWalletClient, custom, parseEventLogs } from "viem";
 import { anvil } from "viem/chains";
+import { TransactionOutcomeUnknownError, TransactionRevertedError } from "./errors";
+
+type PublicClient = ReturnType<typeof createRegistryPublicClient>;
 
 export interface MeterView {
   meter: Meter;
@@ -21,12 +24,14 @@ export interface RegistrySnapshot {
   tariffWeiPerWh: bigint;
   meters: MeterView[];
   bills: Bill[];
+  firmwareCatalog: FirmwareCatalog;
 }
 
 export type RegistryWrite =
   | { functionName: "registerMeter"; args: readonly [Hex, Hex] }
   | { functionName: "activateMeter" | "deactivateMeter"; args: readonly [bigint] }
   | { functionName: "setMeterCustomer"; args: readonly [bigint, Address] }
+  | { functionName: "setMeterFirmware"; args: readonly [bigint, bigint] }
   | { functionName: "setTariff"; args: readonly [bigint] }
   | {
       functionName: "createBill";
@@ -34,7 +39,7 @@ export type RegistryWrite =
     };
 
 export async function loadRegistrySnapshot(
-  publicClient: ReturnType<typeof createRegistryPublicClient>,
+  publicClient: PublicClient,
   config: BlockchainConfig
 ): Promise<RegistrySnapshot> {
   const [ownerValue, nextMeterIdValue, tariffValue] = await Promise.all([
@@ -145,88 +150,117 @@ export async function loadRegistrySnapshot(
     )
   );
 
-  return { owner, tariffWeiPerWh: tariffWeiPerWh as bigint, meters, bills };
+  const firmwareCatalog = await loadFirmwareCatalog(publicClient, config);
+  return { owner, tariffWeiPerWh, meters, bills, firmwareCatalog };
 }
 
+export interface FirmwareCatalog {
+  all: Firmware[];
+  authorized: Firmware[];
+}
+
+// getFirmwareVersions devolve também versões revogadas; só as autorizadas podem ser atribuídas.
+export async function loadFirmwareCatalog(
+  publicClient: Pick<PublicClient, "readContract">,
+  config: BlockchainConfig
+): Promise<FirmwareCatalog> {
+  const versions = await publicClient.readContract({
+    address: config.registryAddress,
+    abi: energyRegistryAbi,
+    functionName: "getFirmwareVersions"
+  }) as bigint[];
+  const all = await Promise.all(versions.map((version) =>
+    publicClient.readContract({
+      address: config.registryAddress,
+      abi: energyRegistryAbi,
+      functionName: "getFirmware",
+      args: [version]
+    }) as Promise<Firmware>
+  ));
+  return { all, authorized: all.filter((firmware) => firmware.authorized) };
+}
+
+export interface WriteResult {
+  hash: Hash;
+  receipt: TransactionReceipt;
+}
+
+export type WritePhase =
+  | { phase: "preparing" }
+  | { phase: "awaiting-wallet" }
+  | { phase: "submitted"; hash: Hash }
+  | { phase: "confirming"; hash: Hash };
+
+// Simula antes de pedir assinatura (erros do contrato chegam decodificados), envia e só retorna com receipt success.
 export async function submitRegistryWrite(
-  publicClient: ReturnType<typeof createRegistryPublicClient>,
+  publicClient: PublicClient,
   config: BlockchainConfig,
   account: Address,
   provider: InjectedProvider,
   action: RegistryWrite,
-  onSubmitted: (hash: Hash) => void,
-  onConfirming: () => void
-): Promise<Hash> {
+  onPhase: (phase: WritePhase) => void = () => undefined
+): Promise<WriteResult> {
   const walletClient = createWalletClient({
     account,
     chain: anvil,
     transport: custom(provider)
   });
-  let hash: Hash;
 
-  switch (action.functionName) {
-    case "registerMeter": {
-      const { request } = await publicClient.simulateContract({
-        address: config.registryAddress,
-        abi: energyRegistryAbi,
-        functionName: action.functionName,
-        args: action.args,
-        account
-      });
-      hash = await walletClient.writeContract(request);
-      break;
-    }
-    case "activateMeter":
-    case "deactivateMeter": {
-      const { request } = await publicClient.simulateContract({
-        address: config.registryAddress,
-        abi: energyRegistryAbi,
-        functionName: action.functionName,
-        args: action.args,
-        account
-      });
-      hash = await walletClient.writeContract(request);
-      break;
-    }
-    case "setMeterCustomer": {
-      const { request } = await publicClient.simulateContract({
-        address: config.registryAddress,
-        abi: energyRegistryAbi,
-        functionName: action.functionName,
-        args: action.args,
-        account
-      });
-      hash = await walletClient.writeContract(request);
-      break;
-    }
-    case "setTariff": {
-      const { request } = await publicClient.simulateContract({
-        address: config.registryAddress,
-        abi: energyRegistryAbi,
-        functionName: action.functionName,
-        args: action.args,
-        account
-      });
-      hash = await walletClient.writeContract(request);
-      break;
-    }
-    case "createBill": {
-      const { request } = await publicClient.simulateContract({
-        address: config.registryAddress,
-        abi: energyRegistryAbi,
-        functionName: action.functionName,
-        args: action.args,
-        account
-      });
-      hash = await walletClient.writeContract(request);
-      break;
-    }
+  onPhase({ phase: "preparing" });
+  const { request } = await publicClient.simulateContract({
+    address: config.registryAddress,
+    abi: energyRegistryAbi,
+    functionName: action.functionName,
+    args: action.args,
+    account
+  });
+  onPhase({ phase: "awaiting-wallet" });
+  const hash = await walletClient.writeContract(request);
+  onPhase({ phase: "submitted", hash });
+  onPhase({ phase: "confirming", hash });
+
+  let receipt: TransactionReceipt;
+  try {
+    receipt = await publicClient.waitForTransactionReceipt({ hash });
+  } catch (error) {
+    throw new TransactionOutcomeUnknownError(hash, error);
   }
-  onSubmitted(hash);
-  onConfirming();
-  const receipt = await publicClient.waitForTransactionReceipt({ hash });
-  if (receipt.status !== "success") {
-    throw new Error(`A transação foi revertida: ${hash}`);
+  if (receipt.status !== "success") throw new TransactionRevertedError(hash);
+  return { hash, receipt };
+}
+
+// Usado antes de repetir uma operação de resultado desconhecido: nunca reenviar sem saber se a anterior entrou.
+export async function findReceipt(publicClient: PublicClient, hash: Hash): Promise<TransactionReceipt | null> {
+  try {
+    return await publicClient.getTransactionReceipt({ hash });
+  } catch {
+    return null;
   }
-  return hash;
+}
+
+export function registeredMeterId(receipt: TransactionReceipt): bigint {
+  const [event] = parseEventLogs({ abi: energyRegistryAbi, eventName: "MeterRegistered", logs: receipt.logs });
+  const meterId = (event?.args as { meterId?: bigint } | undefined)?.meterId;
+  if (meterId === undefined) throw new Error("O receipt não contém o evento MeterRegistered.");
+  return meterId;
+}
+
+export function createdBillId(receipt: TransactionReceipt): bigint {
+  const [event] = parseEventLogs({ abi: energyRegistryAbi, eventName: "BillCreated", logs: receipt.logs });
+  const billId = (event?.args as { billId?: bigint } | undefined)?.billId;
+  if (billId === undefined) throw new Error("O receipt não contém o evento BillCreated.");
+  return billId;
+}
+
+// Estado mínimo usado para retomar o cadastro sem repetir etapas já aplicadas on-chain.
+export async function readMeterState(
+  publicClient: Pick<PublicClient, "readContract">,
+  config: BlockchainConfig,
+  meterId: bigint
+): Promise<{ firmwareVersion: bigint; customer: Address | null }> {
+  const [meter, customer] = await Promise.all([
+    publicClient.readContract({ address: config.registryAddress, abi: energyRegistryAbi, functionName: "getMeter", args: [meterId] }) as Promise<Meter>,
+    publicClient.readContract({ address: config.registryAddress, abi: energyRegistryAbi, functionName: "customerForMeter", args: [meterId] }) as Promise<Address>
+  ]);
+  return { firmwareVersion: meter.firmwareVersion, customer: /^0x0{40}$/i.test(customer) ? null : customer };
 }

@@ -1,7 +1,23 @@
 import type { Bill } from "@tcc/types/src/index";
-import type { ConnectedWallet } from "../blockchain/wallet";
+import { FileText, Receipt } from "lucide-react";
+import {
+  Badge,
+  Button,
+  DataTable,
+  EmptyState,
+  PageHeader,
+  Section,
+  billState,
+  billStateLabels,
+  formatDay,
+  formatEth,
+  formatValue,
+  formatKwh,
+  nowSeconds,
+  type Column
+} from "@tcc/ui";
 import { canOfferPayment } from "../blockchain/customer";
-import { formatDate, formatEth, formatWei } from "../utils/format";
+import type { ConnectedWallet } from "../blockchain/wallet";
 
 interface BillsProps {
   bills: Bill[];
@@ -9,55 +25,67 @@ interface BillsProps {
   chainId: number;
   paying: boolean;
   onPay: (bill: Bill) => void;
+  onStatement: (bill: Bill) => void;
 }
 
-export function Bills({ bills, wallet, chainId, paying, onPay }: BillsProps) {
+export function Bills({ bills, wallet, chainId, paying, onPay, onStatement }: BillsProps) {
+  const now = nowSeconds();
+  const columns: Array<Column<Bill>> = [
+    { key: "id", header: "Cobrança", render: (bill) => <strong>#{bill.id.toString()}</strong>, sortValue: (bill) => bill.id },
+    { key: "meter", header: "Medidor", priority: "low", render: (bill) => `#${bill.meterId}`, sortValue: (bill) => bill.meterId },
+    { key: "period", header: "Período", render: (bill) => `${formatDay(bill.periodStart)} – ${formatDay(bill.periodEnd)}`, sortValue: (bill) => bill.periodEnd },
+    { key: "consumption", header: "Consumo", align: "end", render: (bill) => formatKwh(bill.consumptionWh), sortValue: (bill) => bill.consumptionWh },
+    { key: "amount", header: "Valor", align: "end", render: (bill) => <span title={formatEth(bill.amountWei)}>{formatValue(bill.amountWei)}</span>, sortValue: (bill) => bill.amountWei },
+    { key: "due", header: "Vencimento", render: (bill) => formatDay(bill.dueDate), sortValue: (bill) => bill.dueDate },
+    {
+      key: "status",
+      header: "Status",
+      render: (bill) => {
+        const state = billStateLabels[billState(bill, now)];
+        return <Badge tone={state.tone}>{state.label}</Badge>;
+      },
+      sortValue: (bill) => billState(bill, now)
+    },
+    {
+      key: "actions",
+      header: "",
+      render: (bill) => (
+        <div className="row-actions">
+          <Button icon={<FileText aria-hidden size={14} />} onClick={() => onStatement(bill)} size="sm" variant="ghost">Segunda via</Button>
+          {!bill.paid && (
+            <Button disabled={paying || !canOfferPayment(bill, wallet, chainId)} onClick={() => onPay(bill)} size="sm" variant="primary">
+              Pagar
+            </Button>
+          )}
+        </div>
+      )
+    }
+  ];
+
   return (
     <>
-      <div className="page-heading">
-        <div><p className="eyebrow">Registro on-chain</p><h1>Cobranças</h1></div>
-      </div>
-      <section className="panel table-panel">
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr><th>ID</th><th>Medidor</th><th>Período</th><th>Consumo</th><th>Tarifa da cobrança</th><th>Valor</th><th>Vencimento</th><th>Status</th><th></th></tr>
-            </thead>
-            <tbody>
-              {bills.map((bill) => (
-                <tr key={bill.id.toString()}>
-                  <td>#{bill.id.toString()}</td>
-                  <td>#{bill.meterId.toString()}</td>
-                  <td>{formatDate(bill.periodStart)} – {formatDate(bill.periodEnd)}</td>
-                  <td>{bill.consumptionWh.toString()} Wh</td>
-                  <td>{bill.tariffWeiPerWh.toString()} wei/Wh</td>
-                  <td>{formatWei(bill.amountWei)}<br /><small className="muted">{formatEth(bill.amountWei)}</small></td>
-                  <td>{formatDate(bill.dueDate)}</td>
-                  <td>
-                    <span className={`status-pill ${bill.paid ? "status-good" : "status-pending"}`}>{bill.paid ? "Paga" : "Pendente"}</span>
-                    {bill.paid && <><br /><small className="muted">{formatWei(bill.amountWei)} em {formatDate(bill.paidAt)}</small></>}
-                  </td>
-                  <td>
-                    {!bill.paid && (
-                      <button
-                        className="button button-primary button-small"
-                        disabled={paying || !canOfferPayment(bill, wallet, chainId)}
-                        onClick={() => onPay(bill)}
-                      >
-                        Pagar
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {bills.length === 0 && <tr><td className="empty-cell" colSpan={9}>Nenhuma cobrança encontrada.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </section>
-      <p className="small-note">
-        Pagamento em ETH nativo (fictício, rede Anvil local) com o valor exato da cobrança. O contrato valida
-        cliente, valor e estado; a cobrança só aparece como paga após confirmação on-chain.
+      <PageHeader
+        description="Cobranças registradas no contrato para esta carteira. O pagamento é feito em ETH (rede local de demonstração) com o valor exato da cobrança."
+        title="Cobranças"
+      />
+      <Section flush>
+        <DataTable
+          caption="Minhas cobranças"
+          columns={columns}
+          empty={<EmptyState icon={<Receipt size={20} />} title="Nenhuma cobrança para esta carteira" />}
+          filter={{
+            label: "Status",
+            options: [{ value: "pending", label: "Em aberto" }, { value: "overdue", label: "Vencidas" }, { value: "paid", label: "Pagas" }],
+            predicate: (bill, value) => billState(bill, now) === value
+          }}
+          initialSort={{ key: "id", direction: "desc" }}
+          rowKey={(bill) => bill.id.toString()}
+          rows={bills}
+        />
+      </Section>
+      <p className="footnote">
+        O contrato valida cliente, valor e estado no pagamento; a cobrança só aparece como paga após confirmação on-chain.
+        “Vencida” é indicado pela interface quando a data passa; o contrato continua aceitando o pagamento.
       </p>
     </>
   );

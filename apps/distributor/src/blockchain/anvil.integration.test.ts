@@ -43,29 +43,34 @@ describe("Anvil distributor integration", () => {
     const publicClient = createRegistryPublicClient(config);
     const initial = await loadRegistrySnapshot(publicClient, config);
     expect(initial.meters).toHaveLength(3);
-    expect(initial.meters.map((meter) => meter.readings.length)).toEqual([3, 2, 2]);
-    expect(initial.bills.map((bill) => bill.amountWei)).toEqual([13000n, 40500n, 27000n]);
-    expect(initial.bills.every((bill) => !bill.paid)).toBe(true);
+    expect(initial.meters.map((meter) => meter.readings.length)).toEqual([7, 6, 6]);
+    // Seed: 12 faturas históricas pagas (ids 1..12) + 3 pendentes (13..15).
+    expect(initial.bills.filter((bill) => bill.paid)).toHaveLength(12);
+    expect(initial.bills.filter((bill) => !bill.paid).map((bill) => bill.amountWei)).toEqual([13000n, 40500n, 27000n]);
 
+    const phases: string[] = [];
     let submittedHash: Hash | undefined;
-    let confirmed = false;
     const dueDate = BigInt(Math.floor(Date.now() / 1000) + 86400);
-    await submitRegistryWrite(
+    const result = await submitRegistryWrite(
       publicClient,
       config,
       initial.owner,
       createAnvilProvider(),
-      { functionName: "createBill", args: [3n, 0n, 1n, dueDate] },
-      (hash) => { submittedHash = hash; },
-      () => { confirmed = true; }
+      { functionName: "createBill", args: [3n, 4n, 5n, dueDate] },
+      (phase) => {
+        phases.push(phase.phase);
+        if ("hash" in phase) submittedHash = phase.hash;
+      }
     );
     expect(submittedHash).toMatch(/^0x[0-9a-f]{64}$/i);
-    expect(confirmed).toBe(true);
+    expect(result.hash).toBe(submittedHash);
+    expect(result.receipt.status).toBe("success");
+    expect(phases).toEqual(["preparing", "awaiting-wallet", "submitted", "confirming"]);
 
     const afterCreation = await loadRegistrySnapshot(publicClient, config);
-    expect(afterCreation.bills).toHaveLength(4);
-    expect(afterCreation.bills[3].consumptionWh).toBe(250n);
-    expect(afterCreation.bills[3].paid).toBe(false);
+    expect(afterCreation.bills).toHaveLength(16);
+    expect(afterCreation.bills[15].consumptionWh).toBe(250n);
+    expect(afterCreation.bills[15].paid).toBe(false);
 
     await expect(
       submitRegistryWrite(
@@ -73,9 +78,7 @@ describe("Anvil distributor integration", () => {
         config,
         "0x000000000000000000000000000000000000dEaD",
         createAnvilProvider(),
-        { functionName: "setTariff", args: [2n] },
-        () => undefined,
-        () => undefined
+        { functionName: "setTariff", args: [2n] }
       )
     ).rejects.toThrow();
   });

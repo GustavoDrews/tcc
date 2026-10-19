@@ -1,172 +1,272 @@
 import { useState, type FormEvent } from "react";
-import type { EnergyReading } from "@tcc/types/src/index";
-import type { MeterView } from "../blockchain/registry";
-import { formatAddress, formatBytes32, formatDate } from "../utils/format";
+import { Gauge, Plus, Wrench } from "lucide-react";
+import {
+  Badge,
+  Button,
+  DataTable,
+  Dialog,
+  EmptyState,
+  Field,
+  KeyValueList,
+  Notice,
+  PageHeader,
+  Section,
+  bytes32ToText,
+  formatAddress,
+  formatBytes32,
+  formatDate,
+  formatKwh,
+  formatMilli,
+  type Column
+} from "@tcc/ui";
+import type { AdminActions } from "../App";
+import type { MeterView, RegistrySnapshot } from "../blockchain/registry";
+import { MeterWizard } from "../components/MeterWizard";
+import { issueExplanations, issueLabels, meterStatus, needsConfiguration, statusSummary } from "../meters/meterStatus";
 
 interface MetersProps {
   meters: MeterView[];
+  snapshot: RegistrySnapshot | null;
+  actions: AdminActions;
   disabled: boolean;
-  onRegister: (deviceId: string, deviceIdentity: string) => void;
+  loading: boolean;
   onAssociate: (meterId: bigint, customer: string) => void;
   onSetActive: (meterId: bigint, active: boolean) => void;
 }
 
-function ReadingDetails({ reading }: { reading: EnergyReading }) {
-  return (
-    <div className="reading-details">
-      <div><span>Horário</span><strong>{formatDate(reading.timestamp)}</strong></div>
-      <div><span>Energia</span><strong>{reading.energyWh.toString()} Wh</strong></div>
-      <div><span>Potência ativa</span><strong>{reading.activePowerMw.toString()} mW</strong></div>
-      <div><span>Tensão</span><strong>{reading.voltageMv.toString()} mV</strong></div>
-      <div><span>Corrente</span><strong>{reading.currentMa.toString()} mA</strong></div>
-      <div><span>Fator de potência</span><strong>{reading.powerFactor.toString()} / 1000</strong></div>
-      <div><span>Tamper</span><strong>{reading.tamperDetected ? "Detectado" : "Normal"}</strong></div>
-    </div>
-  );
+export function deviceLabel(view: MeterView): string {
+  return bytes32ToText(view.meter.deviceId) ?? formatBytes32(view.meter.deviceId);
 }
 
-function CustomerAssociation({
-  meter,
-  disabled,
-  onAssociate
-}: {
-  meter: MeterView;
-  disabled: boolean;
-  onAssociate: (meterId: bigint, customer: string) => void;
-}) {
-  const [customer, setCustomer] = useState(meter.customer ?? "");
+const statusFilterOptions = [
+  { value: "operational", label: "Operacionais" },
+  { value: "configuration", label: "Pendentes de configuração" },
+  { value: "enrollment", label: "Aguardando enrollment" },
+  { value: "inactive", label: "Inativos" },
+  { value: "tamper", label: "Com tamper" }
+];
 
-  return (
-    <form
-      className="inline-form"
-      onSubmit={(event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
-        onAssociate(meter.meter.id, customer);
-      }}
-    >
-      <input
-        aria-label={`Carteira do cliente do medidor ${meter.meter.id.toString()}`}
-        autoComplete="off"
-        placeholder="0x… carteira do cliente"
-        value={customer}
-        onChange={(event) => setCustomer(event.target.value)}
-      />
-      <button className="button button-small button-secondary" disabled={disabled || !customer.trim()}>
-        Associar
-      </button>
-    </form>
-  );
-}
+export function Meters({ meters, snapshot, actions, disabled, loading, onAssociate, onSetActive }: MetersProps) {
+  const [wizard, setWizard] = useState<{ open: boolean; resume: MeterView | null }>({ open: false, resume: null });
+  const [detailId, setDetailId] = useState<bigint | null>(null);
+  const detail = meters.find((view) => view.meter.id === detailId) ?? null;
 
-export function Meters({
-  meters,
-  disabled,
-  onRegister,
-  onAssociate,
-  onSetActive
-}: MetersProps) {
-  const [deviceId, setDeviceId] = useState("");
-  const [deviceIdentity, setDeviceIdentity] = useState("");
-  const [selectedMeterId, setSelectedMeterId] = useState("");
-  const selected = meters.find(({ meter }) => meter.id.toString() === selectedMeterId);
+  const columns: Array<Column<MeterView>> = [
+    { key: "id", header: "ID", render: (view) => <strong>#{view.meter.id.toString()}</strong>, sortValue: (view) => view.meter.id },
+    { key: "device", header: "Device ID", render: (view) => <code>{deviceLabel(view)}</code>, sortValue: deviceLabel },
+    {
+      key: "status",
+      header: "Status",
+      render: (view) => {
+        const status = meterStatus(view);
+        const summary = statusSummary(status);
+        return <Badge title={status.issues.map((issue) => issueLabels[issue]).join(" · ")} tone={summary.tone}>{summary.label}</Badge>;
+      },
+      sortValue: (view) => statusSummary(meterStatus(view)).label
+    },
+    { key: "customer", header: "Cliente", render: (view) => view.customer ? <code title={view.customer}>{formatAddress(view.customer)}</code> : <span className="ui-muted">Não associado</span>, sortValue: (view) => view.customer ?? "" },
+    { key: "firmware", header: "Firmware", priority: "low", render: (view) => view.firmware ? `v${view.firmware.version}` : <span className="ui-muted">—</span>, sortValue: (view) => view.meter.firmwareVersion },
+    { key: "energy", header: "Contador", align: "end", priority: "low", render: (view) => view.readings.length ? formatKwh(view.readings[view.readings.length - 1].energyWh) : <span className="ui-muted">—</span>, sortValue: (view) => view.readings.at(-1)?.energyWh ?? null },
+    { key: "last", header: "Última leitura", priority: "low", render: (view) => view.readings.length ? formatDate(view.readings[view.readings.length - 1].timestamp) : <span className="ui-muted">Sem leitura</span>, sortValue: (view) => view.readings.at(-1)?.timestamp ?? null },
+    {
+      key: "actions",
+      header: "",
+      render: (view) => needsConfiguration(meterStatus(view)) ? (
+        <Button disabled={disabled || !snapshot} icon={<Wrench aria-hidden size={14} />} onClick={() => setWizard({ open: true, resume: view })} size="sm">
+          Concluir configuração
+        </Button>
+      ) : (
+        <Button onClick={() => setDetailId(view.meter.id)} size="sm" variant="ghost">Detalhes</Button>
+      )
+    }
+  ];
 
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <p className="eyebrow">Cadastro e gestão</p>
-          <h1>Medidores</h1>
-        </div>
-      </div>
-      <section className="panel">
-        <div className="section-heading">
-          <div><p className="eyebrow">Ação administrativa</p><h2>Registrar medidor</h2></div>
-        </div>
-        <form
-          className="form-grid form-grid-register"
-          onSubmit={(event: FormEvent<HTMLFormElement>) => {
-            event.preventDefault();
-            onRegister(deviceId.trim(), deviceIdentity.trim());
+      <PageHeader
+        actions={
+          <Button disabled={disabled || !snapshot} icon={<Plus aria-hidden size={16} />} onClick={() => setWizard({ open: true, resume: null })} variant="primary">
+            Cadastrar medidor
+          </Button>
+        }
+        description="Medidores registrados no contrato, com identidade, firmware e associação ao cliente."
+        title="Medidores"
+      />
+      <Section flush>
+        <DataTable
+          caption="Medidores registrados"
+          columns={columns}
+          empty={
+            <EmptyState icon={<Gauge size={20} />} title={loading ? "Carregando medidores…" : "Nenhum medidor registrado"}>
+              {loading ? null : "Cadastre o primeiro medidor para começar a receber leituras."}
+            </EmptyState>
+          }
+          filter={{
+            label: "Status",
+            options: statusFilterOptions,
+            predicate: (view, value) => {
+              const status = meterStatus(view);
+              if (value === "operational") return status.operational;
+              if (value === "configuration") return needsConfiguration(status);
+              if (value === "enrollment") return status.issues.includes("awaiting-enrollment");
+              if (value === "inactive") return status.issues.includes("inactive");
+              return status.tamper;
+            }
           }}
-        >
-          <label>
-            Device ID
-            <input maxLength={32} required value={deviceId} onChange={(event) => setDeviceId(event.target.value)} />
-          </label>
-          <label>
-            Identidade do dispositivo
-            <input maxLength={32} required value={deviceIdentity} onChange={(event) => setDeviceIdentity(event.target.value)} />
-          </label>
-          <button className="button button-primary" disabled={disabled}>Registrar</button>
-        </form>
-        <p className="small-note">Identificadores são gravados como bytes32 UTF-8, limitados a 32 bytes.</p>
-      </section>
+          initialSort={{ key: "id", direction: "asc" }}
+          onRowClick={(view) => setDetailId(view.meter.id)}
+          rowKey={(view) => view.meter.id.toString()}
+          rows={meters}
+          search={{ placeholder: "Buscar por ID, Device ID ou cliente", text: (view) => `#${view.meter.id} ${deviceLabel(view)} ${view.customer ?? ""}` }}
+        />
+      </Section>
 
-      <section className="panel table-panel">
-        <div className="section-heading"><div><p className="eyebrow">Estado do contrato</p><h2>Medidores registrados</h2></div></div>
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr><th>ID</th><th>Device ID</th><th>Cliente</th><th>Status</th><th>Tamper</th><th>Firmware</th><th>Última leitura</th><th>Ações</th></tr>
-            </thead>
-            <tbody>
-              {meters.map((entry) => {
-                const { meter, readings, firmware } = entry;
-                const latest = readings.at(-1);
-                return (
-                  <tr key={meter.id.toString()}>
-                    <td><button className="text-button" onClick={() => setSelectedMeterId(meter.id.toString())}>#{meter.id.toString()}</button></td>
-                    <td><code>{formatBytes32(meter.deviceId)}</code></td>
-                    <td>{entry.customer ? formatAddress(entry.customer) : "Não associado"}</td>
-                    <td><span className={`status-pill ${meter.active ? "status-good" : "status-muted"}`}>{meter.active ? "Ativo" : "Inativo"}</span></td>
-                    <td>{meter.tamperDetected ? <span className="status-alert">Detectado</span> : "Normal"}</td>
-                    <td>{firmware?.version.toString() ?? "—"}</td>
-                    <td>{latest ? formatDate(latest.timestamp) : "Sem leitura"}</td>
-                    <td className="action-cell">
-                      <button
-                        className="button button-small button-quiet"
-                        disabled={disabled}
-                        onClick={() => onSetActive(meter.id, !meter.active)}
-                      >
-                        {meter.active ? "Desativar" : "Ativar"}
-                      </button>
-                      <CustomerAssociation meter={entry} disabled={disabled} onAssociate={onAssociate} />
-                    </td>
-                  </tr>
-                );
-              })}
-              {meters.length === 0 && <tr><td className="empty-cell" colSpan={8}>Nenhum medidor registrado.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      {snapshot && (
+        <MeterWizard
+          actions={actions}
+          disabled={disabled}
+          onClose={() => setWizard({ open: false, resume: null })}
+          open={wizard.open}
+          resume={wizard.resume}
+          snapshot={snapshot}
+        />
+      )}
 
-      {selected && (
-        <section className="panel">
-          <div className="section-heading">
-            <div><p className="eyebrow">Detalhes</p><h2>Medidor #{selected.meter.id.toString()}</h2></div>
-            <button className="button button-quiet button-small" onClick={() => setSelectedMeterId("")}>Fechar</button>
-          </div>
-          <div className="identity-grid">
-            <div><span>Device ID</span><code>{formatBytes32(selected.meter.deviceId)}</code></div>
-            <div><span>Identidade</span><code>{formatBytes32(selected.meter.deviceIdentity)}</code></div>
-            <div><span>Cliente</span><strong>{selected.customer ?? "Não associado"}</strong></div>
-            <div><span>Registrado em</span><strong>{formatDate(selected.meter.registeredAt)}</strong></div>
-            <div><span>Status</span><strong>{selected.meter.active ? "Ativo" : "Inativo"}</strong></div>
-            <div><span>Tamper</span><strong>{selected.meter.tamperDetected ? "Detectado" : "Normal"}</strong></div>
-            <div><span>Firmware</span><strong>{selected.firmware?.version.toString() ?? "Sem firmware"}</strong></div>
-            <div><span>Versão autorizada</span><strong>{selected.firmware?.authorized ? "Sim" : "Não"}</strong></div>
-          </div>
-          <h3 className="subheading">Histórico de leituras · lido da blockchain</h3>
-          {selected.readings.length > 0 ? (
-            <div className="reading-list">
-              {selected.readings.slice().reverse().map((reading) => (
-                <ReadingDetails key={reading.sequence.toString()} reading={reading} />
-              ))}
-            </div>
-          ) : <p className="muted">Este medidor ainda não tem leituras.</p>}
-        </section>
+      {detail && (
+        <MeterDetail
+          disabled={disabled}
+          onAssociate={onAssociate}
+          onClose={() => setDetailId(null)}
+          onConfigure={() => {
+            setDetailId(null);
+            setWizard({ open: true, resume: detail });
+          }}
+          onSetActive={onSetActive}
+          view={detail}
+        />
       )}
     </>
+  );
+}
+
+function MeterDetail({
+  view,
+  disabled,
+  onClose,
+  onConfigure,
+  onAssociate,
+  onSetActive
+}: {
+  view: MeterView;
+  disabled: boolean;
+  onClose: () => void;
+  onConfigure: () => void;
+  onAssociate: (meterId: bigint, customer: string) => void;
+  onSetActive: (meterId: bigint, active: boolean) => void;
+}) {
+  const [customer, setCustomer] = useState(view.customer ?? "");
+  const [confirmToggle, setConfirmToggle] = useState(false);
+  const status = meterStatus(view);
+  const summary = statusSummary(status);
+  const { meter } = view;
+
+  return (
+    <Dialog
+      description={<Badge tone={summary.tone}>{summary.label}</Badge>}
+      onClose={onClose}
+      open
+      size="lg"
+      title={`Medidor #${meter.id} · ${deviceLabel(view)}`}
+    >
+      {status.issues.length > 0 && (
+        <Notice
+          action={needsConfiguration(status) ? <Button disabled={disabled} onClick={onConfigure} size="sm">Concluir configuração</Button> : undefined}
+          title="Este medidor não aceita leituras no momento"
+          tone="warning"
+        >
+          <ul className="issue-list">
+            {status.issues.map((issue) => <li key={issue}><strong>{issueLabels[issue]}:</strong> {issueExplanations[issue]}</li>)}
+          </ul>
+        </Notice>
+      )}
+
+      <KeyValueList
+        items={[
+          { label: "Device ID", value: formatBytes32(meter.deviceId), mono: true },
+          { label: "Identidade", value: bytes32ToText(meter.deviceIdentity) ?? formatBytes32(meter.deviceIdentity), mono: true },
+          { label: "Chave pública Ed25519", value: /^0x0+$/.test(meter.publicKey) ? "Não provisionada" : formatBytes32(meter.publicKey), mono: true },
+          { label: "Firmware", value: view.firmware ? `v${view.firmware.version} · ${view.firmware.authorized ? "autorizado" : "revogado"}` : "Não atribuído" },
+          { label: "Registrado em", value: formatDate(meter.registeredAt) },
+          { label: "Última sequence", value: meter.lastSequence.toString() },
+          { label: "Contador acumulado", value: formatKwh(meter.lastEnergyWh) },
+          { label: "Tamper", value: meter.tamperDetected ? "Detectado (latch on-chain)" : "Normal" }
+        ]}
+      />
+
+      <div className="detail-actions">
+        <form
+          className="inline-form"
+          onSubmit={(event: FormEvent<HTMLFormElement>) => {
+            event.preventDefault();
+            onAssociate(meter.id, customer);
+          }}
+        >
+          <Field hint="setMeterCustomer: substitui a associação atual; cobranças existentes não mudam." id={`customer-${meter.id}`} label="Carteira do cliente">
+            <input autoComplete="off" onChange={(event) => setCustomer(event.target.value)} placeholder="0x…" value={customer} />
+          </Field>
+          <Button disabled={disabled || !customer.trim()} type="submit">Associar</Button>
+        </form>
+        <div>
+          {confirmToggle ? (
+            <div className="confirm-inline">
+              <span>{meter.active ? "Desativar: o contrato passa a rejeitar leituras deste medidor." : "Ativar o medidor?"}</span>
+              <Button onClick={() => setConfirmToggle(false)} size="sm" variant="ghost">Cancelar</Button>
+              <Button
+                disabled={disabled}
+                onClick={() => {
+                  setConfirmToggle(false);
+                  onSetActive(meter.id, !meter.active);
+                }}
+                size="sm"
+                variant={meter.active ? "danger" : "primary"}
+              >
+                Confirmar
+              </Button>
+            </div>
+          ) : (
+            <Button disabled={disabled} onClick={() => setConfirmToggle(true)} variant={meter.active ? "danger" : "secondary"}>
+              {meter.active ? "Desativar medidor" : "Ativar medidor"}
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <h3 className="subheading">Leituras on-chain ({view.readings.length})</h3>
+      {view.readings.length === 0 ? (
+        <p className="ui-muted">Este medidor ainda não tem leituras.</p>
+      ) : (
+        <div className="ui-table-scroll">
+          <table className="ui-table ui-table-compact">
+            <thead>
+              <tr><th>#</th><th>Horário</th><th className="ui-align-end">Contador</th><th className="ui-align-end">Potência</th><th className="ui-align-end">Tensão</th><th className="ui-align-end">FP</th><th>Tamper</th></tr>
+            </thead>
+            <tbody>
+              {view.readings.slice().reverse().slice(0, 20).map((reading) => (
+                <tr key={reading.sequence.toString()}>
+                  <td>{reading.sequence.toString()}</td>
+                  <td>{formatDate(reading.timestamp)}</td>
+                  <td className="ui-align-end">{formatKwh(reading.energyWh)}</td>
+                  <td className="ui-align-end">{formatMilli(reading.activePowerMw, "W")}</td>
+                  <td className="ui-align-end">{formatMilli(reading.voltageMv, "V")}</td>
+                  <td className="ui-align-end">{(reading.powerFactor / 1000).toFixed(3).replace(".", ",")}</td>
+                  <td>{reading.tamperDetected ? <Badge tone="danger">Sim</Badge> : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {view.readings.length > 20 && <p className="ui-muted">Exibindo as 20 leituras mais recentes.</p>}
+        </div>
+      )}
+    </Dialog>
   );
 }

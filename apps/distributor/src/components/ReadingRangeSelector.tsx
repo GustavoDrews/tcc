@@ -1,5 +1,5 @@
+import { formatDate, formatKwh } from "@tcc/ui";
 import type { MeterView } from "../blockchain/registry";
-import { formatDate } from "../utils/format";
 
 interface ReadingRangeSelectorProps {
   meters: MeterView[];
@@ -21,50 +21,37 @@ export function ReadingRangeSelector({
   onEndChange
 }: ReadingRangeSelectorProps) {
   const selectedMeter = meters.find(({ meter }) => meter.id.toString() === meterId);
+  const readingOptions = selectedMeter?.readings.map((reading, index) => (
+    <option key={index} value={index.toString()}>
+      #{index} · {formatDate(reading.timestamp)} · {formatKwh(reading.energyWh)}
+    </option>
+  ));
 
   return (
-    <div className="form-grid form-grid-period">
-      <label>
-        Medidor
-        <select value={meterId} onChange={(event) => onMeterChange(event.target.value)}>
+    <div className="ui-form-grid">
+      <div className="ui-field">
+        <label htmlFor="range-meter">Medidor <span className="ui-required" aria-hidden>*</span></label>
+        <select id="range-meter" onChange={(event) => onMeterChange(event.target.value)} value={meterId}>
           <option value="">Selecione…</option>
           {meters.map(({ meter }) => (
-            <option key={meter.id.toString()} value={meter.id.toString()}>
-              Medidor {meter.id.toString()}
-            </option>
+            <option key={meter.id.toString()} value={meter.id.toString()}>Medidor #{meter.id.toString()}</option>
           ))}
         </select>
-      </label>
-      <label>
-        Leitura inicial
-        <select
-          disabled={!selectedMeter}
-          value={startIndex}
-          onChange={(event) => onStartChange(event.target.value)}
-        >
+      </div>
+      <div className="ui-field">
+        <label htmlFor="range-start">Leitura inicial <span className="ui-required" aria-hidden>*</span></label>
+        <select disabled={!selectedMeter} id="range-start" onChange={(event) => onStartChange(event.target.value)} value={startIndex}>
           <option value="">Selecione…</option>
-          {selectedMeter?.readings.map((reading, index) => (
-            <option key={index} value={index.toString()}>
-              {formatDate(reading.timestamp)} · {reading.energyWh.toString()} Wh
-            </option>
-          ))}
+          {readingOptions}
         </select>
-      </label>
-      <label>
-        Leitura final
-        <select
-          disabled={!selectedMeter}
-          value={endIndex}
-          onChange={(event) => onEndChange(event.target.value)}
-        >
+      </div>
+      <div className="ui-field">
+        <label htmlFor="range-end">Leitura final <span className="ui-required" aria-hidden>*</span></label>
+        <select disabled={!selectedMeter} id="range-end" onChange={(event) => onEndChange(event.target.value)} value={endIndex}>
           <option value="">Selecione…</option>
-          {selectedMeter?.readings.map((reading, index) => (
-            <option key={index} value={index.toString()}>
-              {formatDate(reading.timestamp)} · {reading.energyWh.toString()} Wh
-            </option>
-          ))}
+          {readingOptions}
         </select>
-      </label>
+      </div>
     </div>
   );
 }

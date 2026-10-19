@@ -41,7 +41,8 @@ Configure `VITE_ANVIL_RPC_URL` e `VITE_ENERGY_REGISTRY_ADDRESS` para a rede de d
 2. Os medidores são descobertos on-chain: `customerForMeter(id)` varrido de `1` a `nextMeterId - 1` e filtrado pela carteira conectada.
 3. As cobranças vêm de `getBillIdsForCustomer` + `getBill`. A tarifa exibida é a gravada em cada cobrança.
 4. Em "Cobranças", clique em "Pagar" nas pendentes e confirme na MetaMask. A UI relê a cobrança após o recibo.
-5. Trocar de conta na MetaMask atualiza o dApp sem recarregar (`accountsChanged`). Contas ainda não autorizadas exigem novo clique em "Conectar carteira".
+5. "Segunda via" (na lista e no Início) abre a representação da cobrança existente montada com os dados já lidos (`src/bills/statement.ts`): id, medidor, período, leituras de borda com `energyWh` e `dataHash`, consumo, tarifa da cobrança, valor, vencimento, status, contrato e chain ID. Não envia transação, não recalcula nem altera nada. "Imprimir / Salvar PDF" usa o diálogo de impressão do navegador. Não é boleto nem meio de pagamento.
+6. Trocar de conta na MetaMask atualiza o dApp sem recarregar (`accountsChanged`). Contas ainda não autorizadas exigem novo clique em "Conectar carteira".
 
 Carteira sem medidor associado vê "Nenhum medidor associado a esta carteira.".
 
@@ -50,7 +51,9 @@ Carteira sem medidor associado vê "Nenhum medidor associado a esta carteira.".
 ```bash
 npm run build
 npm test   # somente unitários
-# integração com Anvil + seed (paga a Bill #1; refaça o seed em um Anvil novo depois).
+# unitários: lógica (*.test.ts), componentes com jsdom (*.test.tsx) e packages/ui.
+# integração com Anvil + seed + `forge build` em contracts/ (paga a Bill #13; refaça o seed depois).
+# Consumo mensal e segunda via implantam o próprio EnergyRegistry (src/test/anvil.ts).
 # Falha se o nó não estiver acessível; nunca é ignorada em silêncio.
 VITE_ANVIL_RPC_URL=http://127.0.0.1:18546 VITE_ENERGY_REGISTRY_ADDRESS=<endereço> npm run test:integration
 ```
@@ -59,4 +62,9 @@ VITE_ANVIL_RPC_URL=http://127.0.0.1:18546 VITE_ENERGY_REGISTRY_ADDRESS=<endereç
 
 - Nenhum dado pessoal é guardado on-chain; o cliente é um endereço Ethereum. O endereço é pseudônimo, não anônimo: leituras, cobranças e pagamentos são públicos na blockchain.
 - O frontend apenas restringe a experiência. A autoridade real é o contrato (`payBill` exige o cliente da cobrança e o valor exato).
-- Consumo é calculado no frontend como diferença de `energyWh` entre leituras consecutivas (Wh). Se o contador diminuir (reinício do ESP32), o trecho aparece como não calculável.
+- **Consumo mensal** (`src/consumption/monthly.ts`), agrupado no fuso fixo `America/Sao_Paulo`, independente do navegador:
+  - `energyWh` é cumulativo. Consumo do mês = contador da última leitura do mês − contador da última leitura antes do mês. Leituras nunca são somadas.
+  - Sem leitura anterior ao mês, a base é a primeira leitura do próprio mês e o mês é marcado como **parcial**. Mês sem nenhuma leitura fica sem valor (não 0), e o intervalo é contado no mês da leitura seguinte.
+  - Não há interpolação: o intervalo que cruza a virada vai inteiro para o mês da leitura de fechamento. Com cadência de 24 h, isso desloca no máximo um dia de consumo entre meses vizinhos.
+  - kWh com 3 casas (resolução de 1 Wh). A comparação com o mês anterior só aparece entre meses completos.
+  - Todo o histórico de leituras é lido do contrato (aceitável a 1 leitura/dia; acima disso, buscar por faixa de índice).

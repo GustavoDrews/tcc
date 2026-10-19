@@ -16,6 +16,8 @@ export const energyRegistryAbi = energyRegistryAbiJson as Abi;
 export function createRegistryPublicClient(config: BlockchainConfig) {
   return createPublicClient({
     chain: anvil,
+    // O Anvil minera na hora: o padrão de 4 s por consulta de receipt só atrasaria a confirmação exibida.
+    pollingInterval: 500,
     transport: http(config.rpcUrl)
   });
 }

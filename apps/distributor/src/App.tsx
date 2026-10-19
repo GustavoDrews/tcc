@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getAddress, isAddress, stringToHex, type Hash } from "viem";
+import { getAddress, isAddress, type Address, type Hash } from "viem";
+import { Activity, Cpu, Gauge, LayoutDashboard, Receipt, RefreshCw, Wallet } from "lucide-react";
+import { Button, Notice, TxStatus, formatAddress, isTransactionInFlight, type TransactionState } from "@tcc/ui";
 import { createRegistryPublicClient } from "./blockchain/clients";
 import { resolveBlockchainConfig, type BlockchainConfig } from "./blockchain/config";
+import { classifyFailure } from "./blockchain/errors";
 import {
+  findReceipt,
   loadRegistrySnapshot,
+  readMeterState,
   submitRegistryWrite,
   type RegistrySnapshot,
-  type RegistryWrite
+  type RegistryWrite,
+  type WritePhase,
+  type WriteResult
 } from "./blockchain/registry";
 import {
   applyAccountsChanged,
@@ -15,25 +22,30 @@ import {
   isOwnerWallet,
   type ConnectedWallet
 } from "./blockchain/wallet";
-import { TransactionFeedback, type TransactionState } from "./components/TransactionFeedback";
 import { Bills } from "./pages/Bills";
 import { Consumption } from "./pages/Consumption";
 import { Dashboard } from "./pages/Dashboard";
 import { Devices } from "./pages/Devices";
 import { Meters } from "./pages/Meters";
 
-type Page = "dashboard" | "meters" | "consumption" | "bills" | "devices";
+type Page = "dashboard" | "meters" | "bills" | "consumption" | "devices";
 
-const navigation: Array<{ id: Page; label: string; icon: string }> = [
-  { id: "dashboard", label: "Dashboard", icon: "⌂" },
-  { id: "meters", label: "Medidores", icon: "◉" },
-  { id: "consumption", label: "Consumo", icon: "↗" },
-  { id: "bills", label: "Cobranças", icon: "▤" },
-  { id: "devices", label: "Dispositivos", icon: "⌘" }
-];
+const CHAIN_ID = 31337;
+const navigation = [
+  { id: "dashboard", label: "Visão geral", icon: LayoutDashboard },
+  { id: "meters", label: "Medidores", icon: Gauge },
+  { id: "bills", label: "Cobranças", icon: Receipt },
+  { id: "consumption", label: "Consumo", icon: Activity },
+  { id: "devices", label: "Dispositivos", icon: Cpu }
+] as const satisfies ReadonlyArray<{ id: Page; label: string; icon: unknown }>;
 
-function messageFromError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+export interface AdminActions {
+  // Envia uma escrita administrativa já validada; lança erro (classificável) em qualquer falha.
+  submit: (action: RegistryWrite, onPhase: (phase: WritePhase) => void) => Promise<WriteResult>;
+  findReceipt: (hash: Hash) => Promise<WriteResult["receipt"] | null>;
+  readMeterState: (meterId: bigint) => Promise<{ firmwareVersion: bigint; customer: Address | null }>;
+  refresh: () => Promise<RegistrySnapshot | null>;
+  setOperationRunning: (running: boolean) => void;
 }
 
 export default function App() {
@@ -47,6 +59,7 @@ export default function App() {
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(false);
   const [transaction, setTransaction] = useState<TransactionState>({ phase: "idle" });
+  const [operationRunning, setOperationRunning] = useState(false);
 
   useEffect(() => {
     try {
@@ -57,12 +70,12 @@ export default function App() {
       setConfig(resolved);
       setPublicClient(createRegistryPublicClient(resolved));
     } catch (error) {
-      setConfigError(messageFromError(error));
+      setConfigError(classifyFailure(error).message);
     }
   }, []);
 
-  const refresh = useCallback(async () => {
-    if (!config || !publicClient) return;
+  const refresh = useCallback(async (): Promise<RegistrySnapshot | null> => {
+    if (!config || !publicClient) return null;
     setLoading(true);
     setLoadError("");
     try {
@@ -74,9 +87,12 @@ export default function App() {
       if (!bytecode) {
         throw new Error("EnergyRegistry não encontrado no endereço configurado. Faça o deploy e atualize o .env.");
       }
-      setSnapshot(await loadRegistrySnapshot(publicClient, config));
+      const loaded = await loadRegistrySnapshot(publicClient, config);
+      setSnapshot(loaded);
+      return loaded;
     } catch (error) {
-      setLoadError(messageFromError(error));
+      setLoadError(classifyFailure(error).message);
+      return null;
     } finally {
       setLoading(false);
     }
@@ -99,7 +115,7 @@ export default function App() {
         setTransaction({ phase: "idle" });
         setWallet((current) => applyAccountsChanged(current, accounts));
       } catch (error) {
-        setWalletError(messageFromError(error));
+        setWalletError(classifyFailure(error).message);
       }
     };
 
@@ -115,11 +131,10 @@ export default function App() {
     };
   }, []);
 
-  const isAdmin = useMemo(
-    () => isOwnerWallet(wallet, snapshot?.owner, 31337),
-    [wallet, snapshot]
-  );
-  const walletOnLocalNetwork = wallet?.chainId === 31337;
+  const isAdmin = useMemo(() => isOwnerWallet(wallet, snapshot?.owner, CHAIN_ID), [wallet, snapshot]);
+  const walletOnLocalNetwork = wallet?.chainId === CHAIN_ID;
+  // Bloqueia qualquer nova escrita enquanto uma transação (simples, wizard ou lote) está em andamento.
+  const busy = isTransactionInFlight(transaction) || operationRunning;
 
   async function connectWallet() {
     const provider = window.ethereum;
@@ -132,68 +147,44 @@ export default function App() {
       setWallet(await connectWalletWithAccountPicker(provider));
       setTransaction({ phase: "idle" });
     } catch (error) {
-      setWalletError(messageFromError(error));
+      setWalletError(classifyFailure(error).message);
     }
   }
 
-  async function runAdminWrite(action: RegistryWrite) {
-    if (!config || !publicClient || !snapshot) {
-      setTransaction({ phase: "error", message: "Contrato não carregado. Verifique o Anvil e a configuração." });
-      return;
-    }
-    if (!wallet) {
-      setTransaction({ phase: "error", message: "Conecte sua carteira à rede Anvil local." });
-      return;
-    }
-    if (wallet.chainId !== 31337) {
-      setTransaction({ phase: "error", message: "Conecte sua carteira à rede Anvil local (Chain ID 31337)." });
-      return;
-    }
+  const submit = useCallback(async (action: RegistryWrite, onPhase: (phase: WritePhase) => void): Promise<WriteResult> => {
+    if (!config || !publicClient || !snapshot) throw new Error("Contrato não carregado. Verifique o Anvil e a configuração.");
+    if (!wallet) throw new Error("Conecte sua carteira à rede Anvil local.");
+    if (wallet.chainId !== CHAIN_ID) throw new Error("Conecte sua carteira à rede Anvil local (Chain ID 31337).");
     if (wallet.address.toLowerCase() !== snapshot.owner.toLowerCase()) {
-      setTransaction({ phase: "error", message: "A carteira conectada não é a conta administrativa do contrato." });
-      return;
+      throw new Error("A carteira conectada não é a conta administrativa do contrato.");
     }
     const provider = window.ethereum;
-    if (!provider) {
-      setTransaction({ phase: "error", message: "A carteira injetada foi desconectada do navegador." });
-      return;
-    }
+    if (!provider) throw new Error("A carteira injetada foi desconectada do navegador.");
+    return submitRegistryWrite(publicClient, config, wallet.address, provider, action, onPhase);
+  }, [config, publicClient, snapshot, wallet]);
 
-    setTransaction({ phase: "awaiting-wallet" });
-    let submittedHash: Hash | undefined;
+  const actions: AdminActions = useMemo(() => ({
+    submit,
+    refresh,
+    setOperationRunning,
+    findReceipt: async (hash) => publicClient ? findReceipt(publicClient, hash) : null,
+    readMeterState: async (meterId) => {
+      if (!publicClient || !config) throw new Error("Contrato não carregado.");
+      return readMeterState(publicClient, config, meterId);
+    }
+  }), [submit, refresh, publicClient, config]);
+
+  async function runAdminWrite(action: RegistryWrite) {
+    if (busy) return;
     try {
-      const hash = await submitRegistryWrite(
-        publicClient,
-        config,
-        wallet.address,
-        provider,
-        action,
-        (submitted) => {
-          submittedHash = submitted;
-          setTransaction({ phase: "submitted", hash: submitted });
-        },
-        () => {
-          if (submittedHash) setTransaction({ phase: "confirming", hash: submittedHash });
-        }
-      );
+      const { hash } = await submit(action, (phase) => setTransaction(phase));
       setTransaction({ phase: "confirmed", hash });
       void refresh();
     } catch (error) {
-      setTransaction({
-        phase: "error",
-        message: messageFromError(error),
-        ...(submittedHash ? { hash: submittedHash } : {})
-      });
-    }
-  }
-
-  function registerMeter(deviceId: string, deviceIdentity: string) {
-    try {
-      const deviceIdBytes = stringToHex(deviceId, { size: 32 });
-      const identityBytes = stringToHex(deviceIdentity, { size: 32 });
-      void runAdminWrite({ functionName: "registerMeter", args: [deviceIdBytes, identityBytes] });
-    } catch (error) {
-      setTransaction({ phase: "error", message: messageFromError(error) });
+      const failure = classifyFailure(error);
+      setTransaction(failure.kind === "reverted" && failure.hash
+        ? { phase: "reverted", hash: failure.hash, message: failure.message }
+        : { phase: "error", message: failure.message, ...(failure.hash ? { hash: failure.hash } : {}) });
     }
   }
 
@@ -202,142 +193,127 @@ export default function App() {
       setTransaction({ phase: "error", message: "Informe um endereço Ethereum válido para o cliente." });
       return;
     }
-    void runAdminWrite({
-      functionName: "setMeterCustomer",
-      args: [meterId, getAddress(customerText.trim())]
-    });
-  }
-
-  function setMeterActive(meterId: bigint, active: boolean) {
-    void runAdminWrite({
-      functionName: active ? "activateMeter" : "deactivateMeter",
-      args: [meterId]
-    });
-  }
-
-  function setTariff(weiPerWhText: string) {
-    try {
-      void runAdminWrite({ functionName: "setTariff", args: [BigInt(weiPerWhText)] });
-    } catch (error) {
-      setTransaction({ phase: "error", message: messageFromError(error) });
-    }
-  }
-
-  function createBill(meterId: bigint, startIndex: bigint, endIndex: bigint, dueDate: bigint) {
-    void runAdminWrite({
-      functionName: "createBill",
-      args: [meterId, startIndex, endIndex, dueDate]
-    });
+    void runAdminWrite({ functionName: "setMeterCustomer", args: [meterId, getAddress(customerText.trim())] });
   }
 
   const meters = snapshot?.meters ?? [];
   const bills = snapshot?.bills ?? [];
+  const writesDisabled = !isAdmin || loading || busy;
 
   return (
-    <div className="app-shell">
+    <div className="shell">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-mark">T</div>
-          <div><strong>Energia</strong><span>Distribuidora · TCC</span></div>
+          <span className="brand-mark" aria-hidden><Gauge size={18} /></span>
+          <div><strong>EnergyRegistry</strong><span>Distribuidora</span></div>
         </div>
         <nav aria-label="Navegação principal">
-          {navigation.map((item) => (
+          {navigation.map(({ id, label, icon: Icon }) => (
             <button
-              aria-current={page === item.id ? "page" : undefined}
-              className={`nav-item ${page === item.id ? "nav-active" : ""}`}
-              key={item.id}
-              onClick={() => setPage(item.id)}
+              aria-current={page === id ? "page" : undefined}
+              className="nav-item"
+              key={id}
+              onClick={() => setPage(id)}
+              type="button"
             >
-              <span className="nav-icon">{item.icon}</span>
-              {item.label}
+              <Icon aria-hidden size={17} />
+              <span>{label}</span>
             </button>
           ))}
         </nav>
         <div className="sidebar-foot">
-          <span className="network-dot" />
-          <div><strong>Anvil local</strong><small>Chain ID 31337</small></div>
+          <span className={`network-dot ${snapshot ? "network-ok" : "network-off"}`} aria-hidden />
+          <div>
+            <strong>Anvil · Chain ID {CHAIN_ID}</strong>
+            {config && <code title={config.registryAddress}>{formatAddress(config.registryAddress)}</code>}
+          </div>
         </div>
       </aside>
 
-      <main className="main-area">
+      <div className="main">
         <header className="topbar">
-          <div className="network-label"><span className="network-dot" /> Ethereum local</div>
+          <Button
+            disabled={loading}
+            icon={<RefreshCw aria-hidden className={loading ? "ui-spin" : undefined} size={15} />}
+            onClick={() => void refresh()}
+            size="sm"
+            variant="ghost"
+          >
+            {loading ? "Atualizando…" : "Atualizar dados"}
+          </Button>
           <div className="wallet-area">
             {wallet ? (
-              <div className="wallet-chip">
-                <span className={`status-dot ${walletOnLocalNetwork ? "dot-good" : "dot-alert"}`} />
-                <span className="wallet-address">{wallet.address}</span>
-                <span className="wallet-role">{isAdmin ? "Admin" : "Carteira"}</span>
-              </div>
+              <>
+                <div className="wallet-chip" title={wallet.address}>
+                  <span className={`network-dot ${walletOnLocalNetwork ? "network-ok" : "network-bad"}`} aria-hidden />
+                  <code>{formatAddress(wallet.address)}</code>
+                  <span className={`wallet-role ${isAdmin ? "wallet-admin" : ""}`}>{isAdmin ? "Owner" : "Sem permissão"}</span>
+                </div>
+                <Button onClick={() => void connectWallet()} size="sm" variant="ghost">Trocar conta</Button>
+              </>
             ) : (
-              <button className="button button-primary" onClick={() => void connectWallet()}>
+              <Button icon={<Wallet aria-hidden size={16} />} onClick={() => void connectWallet()} variant="primary">
                 Conectar carteira
-              </button>
-            )}
-            {wallet && (
-              <button className="button button-quiet button-small" onClick={() => void connectWallet()}>
-                Reconectar
-              </button>
+              </Button>
             )}
           </div>
         </header>
 
-        <div className="content-area">
-          {!wallet && (
-            <div className="notice notice-info">Conecte sua carteira à rede Anvil local.</div>
-          )}
-          {wallet && !walletOnLocalNetwork && (
-            <div className="notice notice-warning">
-              Rede incorreta (Chain ID {wallet.chainId}). Conecte sua carteira à rede Anvil local (31337).
-            </div>
-          )}
-          {wallet && walletOnLocalNetwork && snapshot && !isAdmin && (
-            <div className="notice notice-warning">
-              Carteira conectada não é a conta administrativa. Owner do contrato: {snapshot.owner}
-            </div>
-          )}
-          {configError && <div className="notice notice-error">{configError}</div>}
-          {walletError && <div className="notice notice-error">{walletError}</div>}
-          {loadError && (
-            <div className="notice notice-error">
-              <span>{loadError}</span>
-              <button className="button button-small button-quiet" onClick={() => void refresh()}>Tentar novamente</button>
-            </div>
-          )}
-          {snapshot && (
-            <div className="connection-meta">
-              <span>EnergyRegistry</span><code>{config?.registryAddress}</code>
-              <span>Owner</span><code>{snapshot.owner}</code>
-            </div>
-          )}
-          <TransactionFeedback state={transaction} />
+        <main className="content">
+          <div className="notices">
+            {configError && <Notice title="Configuração inválida" tone="danger">{configError}</Notice>}
+            {loadError && (
+              <Notice
+                action={<Button onClick={() => void refresh()} size="sm">Tentar novamente</Button>}
+                title="Não foi possível ler o contrato"
+                tone="danger"
+              >
+                {loadError}
+              </Notice>
+            )}
+            {walletError && <Notice tone="danger">{walletError}</Notice>}
+            {!wallet && <Notice tone="info">Conecte a carteira owner do contrato para executar ações administrativas. A leitura funciona sem carteira.</Notice>}
+            {wallet && !walletOnLocalNetwork && (
+              <Notice title="Rede incorreta" tone="warning">
+                A carteira está na Chain ID {wallet.chainId}. Selecione a rede Anvil local (31337).
+              </Notice>
+            )}
+            {wallet && walletOnLocalNetwork && snapshot && !isAdmin && (
+              <Notice title="Carteira sem permissão administrativa" tone="warning">
+                Somente o owner do contrato (<code>{snapshot.owner}</code>) pode registrar medidores e gerar cobranças. As regras são impostas pelo contrato.
+              </Notice>
+            )}
+            <TxStatus onDismiss={() => setTransaction({ phase: "idle" })} state={transaction} />
+          </div>
 
-          {page === "dashboard" && (
-            <Dashboard meters={meters} bills={bills} loading={loading} onRefresh={() => void refresh()} />
-          )}
+          {page === "dashboard" && <Dashboard bills={bills} loading={loading && !snapshot} meters={meters} snapshot={snapshot} onNavigate={setPage} />}
           {page === "meters" && (
             <Meters
+              actions={actions}
+              disabled={writesDisabled}
+              loading={loading && !snapshot}
               meters={meters}
-              disabled={!isAdmin || loading}
-              onRegister={registerMeter}
               onAssociate={associateCustomer}
-              onSetActive={setMeterActive}
+              onSetActive={(meterId, active) => void runAdminWrite({ functionName: active ? "activateMeter" : "deactivateMeter", args: [meterId] })}
+              snapshot={snapshot}
+            />
+          )}
+          {page === "bills" && (
+            <Bills
+              actions={actions}
+              bills={bills}
+              disabled={writesDisabled}
+              meters={meters}
+              onCreateBill={(meterId, start, end, due) => void runAdminWrite({ functionName: "createBill", args: [meterId, start, end, due] })}
+              onSetTariff={(wei) => void runAdminWrite({ functionName: "setTariff", args: [wei] })}
+              snapshot={snapshot}
+              tariffWeiPerWh={snapshot?.tariffWeiPerWh ?? 0n}
             />
           )}
           {page === "consumption" && <Consumption meters={meters} />}
-          {page === "bills" && (
-            <Bills
-              meters={meters}
-              bills={bills}
-              tariffWeiPerWh={snapshot?.tariffWeiPerWh ?? 0n}
-              disabled={!isAdmin || loading}
-              onSetTariff={setTariff}
-              onCreateBill={createBill}
-            />
-          )}
           {page === "devices" && <Devices meters={meters} />}
-        </div>
-      </main>
+        </main>
+      </div>
     </div>
   );
 }

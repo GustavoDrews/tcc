@@ -11,6 +11,7 @@ import { createRegistryPublicClient, energyRegistryAbi } from "./clients";
 import type { BlockchainConfig } from "./config";
 import { sameAddress, selectBillsForCustomer, selectMeterIdsForCustomer } from "./customer";
 import type { InjectedProvider } from "../types/window";
+import { TransactionRevertedError } from "./errors";
 
 type PublicClient = ReturnType<typeof createRegistryPublicClient>;
 
@@ -131,7 +132,8 @@ export async function submitBillPayment(
   provider: InjectedProvider,
   billId: bigint,
   onSubmitted: (hash: Hash) => void,
-  onConfirming: () => void
+  onConfirming: () => void,
+  onAwaitingWallet: () => void = () => undefined
 ): Promise<PaymentResult> {
   const bill = await readBill(publicClient, config, billId);
   if (bill.paid) throw new Error("Esta cobrança já está paga.");
@@ -148,13 +150,14 @@ export async function submitBillPayment(
     account
   });
   const walletClient = createWalletClient({ account, chain: anvil, transport: custom(provider) });
+  onAwaitingWallet();
   const hash = await walletClient.writeContract(request);
   onSubmitted(hash);
   onConfirming();
 
   const receipt = await publicClient.waitForTransactionReceipt({ hash });
   if (receipt.status !== "success") {
-    throw new Error(`A transação foi revertida: ${hash}`);
+    throw new TransactionRevertedError(hash);
   }
   const events = parseEventLogs({
     abi: energyRegistryAbi,

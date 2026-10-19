@@ -1,0 +1,204 @@
+import {
+  cloneElement,
+  isValidElement,
+  type ReactElement,
+  type ReactNode
+} from "react";
+import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
+
+export type Tone = "neutral" | "brand" | "success" | "warning" | "danger" | "info";
+
+export function Badge({ tone = "neutral", children, title }: { tone?: Tone; children: ReactNode; title?: string }) {
+  return <span className={`ui-badge ui-tone-${tone}`} title={title}>{children}</span>;
+}
+
+const noticeIcons = { info: Info, success: CircleCheck, warning: TriangleAlert, danger: CircleAlert };
+
+export function Notice({
+  tone = "info",
+  title,
+  children,
+  action
+}: {
+  tone?: "info" | "success" | "warning" | "danger";
+  title?: string;
+  children?: ReactNode;
+  action?: ReactNode;
+}) {
+  const Icon = noticeIcons[tone];
+  return (
+    <div className={`ui-notice ui-tone-${tone}`} role={tone === "danger" ? "alert" : "status"}>
+      <Icon aria-hidden size={18} />
+      <div className="ui-notice-body">
+        {title && <strong>{title}</strong>}
+        {children && <div>{children}</div>}
+      </div>
+      {action && <div className="ui-notice-action">{action}</div>}
+    </div>
+  );
+}
+
+export function EmptyState({
+  icon,
+  title,
+  children,
+  action
+}: {
+  icon?: ReactNode;
+  title: string;
+  children?: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="ui-empty">
+      {icon && <div className="ui-empty-icon" aria-hidden>{icon}</div>}
+      <strong>{title}</strong>
+      {children && <p>{children}</p>}
+      {action}
+    </div>
+  );
+}
+
+export function Metric({
+  label,
+  value,
+  hint,
+  tone
+}: {
+  label: string;
+  value: ReactNode;
+  hint?: ReactNode;
+  tone?: Tone;
+}) {
+  return (
+    <div className={`ui-metric${tone ? ` ui-metric-${tone}` : ""}`}>
+      <span className="ui-metric-label">{label}</span>
+      <strong className="ui-metric-value">{value}</strong>
+      {hint && <span className="ui-metric-hint">{hint}</span>}
+    </div>
+  );
+}
+
+export function PageHeader({
+  title,
+  description,
+  actions
+}: {
+  title: string;
+  description?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <header className="ui-page-header">
+      <div>
+        <h1>{title}</h1>
+        {description && <p>{description}</p>}
+      </div>
+      {actions && <div className="ui-page-actions">{actions}</div>}
+    </header>
+  );
+}
+
+export function Section({
+  title,
+  description,
+  actions,
+  children,
+  flush = false
+}: {
+  title?: string;
+  description?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+  flush?: boolean;
+}) {
+  return (
+    <section className={`ui-section${flush ? " ui-section-flush" : ""}`}>
+      {(title || actions) && (
+        <div className="ui-section-header">
+          <div>
+            {title && <h2>{title}</h2>}
+            {description && <p>{description}</p>}
+          </div>
+          {actions && <div className="ui-section-actions">{actions}</div>}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+interface FieldControlProps {
+  id?: string;
+  required?: boolean;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
+}
+
+// O controle filho recebe id, required e aria-* para que label, ajuda e erro fiquem ligados ao campo.
+export function Field({
+  id,
+  label,
+  required = false,
+  hint,
+  error,
+  children
+}: {
+  id: string;
+  label: string;
+  required?: boolean;
+  hint?: ReactNode;
+  error?: string;
+  children: ReactElement<FieldControlProps>;
+}) {
+  const describedBy = [hint ? `${id}-hint` : "", error ? `${id}-error` : ""].filter(Boolean).join(" ") || undefined;
+  const control = isValidElement(children)
+    ? cloneElement(children, {
+        id,
+        required,
+        "aria-invalid": Boolean(error) || undefined,
+        "aria-describedby": describedBy
+      })
+    : children;
+  return (
+    <div className={`ui-field${error ? " ui-field-invalid" : ""}`}>
+      <label htmlFor={id}>
+        {label}
+        {required ? <span className="ui-required" aria-hidden> *</span> : <span className="ui-optional"> (opcional)</span>}
+      </label>
+      {control}
+      {hint && <small className="ui-field-hint" id={`${id}-hint`}>{hint}</small>}
+      {error && <small className="ui-field-error" id={`${id}-error`}>{error}</small>}
+    </div>
+  );
+}
+
+export function Stepper({ steps, current }: { steps: string[]; current: number }) {
+  return (
+    <ol className="ui-stepper" aria-label="Etapas">
+      {steps.map((step, index) => (
+        <li
+          aria-current={index === current ? "step" : undefined}
+          className={index < current ? "ui-step-done" : index === current ? "ui-step-current" : undefined}
+          key={step}
+        >
+          <span className="ui-step-index" aria-hidden>{index + 1}</span>
+          <span>{step}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function KeyValueList({ items }: { items: Array<{ label: string; value: ReactNode; mono?: boolean }> }) {
+  return (
+    <dl className="ui-kv">
+      {items.map((item) => (
+        <div key={item.label}>
+          <dt>{item.label}</dt>
+          <dd className={item.mono ? "ui-mono" : undefined}>{item.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

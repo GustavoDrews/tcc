@@ -54,25 +54,28 @@ describe("Anvil client integration (seed scenario)", () => {
     expect(b.meters.map((m) => m.meter.id)).toEqual([2n]);
     expect(c.meters.map((m) => m.meter.id)).toEqual([3n]);
 
-    expect(a.bills.map((bill) => bill.id)).toEqual([1n, 2n]);
-    expect(a.bills.map((bill) => bill.consumptionWh)).toEqual([130n, 270n]);
-    expect(a.bills.map((bill) => bill.amountWei)).toEqual([13000n, 40500n]);
+    // Seed: 4 faturas históricas pagas por medidor (ids 1..12) + pendentes 13, 14 (A) e 15 (B).
+    expect(a.bills.map((bill) => bill.id)).toEqual([1n, 2n, 3n, 4n, 13n, 14n]);
+    expect(a.bills.map((bill) => bill.consumptionWh)).toEqual([850n, 930n, 840n, 880n, 130n, 270n]);
+    expect(a.bills.map((bill) => bill.amountWei)).toEqual([85000n, 93000n, 84000n, 88000n, 13000n, 40500n]);
+    expect(a.bills.map((bill) => bill.paid)).toEqual([true, true, true, true, false, false]);
     expect(a.bills.every((bill) => bill.customer.toLowerCase() === CLIENT_A.toLowerCase())).toBe(true);
-    expect(b.bills.map((bill) => bill.id)).toEqual([3n]);
-    expect(c.bills).toEqual([]);
+    expect(b.bills.map((bill) => bill.id)).toEqual([5n, 6n, 7n, 8n, 15n]);
+    expect(c.bills.map((bill) => bill.id)).toEqual([9n, 10n, 11n, 12n]);
+    expect(c.bills.every((bill) => bill.paid)).toBe(true);
 
-    expect(consumptionSegments(a.meters[0].readings).map((s) => s.consumptionWh)).toEqual([130n, 270n]);
-    expect(consumptionSegments(c.meters[0].readings).map((s) => s.consumptionWh)).toEqual([250n]);
+    expect(consumptionSegments(a.meters[0].readings).map((s) => s.consumptionWh)).toEqual([850n, 930n, 840n, 880n, 130n, 270n]);
+    expect(consumptionSegments(c.meters[0].readings).map((s) => s.consumptionWh)).toEqual([820n, 830n, 760n, 790n, 250n]);
 
     const stranger = await loadCustomerContext(publicClient, config, NO_METER);
     expect(stranger.meters).toEqual([]);
     expect(stranger.bills).toEqual([]);
   });
 
-  it("pays Bill #1 with exact ETH and reports it as paid", async () => {
+  it("pays Bill #13 with exact ETH and reports it as paid", async () => {
     const { config, publicClient } = setup();
     const before = await loadCustomerContext(publicClient, config, CLIENT_A);
-    const bill = before.bills.find((entry) => entry.id === 1n);
+    const bill = before.bills.find((entry) => entry.id === 13n);
     if (!bill || bill.paid) return; // já pago em uma execução anterior neste Anvil
 
     expect(canOfferPayment(bill, { address: CLIENT_A, chainId: 31337 }, 31337)).toBe(true);
@@ -85,7 +88,7 @@ describe("Anvil client integration (seed scenario)", () => {
 
     let submitted: Hash | undefined;
     const result = await submitBillPayment(
-      publicClient, config, CLIENT_A, createAnvilProvider(), 1n,
+      publicClient, config, CLIENT_A, createAnvilProvider(), 13n,
       (hash) => { submitted = hash; }, () => undefined
     );
     expect(result.hash).toBe(submitted);
@@ -93,13 +96,13 @@ describe("Anvil client integration (seed scenario)", () => {
     expect(await publicClient.getBalance({ address: owner })).toBe(ownerBefore + bill.amountWei);
 
     const after = await loadCustomerContext(publicClient, config, CLIENT_A);
-    expect(after.bills.find((entry) => entry.id === 1n)?.paid).toBe(true);
-    expect(canOfferPayment(after.bills[0], { address: CLIENT_A, chainId: 31337 }, 31337)).toBe(false);
+    expect(after.bills.find((entry) => entry.id === 13n)?.paid).toBe(true);
+    expect(canOfferPayment(after.bills.find((entry) => entry.id === 13n)!, { address: CLIENT_A, chainId: 31337 }, 31337)).toBe(false);
     await expect(
-      submitBillPayment(publicClient, config, CLIENT_A, createAnvilProvider(), 1n, () => undefined, () => undefined)
+      submitBillPayment(publicClient, config, CLIENT_A, createAnvilProvider(), 13n, () => undefined, () => undefined)
     ).rejects.toThrow("já está paga");
     await expect(
-      submitBillPayment(publicClient, config, CLIENT_B, createAnvilProvider(), 2n, () => undefined, () => undefined)
+      submitBillPayment(publicClient, config, CLIENT_B, createAnvilProvider(), 14n, () => undefined, () => undefined)
     ).rejects.toThrow("não pertence");
   });
   // Chama payBill direto no contrato (sem pré-checks do cliente) para provar que o contrato é a autoridade.
@@ -116,13 +119,13 @@ describe("Anvil client integration (seed scenario)", () => {
   }
 
   it("contract rejects wrong payer, wrong amount and double payment", async () => {
-    await expect(simulatePay(2n, CLIENT_B, 40500n)).rejects.toThrow(/NotBillCustomer/);
-    await expect(simulatePay(2n, CLIENT_A, 40499n)).rejects.toThrow(/IncorrectPaymentAmount/);
-    await expect(simulatePay(2n, CLIENT_A, 40501n)).rejects.toThrow(/IncorrectPaymentAmount/);
-    await expect(simulatePay(1n, CLIENT_A, 13000n)).rejects.toThrow(/BillAlreadyPaid/);
+    await expect(simulatePay(14n, CLIENT_B, 40500n)).rejects.toThrow(/NotBillCustomer/);
+    await expect(simulatePay(14n, CLIENT_A, 40499n)).rejects.toThrow(/IncorrectPaymentAmount/);
+    await expect(simulatePay(14n, CLIENT_A, 40501n)).rejects.toThrow(/IncorrectPaymentAmount/);
+    await expect(simulatePay(1n, CLIENT_A, 85000n)).rejects.toThrow(/BillAlreadyPaid/);
     const { config, publicClient } = setup();
     const a = await loadCustomerContext(publicClient, config, CLIENT_A);
-    expect(a.bills.find((bill) => bill.id === 2n)?.paid).toBe(false);
+    expect(a.bills.find((bill) => bill.id === 14n)?.paid).toBe(false);
   });
 
   it("exposes full readings, historical tariffs and exact bigint amounts", async () => {
@@ -130,13 +133,13 @@ describe("Anvil client integration (seed scenario)", () => {
     const a = await loadCustomerContext(publicClient, config, CLIENT_A);
     const b = await loadCustomerContext(publicClient, config, CLIENT_B);
     const c = await loadCustomerContext(publicClient, config, CLIENT_C);
-    expect(a.meters[0].readings.map((r) => r.energyWh)).toEqual([10000n, 10130n, 10400n]);
-    expect(b.meters[0].readings.map((r) => r.energyWh)).toEqual([50000n, 50180n]);
-    expect(c.meters[0].readings.map((r) => r.energyWh)).toEqual([20000n, 20250n]);
+    expect(a.meters[0].readings.map((r) => r.energyWh)).toEqual([6500n, 7350n, 8280n, 9120n, 10000n, 10130n, 10400n]);
+    expect(b.meters[0].readings.map((r) => r.energyWh)).toEqual([46200n, 47150n, 48080n, 49040n, 50000n, 50180n]);
+    expect(c.meters[0].readings.map((r) => r.energyWh)).toEqual([16800n, 17620n, 18450n, 19210n, 20000n, 20250n]);
     console.log("reading sample", JSON.stringify(a.meters[0].readings[0], (_k, v) => typeof v === "bigint" ? v.toString() : v));
-    expect(a.bills.map((bill) => bill.tariffWeiPerWh)).toEqual([100n, 150n]);
-    expect(b.bills.map((bill) => [bill.id, bill.consumptionWh, bill.tariffWeiPerWh, bill.amountWei, bill.paid]))
-      .toEqual([[3n, 180n, 150n, 27000n, false]]);
+    expect(a.bills.map((bill) => bill.tariffWeiPerWh)).toEqual([100n, 100n, 100n, 100n, 100n, 150n]);
+    expect(b.bills.filter((bill) => !bill.paid).map((bill) => [bill.id, bill.consumptionWh, bill.tariffWeiPerWh, bill.amountWei]))
+      .toEqual([[15n, 180n, 150n, 27000n]]);
     expect(a.meters.every((m) => m.meter.active)).toBe(true);
     for (const wallet of [CLIENT_A, CLIENT_B, CLIENT_C, CLIENT_A]) {
       const ctx = await loadCustomerContext(publicClient, config, wallet as `0x${string}`);

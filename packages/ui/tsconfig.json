@@ -1,0 +1,13 @@
+{
+  "//": "Lido pelo esbuild do Vite/Vitest dos apps para transformar o JSX deste pacote; o typecheck acontece no tsc de cada app.",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "isolatedModules": true,
+    "noEmit": true
+  },
+  "include": ["src"]
+}

@@ -1,62 +1,60 @@
 import type { Bill } from "@tcc/types/src/index";
-import type { MeterView } from "../blockchain/registry";
-import { formatEth } from "../utils/format";
+import { CircleCheck } from "lucide-react";
+import { Badge, Button, EmptyState, Metric, PageHeader, Section, billState, formatValue, formatWei, nowSeconds } from "@tcc/ui";
+import type { MeterView, RegistrySnapshot } from "../blockchain/registry";
+import { issueExplanations, meterStatus, statusSummary } from "../meters/meterStatus";
 
 interface DashboardProps {
   meters: MeterView[];
   bills: Bill[];
+  snapshot: RegistrySnapshot | null;
   loading: boolean;
-  onRefresh: () => void;
+  onNavigate: (page: "meters" | "bills") => void;
 }
 
-export function Dashboard({ meters, bills, loading, onRefresh }: DashboardProps) {
+export function Dashboard({ meters, bills, snapshot, loading, onNavigate }: DashboardProps) {
+  const statuses = meters.map((view) => ({ view, status: meterStatus(view) }));
+  const operational = statuses.filter(({ status }) => status.operational).length;
+  const attention = statuses.filter(({ status }) => !status.operational || status.tamper);
+  const now = nowSeconds();
   const pending = bills.filter((bill) => !bill.paid);
-  const paid = bills.filter((bill) => bill.paid);
-  const pendingTotal = pending.reduce((total, bill) => total + bill.amountWei, 0n);
-  const paidTotal = paid.reduce((total, bill) => total + bill.amountWei, 0n);
-  const activeMeters = meters.filter(({ meter }) => meter.active).length;
-
-  const cards = [
-    { label: "Medidores", value: meters.length },
-    { label: "Ativos", value: activeMeters },
-    { label: "Inativos", value: meters.length - activeMeters },
-    { label: "Cobranças pendentes", value: pending.length },
-    { label: "Cobranças pagas", value: paid.length },
-    { label: "Total pendente", value: formatEth(pendingTotal) },
-    { label: "Total pago", value: formatEth(paidTotal) }
-  ];
+  const overdue = pending.filter((bill) => billState(bill, now) === "overdue");
+  const pendingWei = pending.reduce((total, bill) => total + bill.amountWei, 0n);
+  const paidWei = bills.filter((bill) => bill.paid).reduce((total, bill) => total + bill.amountWei, 0n);
 
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <p className="eyebrow">Visão geral</p>
-          <h1>Dashboard</h1>
-        </div>
-        <button className="button button-secondary" disabled={loading} onClick={onRefresh}>
-          {loading ? "Atualizando…" : "Atualizar"}
-        </button>
+      <PageHeader title="Visão geral" description="Estado atual lido do contrato EnergyRegistry." />
+      <div className="metric-strip">
+        <Metric label="Medidores operacionais" value={loading ? "…" : `${operational} de ${meters.length}`} hint="Ativo, firmware autorizado e enrollment feito" />
+        <Metric label="Requerem atenção" tone={attention.length ? "warning" : undefined} value={loading ? "…" : attention.length} hint="Configuração pendente, inativo ou tamper" />
+        <Metric label="Cobranças em aberto" value={loading ? "…" : pending.length} hint={`${formatValue(pendingWei)}${overdue.length ? ` · ${overdue.length} vencida(s)` : ""}`} tone={overdue.length ? "danger" : undefined} />
+        <Metric label="Recebido" value={loading ? "…" : formatValue(paidWei)} hint={`${bills.length - pending.length} cobrança(s) paga(s)`} />
+        <Metric label="Tarifa vigente" value={snapshot ? formatWei(snapshot.tariffWeiPerWh) : "…"} hint="por Wh · aplicada a novas cobranças" />
       </div>
-      <div className="stats-grid">
-        {cards.map((card) => (
-          <article className="stat-card" key={card.label}>
-            <span>{card.label}</span>
-            <strong>{card.value}</strong>
-          </article>
-        ))}
-      </div>
-      <section className="panel">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">Blockchain local</p>
-            <h2>Estado da operação</h2>
-          </div>
-        </div>
-        <p className="muted">
-          Valores consultados diretamente no EnergyRegistry da rede Anvil. O consumo e as
-          cobranças permanecem on-chain.
-        </p>
-      </section>
+
+      <Section
+        actions={<Button onClick={() => onNavigate("meters")} size="sm" variant="ghost">Ver medidores</Button>}
+        description="Medidores que não aceitam leituras hoje ou que registraram violação."
+        title="Requer atenção"
+      >
+        {attention.length === 0 ? (
+          <EmptyState icon={<CircleCheck size={20} />} title={meters.length ? "Todos os medidores estão operacionais" : "Nenhum medidor registrado"} />
+        ) : (
+          <ul className="attention-list">
+            {attention.map(({ view, status }) => {
+              const summary = statusSummary(status);
+              return (
+                <li key={view.meter.id.toString()}>
+                  <strong>Medidor #{view.meter.id.toString()}</strong>
+                  <Badge tone={summary.tone}>{summary.label}</Badge>
+                  <span className="ui-muted">{status.issues.map((issue) => issueExplanations[issue]).join(" ") || "Tamper registrado on-chain (latch)."}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Section>
     </>
   );
 }

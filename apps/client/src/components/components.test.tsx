@@ -1,0 +1,134 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Bill, EnergyReading, Meter } from "@tcc/types/src/index";
+import { stringToHex } from "viem";
+import { buildStatement } from "../bills/statement";
+import type { CustomerMeterView } from "../blockchain/registry";
+import { Bills } from "../pages/Bills";
+import { Consumption } from "../pages/Consumption";
+import { BillStatement } from "./BillStatement";
+
+afterEach(cleanup);
+
+const CUSTOMER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
+const network = { registryAddress: "0x5FbDB2315678afecb367f032d93F642f64180aa3" as const, chainId: 31337 };
+
+const sp = (iso: string) => BigInt(Math.floor(Date.parse(`${iso}-03:00`) / 1000));
+
+function reading(index: number, iso: string, energyWh: bigint): EnergyReading {
+  return { timestamp: sp(iso), voltageMv: 220000n, currentMa: 1000n, activePowerMw: 220000n, energyWh, powerFactor: 950, sequence: BigInt(index + 1), tamperDetected: false, dataHash: `0x${(index + 1).toString(16).padStart(64, "0")}` };
+}
+
+function meterView(readings: EnergyReading[], id = 1n): CustomerMeterView {
+  return { meter: { id, deviceId: stringToHex(`DEMO-00${id}`, { size: 32 }), active: true, lastSequence: BigInt(readings.length), tamperDetected: false } as Meter, readings };
+}
+
+const meter = meterView([
+  reading(0, "2026-01-10T10:00:00", 10_000n),
+  reading(1, "2026-02-10T10:00:00", 10_130n),
+  reading(2, "2026-03-05T10:00:00", 10_400n),
+  reading(3, "2026-03-20T10:00:00", 10_650n)
+]);
+
+const bill: Bill = {
+  id: 2n, meterId: 1n, customer: CUSTOMER, periodStart: meter.readings[1].timestamp, periodEnd: meter.readings[2].timestamp,
+  startReadingIndex: 1n, endReadingIndex: 2n, consumptionWh: 270n, tariffWeiPerWh: 150n, amountWei: 40_500n,
+  dueDate: 4_000_000_000n, paid: false, createdAt: 1n, paidAt: 0n
+};
+
+describe("BillStatement (segunda via)", () => {
+  it("exibe os dados reais da cobrança existente e imprime sem iniciar transação", async () => {
+    const user = userEvent.setup();
+    const request = vi.fn();
+    window.ethereum = { request, on: vi.fn(), removeListener: vi.fn() } as never;
+    const print = vi.fn();
+    render(<BillStatement onClose={() => undefined} print={print} statement={buildStatement(bill, [meter], network, 1_000n)} />);
+
+    const doc = screen.getByRole("article", { name: "Segunda via da cobrança 2" });
+    expect(within(doc).getByText("Cobrança #2")).toBeTruthy();
+    expect(within(doc).getByText(/Medidor #1 · DEMO-001/)).toBeTruthy();
+    expect(within(doc).getByText("0,270 kWh")).toBeTruthy();
+    expect(within(doc).getByText("40.500 wei")).toBeTruthy();
+    expect(within(doc).getByText("270 Wh × 150 wei/Wh")).toBeTruthy();
+    expect(within(doc).getByText("10.130 Wh")).toBeTruthy();
+    expect(within(doc).getByText("10.400 Wh")).toBeTruthy();
+    expect(within(doc).getByText(/conferido com as leituras on-chain/)).toBeTruthy();
+    expect(within(doc).getByText("Em aberto")).toBeTruthy();
+    expect(within(doc).getByText(network.registryAddress)).toBeTruthy();
+    expect(doc.textContent).toContain("não é boleto nem meio de pagamento");
+    expect(doc.textContent).not.toMatch(/\bPIX\b/);
+
+    await user.click(screen.getByRole("button", { name: "Imprimir / Salvar PDF" }));
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("indica status pago/vencido e campos indisponíveis", () => {
+    const { rerender } = render(<BillStatement onClose={() => undefined} statement={buildStatement({ ...bill, paid: true, paidAt: 2_000n }, [meter], network, 1_000n)} />);
+    expect(screen.getByText("Paga")).toBeTruthy();
+    expect(screen.getByText(/Paga em/)).toBeTruthy();
+    rerender(<BillStatement onClose={() => undefined} statement={buildStatement({ ...bill, dueDate: 10n }, [], network, 1_000n)} />);
+    expect(screen.getByText("Vencida")).toBeTruthy();
+    expect(screen.getAllByText("Indisponível nesta consulta")).toHaveLength(2);
+    expect(screen.getByText(/leituras de borda não carregadas/)).toBeTruthy();
+  });
+});
+
+describe("Bills (cliente)", () => {
+  it("oferece Segunda via para qualquer cobrança e Pagar só para as em aberto da carteira", async () => {
+    const user = userEvent.setup();
+    const onPay = vi.fn();
+    const onStatement = vi.fn();
+    render(
+      <Bills
+        bills={[bill, { ...bill, id: 1n, paid: true, paidAt: 5n }]}
+        chainId={31337}
+        onPay={onPay}
+        onStatement={onStatement}
+        paying={false}
+        wallet={{ address: CUSTOMER, chainId: 31337 }}
+      />
+    );
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(within(rows[0]).getByRole("button", { name: "Pagar" })).toBeTruthy();
+    expect(within(rows[1]).queryByRole("button", { name: "Pagar" })).toBeNull();
+    await user.click(within(rows[1]).getByRole("button", { name: "Segunda via" }));
+    expect(onStatement).toHaveBeenCalledWith(expect.objectContaining({ id: 1n }));
+    expect(onPay).not.toHaveBeenCalled();
+  });
+
+  it("bloqueia Pagar durante transação pendente", () => {
+    render(<Bills bills={[bill]} chainId={31337} onPay={() => undefined} onStatement={() => undefined} paying wallet={{ address: CUSTOMER, chainId: 31337 }} />);
+    expect((screen.getByRole("button", { name: "Pagar" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("Consumption (mensal)", () => {
+  it("mostra o mês atual em kWh, gráfico por leitura e histórico com lacunas", () => {
+    render(<Consumption meters={[meter]} nowMs={Date.parse("2026-03-25T12:00:00-03:00")} />);
+    // Março: base 10.130 (fev) → fechamento 10.650 = 520 Wh.
+    expect(screen.getByText("0,520 kWh", { selector: ".ui-metric-value" })).toBeTruthy();
+    // Fevereiro é completo (base em janeiro): 130 Wh → março 520 Wh.
+    expect(screen.getByText("Comparação com o mês anterior").parentElement?.textContent).toContain("+0,390 kWh (+300,0%)");
+    const charts = screen.getAllByRole("img");
+    expect(charts[0].getAttribute("aria-label")).toContain("0,270 kWh");
+    expect(charts[1].getAttribute("aria-label")).toContain("jan de 26: 0,000 kWh");
+    expect(charts[1].getAttribute("aria-label")).toContain("mar de 26: 0,520 kWh");
+    expect(screen.getAllByText("Parcial: sem leitura antes do início do mês").length).toBeGreaterThan(0);
+  });
+
+  it("mês atual sem leitura não inventa valor", () => {
+    render(<Consumption meters={[meter]} nowMs={Date.parse("2026-05-10T12:00:00-03:00")} />);
+    expect(screen.getByText("Nenhuma leitura registrada neste mês até agora")).toBeTruthy();
+    expect(screen.getAllByText("Sem leitura no mês").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("estados vazios explicativos", () => {
+    const { rerender } = render(<Consumption meters={[]} />);
+    expect(screen.getByText("Nenhum medidor associado a esta carteira")).toBeTruthy();
+    rerender(<Consumption meters={[meterView([])]} />);
+    expect(screen.getByText("Ainda não há leituras deste medidor")).toBeTruthy();
+  });
+});

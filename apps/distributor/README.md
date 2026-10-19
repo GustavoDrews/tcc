@@ -60,7 +60,7 @@ ENERGY_REGISTRY_ADDRESS=0x... forge script script/Seed.s.sol:SeedScript \
   --rpc-url http://127.0.0.1:8545 --sender "$ANVIL_ADMIN_ADDRESS" --unlocked --slow --broadcast
 ```
 
-O seed cria 3 medidores (clientes A, B, C), leituras acumulativas (medidor 1: 10000 → 10130 → 10400 Wh; medidor 2: 50000 → 50180 Wh; medidor 3: 20000 → 20250 Wh), tarifa de 100 wei/Wh seguida de 150 wei/Wh e três cobranças pendentes: #1 = 13000 wei, #2 = 40500 wei, #3 = 27000 wei. O medidor 3 fica sem cobrança. Endereços de cliente podem ser trocados com `DEMO_CLIENT_A_ADDRESS`, `DEMO_CLIENT_B_ADDRESS` e `DEMO_CLIENT_C_ADDRESS`. O seed autoriza o owner como Oracle apenas no contrato local. Não executar em rede pública.
+O seed cria 3 medidores (clientes A, B, C), 4 leituras históricas mensais por medidor seguidas das recentes (medidor 1: … 9120 → 10000 → 10130 → 10400 Wh; medidor 2: … 49040 → 50000 → 50180 Wh; medidor 3: … 19210 → 20000 → 20250 Wh), 12 cobranças históricas a 100 wei/Wh já pagas pelos clientes (#1–#4 medidor 1, #5–#8 medidor 2, #9–#12 medidor 3) e, com tarifa 100 e depois 150 wei/Wh, três cobranças pendentes: #13 = 13000 wei, #14 = 40500 wei, #15 = 27000 wei. O último período do medidor 3 fica sem cobrança. Nas pagas, `createdAt`/`paidAt`/`dueDate` são do momento do seed (o contrato usa `block.timestamp`); só o período é histórico. Endereços de cliente podem ser trocados com `DEMO_CLIENT_A_ADDRESS`, `DEMO_CLIENT_B_ADDRESS` e `DEMO_CLIENT_C_ADDRESS`. O seed autoriza o owner como Oracle apenas no contrato local. Não executar em rede pública.
 
 4. Copiar o endereço do EnergyRegistry: `cp .env.example .env` em `apps/distributor` e preencher `VITE_ENERGY_REGISTRY_ADDRESS`.
 5. Iniciar o Vite: `npm run dev` em `apps/distributor`.
@@ -86,6 +86,15 @@ Adicione a rede à carteira:
 
 Conecte a conta que implantou o contrato para habilitar as ações administrativas. O app identifica o `owner` on-chain e não troca a rede automaticamente. Para outra rede ou conta, a interface informa o estado e bloqueia transações administrativas.
 
+## Funcionalidades
+
+- **Visão geral**: medidores operacionais, pendências, cobranças em aberto/vencidas e tarifa, tudo lido do contrato.
+- **Status operacional** (`src/meters/meterStatus.ts`): um medidor só é "Operacional" quando está ativo, tem firmware **autorizado** atribuído e chave pública provisionada (enrollment). Espelha `recordReading` (`MeterInactive`, `FirmwareNotAuthorized`) e a exigência do Oracle. Sem firmware ou com firmware revogado ele aparece como "Pendente de configuração".
+- **Cadastro de medidor** (wizard: Identificação → Firmware → Cliente → Revisão). Device ID e identidade são validados em bytes UTF-8 (≤ 32, igual ao `bytes32` do contrato) e contra IDs já registrados. A etapa de firmware lista só versões autorizadas (`getFirmwareVersions` + `getFirmware`) e é obrigatória: sem versão autorizada on-chain o cadastro fica bloqueado. A execução envia `registerMeter` → `setMeterFirmware` → `setMeterCustomer` (opcional), uma transação por etapa, **não atômicas**. O `meterId` vem do evento `MeterRegistered`. Se uma etapa falhar, as confirmadas permanecem e "Tentar novamente"/"Concluir configuração" retoma sem repetir `registerMeter` (`src/meters/registration.ts`).
+- **Cobranças em lote** (`src/billing/batch.ts`): para cada medidor, o próximo período não faturado vai do `endReadingIndex` da última cobrança (ou da leitura 0) até a última leitura. Medidores inelegíveis (sem cliente, sem tarifa, sem leitura nova, consumo zero, período já cobrado) não podem ser selecionados. Inativo/tamper geram aviso, porque o contrato aceita. Uma `createBill` por medidor, em série, com resultado individual. Falhas recuperáveis (carteira recusou, rede, resultado desconhecido após conferir o hash) podem ser repetidas, e a repetição reavalia a elegibilidade com dados novos. `BillAlreadyExists` vira "já faturado". O valor da prévia é uma estimativa; o oficial é o gravado pelo contrato.
+- **Cobrança individual** e **tarifa** (com confirmação) continuam disponíveis.
+- **Transações**: estados preparada (simulação) → aguardando carteira → enviada → confirmando → confirmada | revertida | erro. Enquanto há uma transação em andamento, todas as ações de escrita ficam bloqueadas.
+
 ## Testar
 
 ```sh
@@ -93,7 +102,13 @@ npm test
 npm run build
 ```
 
-Com Anvil e seed em execução, o teste de integração verifica consulta, criação/receipt de cobrança e rejeição de ação administrativa por outra carteira. Ele cria uma cobrança, então use um Anvil próprio (não o da stack) e refaça o seed depois. `npm test` roda só unitários; a integração falha se o nó não estiver acessível:
+`npm test` roda só os unitários: lógica de domínio (`src/**/*.test.ts`), componentes com Testing Library + jsdom (`*.test.tsx`) e os testes de `packages/ui`.
+
+A integração (`*.integration.test.ts`) precisa de um Anvil próprio (não o da stack) com Deploy + Seed e de `forge build` em `contracts/`:
+- `src/blockchain/anvil.integration.test.ts` usa o cenário do Seed (consulta, criação de cobrança, rejeição de carteira sem permissão). Ela cria uma cobrança, então refaça o seed depois.
+- `src/meters/firmware.integration.test.ts` e `src/billing/batch.integration.test.ts` implantam **o próprio** `EnergyRegistry` (`src/test/anvil.ts`, a partir de `contracts/out`) e cobrem catálogo de firmware, cadastro com falha parcial e retomada, lote com falha isolada, repetição sem duplicar e transação revertida com hash.
+
+Os arquivos rodam em série (`fileParallelism: false`). A integração falha se o nó não estiver acessível:
 
 ```sh
 VITE_ANVIL_RPC_URL=http://127.0.0.1:18547 \
@@ -101,4 +116,4 @@ VITE_ENERGY_REGISTRY_ADDRESS=0x... \
 npm run test:integration
 ```
 
-Validação completa local: iniciar Anvil, implantar o contrato, executar o seed, iniciar o app e conferir dashboard, medidor, leituras, consumo em Wh, associação de cliente, tarifa e criação da cobrança pendente. As transações exibem hash e estado de confirmação. O app não implementa a interface de pagamento do cliente; `payBill` está preparado no contrato para ETH nativo.
+Validação manual: iniciar Anvil, implantar o contrato, executar o seed, iniciar o app e conferir visão geral, cadastro (com firmware), lote, tarifa e cobranças. As transações exibem hash e estado de confirmação. O pagamento é feito no dApp do Cliente. Registrar/autorizar/revogar firmware (`registerFirmware`, `authorizeFirmware`, `revokeFirmware`) não está nesta interface.
