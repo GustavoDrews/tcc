@@ -1,4 +1,7 @@
 import { Printer } from "lucide-react";
+import QRCode from "qrcode";
+import { useEffect, useState } from "react";
+import type { Hash } from "viem";
 import {
   Badge,
   Button,
@@ -14,26 +17,41 @@ import {
   formatWei,
   formatWh
 } from "@tcc/ui";
-import type { BillStatement as Statement } from "../bills/statement";
+import { paymentUri, type BillStatement as Statement } from "../bills/statement";
 
 interface BillStatementProps {
   statement: Statement | null;
   onClose: () => void;
+  // Recibo: hash da transação payBill (evento BillPaid); null quando não encontrado.
+  paymentTx?: Hash | null;
   // Injetável para teste; o padrão abre o diálogo de impressão do navegador ("Salvar como PDF").
   print?: () => void;
 }
 
 const unavailable = <span className="statement-na">Indisponível nesta consulta</span>;
 
-export function BillStatement({ statement, onClose, print = () => window.print() }: BillStatementProps) {
+export function BillStatement({ statement, onClose, paymentTx = null, print = () => window.print() }: BillStatementProps) {
+  const uri = statement && !statement.paid ? paymentUri(statement) : null;
+  const [qr, setQr] = useState<{ uri: string; svg: string } | null>(null);
+  useEffect(() => {
+    if (!uri) return;
+    let active = true;
+    void QRCode.toString(uri, { type: "svg", margin: 1 }).then((svg) => { if (active) setQr({ uri, svg }); });
+    return () => { active = false; };
+  }, [uri]);
+
   if (!statement) return null;
+  const receipt = statement.paid;
+  const kind = receipt ? "Recibo" : "Segunda via";
   const state = billStateLabels[statement.state];
   const device = statement.deviceId ? bytes32ToText(statement.deviceId) ?? formatBytes32(statement.deviceId) : null;
 
   return (
     <Dialog
       className="statement-dialog"
-      description="Representação da cobrança registrada on-chain. Gerar ou imprimir não cria transação."
+      description={receipt
+        ? "Comprovante de pagamento. Imprimir ou salvar não gera nova cobrança."
+        : "Segunda via da cobrança. Imprimir ou salvar não realiza pagamento."}
       footer={
         <>
           <Button onClick={onClose} variant="ghost">Fechar</Button>
@@ -43,12 +61,12 @@ export function BillStatement({ statement, onClose, print = () => window.print()
       onClose={onClose}
       open
       size="lg"
-      title={`Segunda via · Cobrança #${statement.billId}`}
+      title={`${kind} · Cobrança #${statement.billId}`}
     >
-      <article aria-label={`Segunda via da cobrança ${statement.billId}`} className="statement">
+      <article aria-label={`${kind} da cobrança ${statement.billId}`} className="statement">
         <header className="statement-head">
           <div>
-            <p className="statement-kicker">Segunda via</p>
+            <p className="statement-kicker">{kind}</p>
             <h3>Cobrança #{statement.billId.toString()}</h3>
             <p className="ui-muted">Medidor #{statement.meterId.toString()}{device ? ` · ${device}` : ""}</p>
           </div>
@@ -60,7 +78,7 @@ export function BillStatement({ statement, onClose, print = () => window.print()
 
         <div className="statement-total">
           <div>
-            <span>Valor</span>
+            <span>{receipt ? "Valor pago" : "Valor"}</span>
             <strong>{formatValue(statement.amountWei)}</strong>
             <small>{formatEth(statement.amountWei)}</small>
           </div>
@@ -75,19 +93,44 @@ export function BillStatement({ statement, onClose, print = () => window.print()
           </div>
         </div>
 
+        {receipt ? (
+          <section>
+            <h4>Pagamento</h4>
+            <dl className="statement-grid">
+              <div><dt>Pago em</dt><dd>{statement.paidAt !== null ? formatDate(statement.paidAt) : unavailable}</dd></div>
+              <div><dt>Carteira pagadora</dt><dd><code>{statement.customer}</code></dd></div>
+              <div><dt>Código da transação</dt><dd>{paymentTx ? <code>{paymentTx}</code> : unavailable}</dd></div>
+            </dl>
+          </section>
+        ) : (
+          <section className="statement-qr">
+            {qr?.uri === uri
+              ? <img alt="QR code de pagamento" src={`data:image/svg+xml;utf8,${encodeURIComponent(qr.svg)}`} />
+              : <div aria-hidden className="statement-qr-placeholder" />}
+            <div>
+              <h4>Pagar com QR code</h4>
+              <p className="statement-note">
+                Leia o código com o aplicativo da sua carteira digital para pagar o valor exato desta cobrança. A carteira
+                precisa estar conectada à rede do sistema.
+              </p>
+              <code>{uri}</code>
+            </div>
+          </section>
+        )}
+
         <section>
           <h4>Período e leituras</h4>
           <table className="statement-table">
-            <thead><tr><th>Leitura</th><th>Data</th><th className="ui-align-end">Contador</th><th>Hash da leitura (dataHash)</th></tr></thead>
+            <thead><tr><th>Leitura</th><th>Data</th><th className="ui-align-end">Contador</th><th>Código de autenticação</th></tr></thead>
             <tbody>
               <tr>
-                <td>Inicial · índice {statement.startReadingIndex.toString()}</td>
+                <td>Inicial · leitura nº {statement.startReadingIndex.toString()}</td>
                 <td>{formatDate(statement.periodStart)}</td>
                 <td className="ui-align-end">{statement.startReading ? formatWh(statement.startReading.energyWh) : unavailable}</td>
                 <td><code>{statement.startReading ? formatBytes32(statement.startReading.dataHash) : "—"}</code></td>
               </tr>
               <tr>
-                <td>Final · índice {statement.endReadingIndex.toString()}</td>
+                <td>Final · leitura nº {statement.endReadingIndex.toString()}</td>
                 <td>{formatDate(statement.periodEnd)}</td>
                 <td className="ui-align-end">{statement.endReading ? formatWh(statement.endReading.energyWh) : unavailable}</td>
                 <td><code>{statement.endReading ? formatBytes32(statement.endReading.dataHash) : "—"}</code></td>
@@ -96,9 +139,9 @@ export function BillStatement({ statement, onClose, print = () => window.print()
           </table>
           <p className="statement-note">
             Consumo = contador final − contador inicial
-            {statement.readingsConsistent === true && " (conferido com as leituras on-chain)"}
-            {statement.readingsConsistent === false && " — divergência entre leituras e cobrança; consulte a distribuidora"}
-            {statement.readingsConsistent === null && " (leituras de borda não carregadas; valores conforme a cobrança)"}.
+            {statement.readingsConsistent === true && " (conferido com as leituras registradas)"}
+            {statement.readingsConsistent === false && " — divergência entre leituras e cobrança; contate a distribuidora"}
+            {statement.readingsConsistent === null && " (leituras do período indisponíveis; valores conforme a cobrança)"}.
           </p>
         </section>
 
@@ -109,16 +152,23 @@ export function BillStatement({ statement, onClose, print = () => window.print()
             <div><dt>Cálculo</dt><dd>{statement.consumptionWh.toString()} Wh × {statement.tariffWeiPerWh.toString()} wei/Wh</dd></div>
             <div><dt>Carteira do cliente</dt><dd><code>{statement.customer}</code></dd></div>
             <div><dt>Criada em</dt><dd>{formatDate(statement.createdAt)}</dd></div>
-            <div><dt>Contrato EnergyRegistry</dt><dd><code>{statement.registryAddress}</code></dd></div>
-            <div><dt>Rede</dt><dd>Chain ID {statement.chainId} (Anvil)</dd></div>
+            <div><dt>Endereço do registro</dt><dd><code>{statement.registryAddress}</code></dd></div>
+            <div><dt>Rede</dt><dd>#{statement.chainId}</dd></div>
           </dl>
         </section>
 
         <footer className="statement-foot">
-          <p>
-            Emitida em {formatDate(statement.issuedAt)} a partir dos dados do contrato. Este documento não é boleto nem
-            meio de pagamento; o pagamento é feito em ETH pela função payBill, no valor exato acima.
-          </p>
+          {receipt ? (
+            <p>
+              Emitido em {formatDate(statement.issuedAt)}. O pagamento pode ser conferido a qualquer momento pelo código
+              da transação no registro do sistema.
+            </p>
+          ) : (
+            <p>
+              Emitida em {formatDate(statement.issuedAt)}. Este documento não é boleto; o pagamento é feito em ETH, no valor
+              exato acima, pela carteira digital do titular.
+            </p>
+          )}
         </footer>
       </article>
     </Dialog>

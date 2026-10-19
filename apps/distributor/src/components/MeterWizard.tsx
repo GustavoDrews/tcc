@@ -41,9 +41,9 @@ const stepTitles: Record<WizardStep, string> = {
 };
 
 const phaseLabels: Record<string, string> = {
-  preparing: "Simulando no contrato…",
+  preparing: "Validando…",
   "awaiting-wallet": "Aguardando aprovação na carteira…",
-  submitted: "Enviada, aguardando bloco…",
+  submitted: "Enviada, aguardando confirmação…",
   confirming: "Aguardando confirmação…"
 };
 
@@ -186,7 +186,7 @@ export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose
     <Dialog
       description={resume
         ? `Medidor #${resume.meter.id} já está registrado; faltam etapas para ele aceitar leituras.`
-        : "Os dados são gravados no contrato EnergyRegistry pela carteira owner."}
+        : "O cadastro é registrado com a carteira administradora."}
       dismissible={!running}
       footer={footer}
       onClose={onClose}
@@ -197,15 +197,15 @@ export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose
       <Stepper current={progress ? steps.length - 1 : current} steps={steps.map((key) => stepTitles[key])} />
 
       {disabled && !running && !complete && (
-        <Notice tone="warning">Conecte a carteira owner na rede Anvil e aguarde transações em andamento para enviar.</Notice>
+        <Notice tone="warning">Conecte a carteira administradora e aguarde as operações em andamento para enviar.</Notice>
       )}
 
       {!progress && step === "identification" && (
         <div className="ui-form-grid">
-          <Field error={errors.deviceId} hint="Gravado como bytes32 UTF-8 (até 32 bytes). Precisa ser único no contrato e igual ao configurado no firmware." id="wizard-device-id" label="Device ID" required>
+          <Field error={errors.deviceId} hint="Até 32 caracteres. Precisa ser único e igual ao configurado no dispositivo." id="wizard-device-id" label="ID do dispositivo" required>
             <input autoComplete="off" data-autofocus onChange={(event) => update("deviceId", event.target.value)} value={draft.deviceId} />
           </Field>
-          <Field error={errors.deviceIdentity} hint="Identificador do dispositivo (bytes32 UTF-8, até 32 bytes)." id="wizard-identity" label="Identidade do dispositivo" required>
+          <Field error={errors.deviceIdentity} hint="Identificador do dispositivo (até 32 caracteres)." id="wizard-identity" label="Identidade do dispositivo" required>
             <input autoComplete="off" onChange={(event) => update("deviceIdentity", event.target.value)} value={draft.deviceIdentity} />
           </Field>
         </div>
@@ -214,14 +214,13 @@ export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose
       {((!progress && step === "firmware") || editingFirmware) && (
         authorized.length === 0 ? (
           <EmptyState title="Nenhuma versão de firmware autorizada">
-            O contrato não tem versão autorizada (getFirmwareVersions + getFirmware). Sem firmware autorizado o medidor
-            não aceita leituras, então o cadastro não pode ser concluído. Registre e autorize uma versão
-            (registerFirmware/authorizeFirmware, fora desta interface) e atualize os dados.
+            Não há versão de firmware autorizada. Sem firmware autorizado o medidor não aceita leituras, então o cadastro
+            não pode ser concluído. Cadastre e autorize uma versão de firmware e atualize os dados.
           </EmptyState>
         ) : (
           <fieldset className="choice-list">
             <legend>Versão de firmware <span className="ui-required" aria-hidden>*</span></legend>
-            <p className="ui-muted">Apenas versões autorizadas no contrato. Versões revogadas não aparecem.</p>
+            <p className="ui-muted">Apenas versões autorizadas. Versões revogadas não aparecem.</p>
             {authorized.map((firmware) => (
               <label className="choice" key={firmware.version.toString()}>
                 <input
@@ -233,13 +232,13 @@ export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose
                 />
                 <span>
                   <strong>Versão {firmware.version.toString()}</strong>
-                  <small>securityVersion {firmware.securityVersion.toString()} · hash <code>{formatBytes32(firmware.firmwareHash)}</code> · registrada em {formatDate(firmware.registeredAt)}</small>
+                  <small>Nível de segurança {firmware.securityVersion.toString()} · código <code>{formatBytes32(firmware.firmwareHash)}</code> · registrada em {formatDate(firmware.registeredAt)}</small>
                 </span>
               </label>
             ))}
             {errors.firmwareVersion && <small className="ui-field-error" role="alert">{errors.firmwareVersion}</small>}
             {resume && resume.meter.firmwareVersion !== 0n && (
-              <p className="ui-muted">O contrato rejeita versões com securityVersion menor que a atual (SecurityVersionRegression).</p>
+              <p className="ui-muted">Não é permitido escolher uma versão com nível de segurança menor que o atual.</p>
             )}
           </fieldset>
         )
@@ -258,22 +257,22 @@ export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose
               ...(resume
                 ? [{ label: "Medidor", value: `#${resume.meter.id}` }]
                 : [
-                    { label: "Device ID", value: draft.deviceId.trim(), mono: true },
+                    { label: "ID do dispositivo", value: draft.deviceId.trim(), mono: true },
                     { label: "Identidade", value: draft.deviceIdentity.trim(), mono: true }
                   ]),
-              { label: "Firmware", value: selectedFirmware ? `Versão ${selectedFirmware.version} (securityVersion ${selectedFirmware.securityVersion})` : "—" },
+              { label: "Firmware", value: selectedFirmware ? `Versão ${selectedFirmware.version} (nível de segurança ${selectedFirmware.securityVersion})` : "—" },
               { label: "Cliente", value: draft.customer.trim() ? formatAddress(draft.customer.trim()) : "Não associado" }
             ]}
           />
-          <h3 className="subheading">Transações que serão solicitadas à carteira</h3>
+          <h3 className="subheading">Aprovações que serão solicitadas à carteira</h3>
           <ol className="tx-plan">
             {!resume && <li>{stepLabels.register}</li>}
             <li>{stepLabels.firmware}</li>
             {draft.customer.trim() && <li>{stepLabels.customer}</li>}
           </ol>
           <Notice tone="info">
-            Cada etapa é uma transação independente e não atômica. Se uma falhar, as confirmadas permanecem on-chain e
-            a operação pode ser retomada sem registrar o medidor de novo.
+            Cada etapa é aprovada separadamente. Se uma falhar, as já confirmadas são mantidas e o cadastro pode ser
+            retomado sem registrar o medidor de novo.
           </Notice>
         </div>
       )}
@@ -287,16 +286,15 @@ export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose
           </ol>
           {complete ? (
             <Notice title={`Medidor #${registeredId} registrado e configurado`} tone="success">
-              Firmware atribuído on-chain. O medidor só passa a operacional depois do enrollment do dispositivo
-              (provisionamento da chave pública pelo Oracle).
+              Firmware atribuído. O medidor passa a operacional depois que o dispositivo for ativado.
             </Notice>
           ) : running ? null : firmwarePending ? (
             <Notice title={`Medidor #${registeredId} registrado, pendente de configuração`} tone="warning">
-              O firmware não foi atribuído; até isso acontecer o contrato rejeita as leituras deste medidor
-              (FirmwareNotAuthorized). Você pode tentar novamente agora ou depois, pela ação “Concluir configuração”.
+              O firmware não foi atribuído; até isso acontecer o medidor não aceita leituras. Você pode tentar novamente
+              agora ou depois, pela ação “Concluir configuração”.
             </Notice>
           ) : failedStep ? (
-            <Notice tone="danger">A etapa falhou antes de qualquer alteração no contrato. Os dados preenchidos foram mantidos.</Notice>
+            <Notice tone="danger">A etapa falhou e nada foi alterado. Os dados preenchidos foram mantidos.</Notice>
           ) : null}
         </div>
       )}
@@ -310,7 +308,7 @@ function StepRow({ label, status }: { label: string; status: StepStatus }) {
     : status.state === "running" ? <LoaderCircle className="ui-spin tone-info" size={18} />
     : status.state === "skipped" ? <MinusCircle className="ui-muted" size={18} />
     : <Clock className="ui-muted" size={18} />;
-  const detail = status.state === "confirmed" ? (status.note ?? "Confirmada on-chain")
+  const detail = status.state === "confirmed" ? (status.note ?? "Confirmada")
     : status.state === "failed" ? status.failure.message
     : status.state === "running" ? phaseLabels[status.phase]
     : status.state === "skipped" ? "Não aplicável"

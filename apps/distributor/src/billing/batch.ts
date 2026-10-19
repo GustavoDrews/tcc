@@ -140,7 +140,7 @@ export async function runBatch(items: readonly BatchItem[], deps: BatchDeps): Pr
     } catch (error) {
       const failure = classifyFailure(error);
       set(failure.errorName === "BillAlreadyExists"
-        ? { state: "already-billed", note: "O contrato informou que este período já foi cobrado (BillAlreadyExists)." }
+        ? { state: "already-billed", note: "Este período já foi cobrado." }
         : { state: "failed", failure });
     }
   }

@@ -81,11 +81,11 @@ export default function App() {
     try {
       const chainId = await publicClient.getChainId();
       if (chainId !== config.chainId) {
-        throw new Error(`O RPC informado está na rede ${chainId}; esperado Chain ID ${config.chainId} (Anvil).`);
+        throw new Error(`Serviço conectado à rede #${chainId}; esperada a rede #${config.chainId}.`);
       }
       const bytecode = await publicClient.getBytecode({ address: config.registryAddress });
       if (!bytecode) {
-        throw new Error("EnergyRegistry não encontrado no endereço configurado. Faça o deploy e atualize o .env.");
+        throw new Error("Registro não encontrado no endereço configurado. Verifique a configuração do sistema.");
       }
       const loaded = await loadRegistrySnapshot(publicClient, config);
       setSnapshot(loaded);
@@ -139,7 +139,7 @@ export default function App() {
   async function connectWallet() {
     const provider = window.ethereum;
     if (!provider) {
-      setWalletError("Carteira injetada não encontrada. Instale ou habilite MetaMask no navegador.");
+      setWalletError("Nenhuma carteira digital encontrada no navegador. Instale ou habilite uma extensão de carteira.");
       return;
     }
     try {
@@ -152,14 +152,14 @@ export default function App() {
   }
 
   const submit = useCallback(async (action: RegistryWrite, onPhase: (phase: WritePhase) => void): Promise<WriteResult> => {
-    if (!config || !publicClient || !snapshot) throw new Error("Contrato não carregado. Verifique o Anvil e a configuração.");
-    if (!wallet) throw new Error("Conecte sua carteira à rede Anvil local.");
-    if (wallet.chainId !== CHAIN_ID) throw new Error("Conecte sua carteira à rede Anvil local (Chain ID 31337).");
+    if (!config || !publicClient || !snapshot) throw new Error("Dados do sistema não carregados. Atualize e tente novamente.");
+    if (!wallet) throw new Error("Conecte sua carteira para continuar.");
+    if (wallet.chainId !== CHAIN_ID) throw new Error("Conecte sua carteira à rede do sistema.");
     if (wallet.address.toLowerCase() !== snapshot.owner.toLowerCase()) {
-      throw new Error("A carteira conectada não é a conta administrativa do contrato.");
+      throw new Error("A carteira conectada não tem permissão de administrador.");
     }
     const provider = window.ethereum;
-    if (!provider) throw new Error("A carteira injetada foi desconectada do navegador.");
+    if (!provider) throw new Error("A carteira digital foi desconectada do navegador.");
     return submitRegistryWrite(publicClient, config, wallet.address, provider, action, onPhase);
   }, [config, publicClient, snapshot, wallet]);
 
@@ -169,7 +169,7 @@ export default function App() {
     setOperationRunning,
     findReceipt: async (hash) => publicClient ? findReceipt(publicClient, hash) : null,
     readMeterState: async (meterId) => {
-      if (!publicClient || !config) throw new Error("Contrato não carregado.");
+      if (!publicClient || !config) throw new Error("Dados do sistema não carregados.");
       return readMeterState(publicClient, config, meterId);
     }
   }), [submit, refresh, publicClient, config]);
@@ -205,7 +205,7 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-mark" aria-hidden><Gauge size={18} /></span>
-          <div><strong>EnergyRegistry</strong><span>Distribuidora</span></div>
+          <div><strong>Gestão de Energia</strong><span>Distribuidora</span></div>
         </div>
         <nav aria-label="Navegação principal">
           {navigation.map(({ id, label, icon: Icon }) => (
@@ -224,7 +224,7 @@ export default function App() {
         <div className="sidebar-foot">
           <span className={`network-dot ${snapshot ? "network-ok" : "network-off"}`} aria-hidden />
           <div>
-            <strong>Anvil · Chain ID {CHAIN_ID}</strong>
+            <strong>Rede #{CHAIN_ID}</strong>
             {config && <code title={config.registryAddress}>{formatAddress(config.registryAddress)}</code>}
           </div>
         </div>
@@ -247,7 +247,7 @@ export default function App() {
                 <div className="wallet-chip" title={wallet.address}>
                   <span className={`network-dot ${walletOnLocalNetwork ? "network-ok" : "network-bad"}`} aria-hidden />
                   <code>{formatAddress(wallet.address)}</code>
-                  <span className={`wallet-role ${isAdmin ? "wallet-admin" : ""}`}>{isAdmin ? "Owner" : "Sem permissão"}</span>
+                  <span className={`wallet-role ${isAdmin ? "wallet-admin" : ""}`}>{isAdmin ? "Administrador" : "Sem permissão"}</span>
                 </div>
                 <Button onClick={() => void connectWallet()} size="sm" variant="ghost">Trocar conta</Button>
               </>
@@ -265,22 +265,22 @@ export default function App() {
             {loadError && (
               <Notice
                 action={<Button onClick={() => void refresh()} size="sm">Tentar novamente</Button>}
-                title="Não foi possível ler o contrato"
+                title="Não foi possível carregar os dados"
                 tone="danger"
               >
                 {loadError}
               </Notice>
             )}
             {walletError && <Notice tone="danger">{walletError}</Notice>}
-            {!wallet && <Notice tone="info">Conecte a carteira owner do contrato para executar ações administrativas. A leitura funciona sem carteira.</Notice>}
+            {!wallet && <Notice tone="info">Conecte a carteira administradora para executar ações. A consulta funciona sem carteira.</Notice>}
             {wallet && !walletOnLocalNetwork && (
               <Notice title="Rede incorreta" tone="warning">
-                A carteira está na Chain ID {wallet.chainId}. Selecione a rede Anvil local (31337).
+                A carteira está conectada a outra rede. Selecione a rede do sistema (#{CHAIN_ID}) na sua carteira.
               </Notice>
             )}
             {wallet && walletOnLocalNetwork && snapshot && !isAdmin && (
               <Notice title="Carteira sem permissão administrativa" tone="warning">
-                Somente o owner do contrato (<code>{snapshot.owner}</code>) pode registrar medidores e gerar cobranças. As regras são impostas pelo contrato.
+                Somente a carteira administradora (<code>{snapshot.owner}</code>) pode cadastrar medidores e gerar cobranças.
               </Notice>
             )}
             <TxStatus onDismiss={() => setTransaction({ phase: "idle" })} state={transaction} />

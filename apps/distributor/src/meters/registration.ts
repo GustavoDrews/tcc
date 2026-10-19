@@ -21,7 +21,7 @@ function validateBytes32Text(value: string, label: string): string | undefined {
   if (!trimmed) return `Informe ${label}.`;
   // O contrato grava bytes32: o limite é de 32 bytes UTF-8, não de 32 caracteres.
   const size = encoder.encode(trimmed).length;
-  if (size > 32) return `${label[0].toUpperCase()}${label.slice(1)} ocupa ${size} bytes; o limite é 32 bytes UTF-8.`;
+  if (size > 32) return `${label[0].toUpperCase()}${label.slice(1)} excede o tamanho máximo (32 caracteres; letras acentuadas ocupam mais espaço).`;
   return undefined;
 }
 
@@ -31,10 +31,10 @@ export function encodeBytes32(value: string): Hex {
 
 export function validateIdentification(draft: RegistrationDraft, registeredDeviceIds: readonly Hex[]): DraftErrors {
   const errors: DraftErrors = {};
-  const deviceIdError = validateBytes32Text(draft.deviceId, "o Device ID");
+  const deviceIdError = validateBytes32Text(draft.deviceId, "o ID do dispositivo");
   if (deviceIdError) errors.deviceId = deviceIdError;
   else if (registeredDeviceIds.some((id) => id.toLowerCase() === encodeBytes32(draft.deviceId).toLowerCase())) {
-    errors.deviceId = "Já existe um medidor com este Device ID no contrato.";
+    errors.deviceId = "Já existe um medidor com este ID de dispositivo.";
   }
   const identityError = validateBytes32Text(draft.deviceIdentity, "a identidade do dispositivo");
   if (identityError) errors.deviceIdentity = identityError;
@@ -43,11 +43,11 @@ export function validateIdentification(draft: RegistrationDraft, registeredDevic
 
 export function validateFirmware(draft: RegistrationDraft, authorized: readonly Firmware[]): DraftErrors {
   if (authorized.length === 0) {
-    return { firmwareVersion: "Não há versão de firmware autorizada no contrato. Sem firmware o medidor não aceita leituras." };
+    return { firmwareVersion: "Não há versão de firmware autorizada. Sem firmware o medidor não aceita leituras." };
   }
   if (!draft.firmwareVersion) return { firmwareVersion: "Selecione a versão de firmware do medidor." };
   if (!authorized.some((firmware) => firmware.version.toString() === draft.firmwareVersion)) {
-    return { firmwareVersion: "A versão selecionada não está autorizada no contrato." };
+    return { firmwareVersion: "A versão selecionada não está autorizada." };
   }
   return {};
 }
@@ -56,7 +56,7 @@ export function validateCustomer(draft: RegistrationDraft): DraftErrors {
   const customer = draft.customer.trim();
   if (!customer) return {};
   if (!isAddress(customer)) return { customer: "Endereço Ethereum inválido (formato 0x + 40 hexadecimais)." };
-  if (/^0x0{40}$/i.test(customer)) return { customer: "O endereço zero não é aceito pelo contrato." };
+  if (/^0x0{40}$/i.test(customer)) return { customer: "O endereço zero não é uma carteira válida." };
   return {};
 }
 
@@ -151,11 +151,11 @@ export async function runRegistration(initial: RegistrationProgress, deps: Regis
     if (key !== "register" && progress.meterId !== null) {
       const current = await deps.readMeterState(progress.meterId);
       if (key === "firmware" && current.firmwareVersion === progress.firmwareVersion) {
-        update(key, { state: "confirmed", note: "Firmware já atribuído on-chain" });
+        update(key, { state: "confirmed", note: "Firmware já atribuído" });
         continue;
       }
       if (key === "customer" && current.customer && progress.customer && current.customer.toLowerCase() === progress.customer.toLowerCase()) {
-        update(key, { state: "confirmed", note: "Cliente já associado on-chain" });
+        update(key, { state: "confirmed", note: "Cliente já associado" });
         continue;
       }
     }

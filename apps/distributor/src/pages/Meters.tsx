@@ -41,7 +41,7 @@ export function deviceLabel(view: MeterView): string {
 const statusFilterOptions = [
   { value: "operational", label: "Operacionais" },
   { value: "configuration", label: "Pendentes de configuração" },
-  { value: "enrollment", label: "Aguardando enrollment" },
+  { value: "enrollment", label: "Aguardando ativação" },
   { value: "inactive", label: "Inativos" },
   { value: "tamper", label: "Com tamper" }
 ];
@@ -53,7 +53,7 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
 
   const columns: Array<Column<MeterView>> = [
     { key: "id", header: "ID", render: (view) => <strong>#{view.meter.id.toString()}</strong>, sortValue: (view) => view.meter.id },
-    { key: "device", header: "Device ID", render: (view) => <code>{deviceLabel(view)}</code>, sortValue: deviceLabel },
+    { key: "device", header: "ID do dispositivo", render: (view) => <code>{deviceLabel(view)}</code>, sortValue: deviceLabel },
     {
       key: "status",
       header: "Status",
@@ -89,7 +89,7 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
             Cadastrar medidor
           </Button>
         }
-        description="Medidores registrados no contrato, com identidade, firmware e associação ao cliente."
+        description="Medidores cadastrados, com identidade, firmware e cliente associado."
         title="Medidores"
       />
       <Section flush>
@@ -117,7 +117,7 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
           onRowClick={(view) => setDetailId(view.meter.id)}
           rowKey={(view) => view.meter.id.toString()}
           rows={meters}
-          search={{ placeholder: "Buscar por ID, Device ID ou cliente", text: (view) => `#${view.meter.id} ${deviceLabel(view)} ${view.customer ?? ""}` }}
+          search={{ placeholder: "Buscar por medidor, dispositivo ou cliente", text: (view) => `#${view.meter.id} ${deviceLabel(view)} ${view.customer ?? ""}` }}
         />
       </Section>
 
@@ -192,14 +192,14 @@ function MeterDetail({
 
       <KeyValueList
         items={[
-          { label: "Device ID", value: formatBytes32(meter.deviceId), mono: true },
+          { label: "ID do dispositivo", value: formatBytes32(meter.deviceId), mono: true },
           { label: "Identidade", value: bytes32ToText(meter.deviceIdentity) ?? formatBytes32(meter.deviceIdentity), mono: true },
-          { label: "Chave pública Ed25519", value: /^0x0+$/.test(meter.publicKey) ? "Não provisionada" : formatBytes32(meter.publicKey), mono: true },
+          { label: "Chave de assinatura", value: /^0x0+$/.test(meter.publicKey) ? "Não ativada" : formatBytes32(meter.publicKey), mono: true },
           { label: "Firmware", value: view.firmware ? `v${view.firmware.version} · ${view.firmware.authorized ? "autorizado" : "revogado"}` : "Não atribuído" },
           { label: "Registrado em", value: formatDate(meter.registeredAt) },
-          { label: "Última sequence", value: meter.lastSequence.toString() },
+          { label: "Nº da última leitura", value: meter.lastSequence.toString() },
           { label: "Contador acumulado", value: formatKwh(meter.lastEnergyWh) },
-          { label: "Tamper", value: meter.tamperDetected ? "Detectado (latch on-chain)" : "Normal" }
+          { label: "Violação", value: meter.tamperDetected ? "Detectada (alerta permanente)" : "Não detectada" }
         ]}
       />
 
@@ -211,7 +211,7 @@ function MeterDetail({
             onAssociate(meter.id, customer);
           }}
         >
-          <Field hint="setMeterCustomer: substitui a associação atual; cobranças existentes não mudam." id={`customer-${meter.id}`} label="Carteira do cliente">
+          <Field hint="Substitui o cliente atual; cobranças já emitidas não mudam." id={`customer-${meter.id}`} label="Carteira do cliente">
             <input autoComplete="off" onChange={(event) => setCustomer(event.target.value)} placeholder="0x…" value={customer} />
           </Field>
           <Button disabled={disabled || !customer.trim()} type="submit">Associar</Button>
@@ -219,7 +219,7 @@ function MeterDetail({
         <div>
           {confirmToggle ? (
             <div className="confirm-inline">
-              <span>{meter.active ? "Desativar: o contrato passa a rejeitar leituras deste medidor." : "Ativar o medidor?"}</span>
+              <span>{meter.active ? "Desativar? O medidor deixará de aceitar novas leituras." : "Ativar o medidor?"}</span>
               <Button onClick={() => setConfirmToggle(false)} size="sm" variant="ghost">Cancelar</Button>
               <Button
                 disabled={disabled}
@@ -241,14 +241,14 @@ function MeterDetail({
         </div>
       </div>
 
-      <h3 className="subheading">Leituras on-chain ({view.readings.length})</h3>
+      <h3 className="subheading">Leituras ({view.readings.length})</h3>
       {view.readings.length === 0 ? (
         <p className="ui-muted">Este medidor ainda não tem leituras.</p>
       ) : (
         <div className="ui-table-scroll">
           <table className="ui-table ui-table-compact">
             <thead>
-              <tr><th>#</th><th>Horário</th><th className="ui-align-end">Contador</th><th className="ui-align-end">Potência</th><th className="ui-align-end">Tensão</th><th className="ui-align-end">FP</th><th>Tamper</th></tr>
+              <tr><th>#</th><th>Horário</th><th className="ui-align-end">Contador</th><th className="ui-align-end">Potência</th><th className="ui-align-end">Tensão</th><th className="ui-align-end">FP</th><th>Violação</th></tr>
             </thead>
             <tbody>
               {view.readings.slice().reverse().slice(0, 20).map((reading) => (

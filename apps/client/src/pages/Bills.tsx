@@ -51,7 +51,7 @@ export function Bills({ bills, wallet, chainId, paying, onPay, onStatement }: Bi
       header: "",
       render: (bill) => (
         <div className="row-actions">
-          <Button icon={<FileText aria-hidden size={14} />} onClick={() => onStatement(bill)} size="sm" variant="ghost">Segunda via</Button>
+          <Button icon={<FileText aria-hidden size={14} />} onClick={() => onStatement(bill)} size="sm" variant="ghost">{bill.paid ? "Recibo" : "Segunda via"}</Button>
           {!bill.paid && (
             <Button disabled={paying || !canOfferPayment(bill, wallet, chainId)} onClick={() => onPay(bill)} size="sm" variant="primary">
               Pagar
@@ -65,7 +65,7 @@ export function Bills({ bills, wallet, chainId, paying, onPay, onStatement }: Bi
   return (
     <>
       <PageHeader
-        description="Cobranças registradas no contrato para esta carteira. O pagamento é feito em ETH (rede local de demonstração) com o valor exato da cobrança."
+        description="Cobranças vinculadas à sua carteira. O pagamento é feito em ETH, no valor exato da cobrança."
         title="Cobranças"
       />
       <Section flush>
@@ -84,8 +84,7 @@ export function Bills({ bills, wallet, chainId, paying, onPay, onStatement }: Bi
         />
       </Section>
       <p className="footnote">
-        O contrato valida cliente, valor e estado no pagamento; a cobrança só aparece como paga após confirmação on-chain.
-        “Vencida” é indicado pela interface quando a data passa; o contrato continua aceitando o pagamento.
+        A cobrança aparece como paga assim que o pagamento é confirmado. Cobranças vencidas continuam podendo ser pagas.
       </p>
     </>
   );

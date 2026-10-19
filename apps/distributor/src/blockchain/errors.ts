@@ -3,7 +3,7 @@ import { BaseError, ContractFunctionRevertedError, type Hash } from "viem";
 // Receipt com status "reverted": a transação entrou em bloco, mas o contrato rejeitou.
 export class TransactionRevertedError extends Error {
   constructor(readonly hash: Hash) {
-    super(`A transação foi revertida: ${hash}`);
+    super("A operação não foi concluída.");
     this.name = "TransactionRevertedError";
   }
 }
@@ -11,7 +11,7 @@ export class TransactionRevertedError extends Error {
 // Hash conhecido, mas o receipt não foi obtido (timeout/RPC): o resultado on-chain ainda é desconhecido.
 export class TransactionOutcomeUnknownError extends Error {
   constructor(readonly hash: Hash, readonly cause: unknown) {
-    super(`Transação enviada (${hash}), mas a confirmação não pôde ser verificada.`);
+    super("Operação enviada, mas a confirmação não pôde ser verificada. Confira antes de repetir.");
     this.name = "TransactionOutcomeUnknownError";
   }
 }
@@ -33,23 +33,23 @@ export interface ClassifiedFailure {
 }
 
 const contractMessages: Record<string, string> = {
-  NotOwner: "A carteira conectada não é a conta administrativa do contrato.",
-  ZeroValue: "Valor zero não é aceito pelo contrato.",
-  ZeroAddress: "Endereço zero não é aceito pelo contrato.",
-  InvalidMeter: "Medidor inexistente no contrato.",
-  DeviceAlreadyRegistered: "Já existe um medidor com este Device ID.",
-  FirmwareNotFound: "Versão de firmware não registrada no contrato.",
-  FirmwareNotAuthorized: "Versão de firmware não autorizada (ou revogada) no contrato.",
-  SecurityVersionRegression: "A versão escolhida tem securityVersion menor que a atual do medidor; o contrato impede regressão.",
+  NotOwner: "A carteira conectada não tem permissão de administrador.",
+  ZeroValue: "Informe um valor maior que zero.",
+  ZeroAddress: "Informe um endereço de carteira válido.",
+  InvalidMeter: "Medidor não encontrado.",
+  DeviceAlreadyRegistered: "Já existe um medidor com este ID de dispositivo.",
+  FirmwareNotFound: "Versão de firmware não cadastrada.",
+  FirmwareNotAuthorized: "Versão de firmware não autorizada ou revogada.",
+  SecurityVersionRegression: "A versão escolhida tem nível de segurança menor que a atual do medidor; não é permitido regredir.",
   CustomerNotAssigned: "Medidor sem cliente associado.",
-  TariffNotSet: "Tarifa não configurada no contrato.",
+  TariffNotSet: "Tarifa não configurada.",
   InvalidBillPeriod: "Período de leituras inválido para cobrança.",
-  InvalidDueDate: "O vencimento precisa ser posterior ao bloco atual.",
+  InvalidDueDate: "O vencimento precisa ser uma data futura.",
   EnergyCounterDecreased: "O contador de energia diminuiu no período.",
   ZeroConsumption: "O período não tem consumo.",
   BillAlreadyExists: "Este período de leituras já foi cobrado.",
-  BillAmountOverflow: "O valor da cobrança excede o limite do contrato.",
-  ContractPaused: "O contrato está pausado."
+  BillAmountOverflow: "O valor da cobrança excede o limite permitido.",
+  ContractPaused: "O sistema está temporariamente suspenso."
 };
 
 function isUserRejection(error: unknown): boolean {
@@ -84,10 +84,10 @@ export function classifyFailure(error: unknown): ClassifiedFailure {
   }
   const errorName = contractErrorName(error);
   if (errorName) {
-    return { kind: "contract", recoverable: false, errorName, message: contractMessages[errorName] ?? `O contrato rejeitou a operação (${errorName}).` };
+    return { kind: "contract", recoverable: false, errorName, message: contractMessages[errorName] ?? "A operação não foi aceita." };
   }
   if (isNetworkFailure(error)) {
-    return { kind: "network", recoverable: true, message: "Falha de conexão com o RPC ou a carteira. Verifique o nó e tente novamente." };
+    return { kind: "network", recoverable: true, message: "Falha de comunicação com a rede ou a carteira. Tente novamente." };
   }
   const message = error instanceof BaseError ? error.shortMessage : error instanceof Error ? error.message : String(error);
   return { kind: "other", recoverable: false, message };

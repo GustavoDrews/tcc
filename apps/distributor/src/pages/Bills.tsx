@@ -73,7 +73,7 @@ export function Bills({ meters, bills, snapshot, tariffWeiPerWh, disabled, actio
             </Button>
           </>
         }
-        description="O contrato calcula consumo e valor a partir de duas leituras on-chain e impede cobrar o mesmo par de leituras duas vezes."
+        description="Consumo e valor são calculados a partir de duas leituras do medidor; o mesmo período não pode ser cobrado duas vezes."
         title="Cobranças"
       />
 
@@ -179,7 +179,7 @@ function SingleBillDialog({
     else {
       try {
         consumption = getConsumptionWh(selected.readings[Number(startIndex)].energyWh, selected.readings[Number(endIndex)].energyWh);
-        if (consumption === 0n) consumptionError = "O período não tem consumo (o contrato rejeita ZeroConsumption).";
+        if (consumption === 0n) consumptionError = "O período não tem consumo.";
       } catch (error) {
         consumptionError = error instanceof Error ? error.message : String(error);
       }

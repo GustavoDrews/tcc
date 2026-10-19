@@ -3,7 +3,7 @@ import type { Hash } from "viem";
 import { createRegistryPublicClient, energyRegistryAbi } from "./clients";
 import { resolveBlockchainConfig } from "./config";
 import { consumptionSegments, canOfferPayment } from "./customer";
-import { assertRegistryDeployed, loadCustomerContext, submitBillPayment } from "./registry";
+import { assertRegistryDeployed, findBillPaymentTx, loadCustomerContext, submitBillPayment } from "./registry";
 import type { InjectedProvider } from "../types/window";
 
 // Contas públicas padrão do Anvil (índices 1–4), usadas somente neste teste local.
@@ -93,6 +93,7 @@ describe("Anvil client integration (seed scenario)", () => {
     );
     expect(result.hash).toBe(submitted);
     expect(result.billPaidEventFound).toBe(true);
+    expect(await findBillPaymentTx(publicClient, config, 13n)).toBe(result.hash);
     expect(await publicClient.getBalance({ address: owner })).toBe(ownerBefore + bill.amountWei);
 
     const after = await loadCustomerContext(publicClient, config, CLIENT_A);
@@ -151,7 +152,7 @@ describe("Anvil client integration (seed scenario)", () => {
   it("reports a missing registry and a wrong network", async () => {
     const { config, publicClient } = setup();
     await expect(assertRegistryDeployed(publicClient, { ...config, registryAddress: NO_METER }))
-      .rejects.toThrow("EnergyRegistry não encontrado");
-    await expect(assertRegistryDeployed(publicClient, { ...config, chainId: 1 as never })).rejects.toThrow("Chain ID");
+      .rejects.toThrow("Registro não encontrado");
+    await expect(assertRegistryDeployed(publicClient, { ...config, chainId: 1 as never })).rejects.toThrow("esperada a rede #1");
   });
 });

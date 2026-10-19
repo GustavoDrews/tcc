@@ -14,7 +14,6 @@ import {
 } from "@tcc/ui";
 import type { CustomerMeterView } from "../blockchain/registry";
 import {
-  CONSUMPTION_TIME_ZONE,
   compareWithPrevious,
   monthLabel,
   monthOf,
@@ -82,12 +81,12 @@ export function Consumption({ meters, nowMs = Date.now() }: { meters: CustomerMe
             </select>
           </label>
         ) : undefined}
-        description={`Consumo por mês civil (${CONSUMPTION_TIME_ZONE}), calculado pela diferença entre contadores acumulados registrados on-chain.`}
+        description="Consumo mensal, calculado pela diferença entre as leituras do medidor."
         title="Consumo"
       />
 
       {selected.readings.length === 0 ? (
-        <Section><EmptyState icon={<Activity size={20} />} title="Ainda não há leituras deste medidor">O consumo mensal aparece após as primeiras leituras registradas no contrato.</EmptyState></Section>
+        <Section><EmptyState icon={<Activity size={20} />} title="Ainda não há leituras deste medidor">O consumo mensal aparece após as primeiras leituras do medidor.</EmptyState></Section>
       ) : (
         <>
           <Section title={`Mês atual · ${current ? monthLabel(current.key, true) : ""}`}>

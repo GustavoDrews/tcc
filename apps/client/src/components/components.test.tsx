@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Bill, EnergyReading, Meter } from "@tcc/types/src/index";
 import { stringToHex } from "viem";
-import { buildStatement } from "../bills/statement";
+import { buildStatement, paymentUri } from "../bills/statement";
 import type { CustomerMeterView } from "../blockchain/registry";
 import { Bills } from "../pages/Bills";
 import { Consumption } from "../pages/Consumption";
@@ -54,15 +54,35 @@ describe("BillStatement (segunda via)", () => {
     expect(within(doc).getByText("270 Wh × 150 wei/Wh")).toBeTruthy();
     expect(within(doc).getByText("10.130 Wh")).toBeTruthy();
     expect(within(doc).getByText("10.400 Wh")).toBeTruthy();
-    expect(within(doc).getByText(/conferido com as leituras on-chain/)).toBeTruthy();
+    expect(within(doc).getByText(/conferido com as leituras registradas/)).toBeTruthy();
     expect(within(doc).getByText("Em aberto")).toBeTruthy();
     expect(within(doc).getByText(network.registryAddress)).toBeTruthy();
-    expect(doc.textContent).toContain("não é boleto nem meio de pagamento");
+    expect(doc.textContent).toContain("não é boleto");
+    expect(within(doc).getByText(`ethereum:${network.registryAddress}@31337/payBill?uint256=2&value=40500`)).toBeTruthy();
+    expect(await within(doc).findByRole("img", { name: "QR code de pagamento" })).toBeTruthy();
     expect(doc.textContent).not.toMatch(/\bPIX\b/);
 
     await user.click(screen.getByRole("button", { name: "Imprimir / Salvar PDF" }));
     expect(print).toHaveBeenCalledTimes(1);
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it("gera a URI EIP-681 com o valor exato da cobrança", () => {
+    expect(paymentUri(buildStatement(bill, [meter], network, 1_000n)))
+      .toBe("ethereum:0x5FbDB2315678afecb367f032d93F642f64180aa3@31337/payBill?uint256=2&value=40500");
+  });
+
+  it("gera recibo, sem QR, para cobrança paga", () => {
+    const paid = buildStatement({ ...bill, paid: true, paidAt: 2_000n }, [meter], network, 3_000n);
+    const hash = `0x${"ab".repeat(32)}` as const;
+    const { rerender } = render(<BillStatement onClose={() => undefined} paymentTx={hash} statement={paid} />);
+    const doc = screen.getByRole("article", { name: "Recibo da cobrança 2" });
+    expect(within(doc).getByText("Valor pago")).toBeTruthy();
+    expect(within(doc).getByText(hash)).toBeTruthy();
+    expect(within(doc).queryByRole("img")).toBeNull();
+    expect(doc.textContent).not.toContain("Segunda via");
+    rerender(<BillStatement onClose={() => undefined} statement={paid} />);
+    expect(within(screen.getByRole("article")).getByText("Indisponível nesta consulta")).toBeTruthy();
   });
 
   it("indica status pago/vencido e campos indisponíveis", () => {
@@ -72,12 +92,12 @@ describe("BillStatement (segunda via)", () => {
     rerender(<BillStatement onClose={() => undefined} statement={buildStatement({ ...bill, dueDate: 10n }, [], network, 1_000n)} />);
     expect(screen.getByText("Vencida")).toBeTruthy();
     expect(screen.getAllByText("Indisponível nesta consulta")).toHaveLength(2);
-    expect(screen.getByText(/leituras de borda não carregadas/)).toBeTruthy();
+    expect(screen.getByText(/leituras do período indisponíveis/)).toBeTruthy();
   });
 });
 
 describe("Bills (cliente)", () => {
-  it("oferece Segunda via para qualquer cobrança e Pagar só para as em aberto da carteira", async () => {
+  it("oferece Segunda via (em aberto) ou Recibo (paga) e Pagar só para as em aberto da carteira", async () => {
     const user = userEvent.setup();
     const onPay = vi.fn();
     const onStatement = vi.fn();
@@ -94,7 +114,9 @@ describe("Bills (cliente)", () => {
     const rows = screen.getAllByRole("row").slice(1);
     expect(within(rows[0]).getByRole("button", { name: "Pagar" })).toBeTruthy();
     expect(within(rows[1]).queryByRole("button", { name: "Pagar" })).toBeNull();
-    await user.click(within(rows[1]).getByRole("button", { name: "Segunda via" }));
+    expect(within(rows[0]).getByRole("button", { name: "Segunda via" })).toBeTruthy();
+    expect(within(rows[1]).queryByRole("button", { name: "Segunda via" })).toBeNull();
+    await user.click(within(rows[1]).getByRole("button", { name: "Recibo" }));
     expect(onStatement).toHaveBeenCalledWith(expect.objectContaining({ id: 1n }));
     expect(onPay).not.toHaveBeenCalled();
   });

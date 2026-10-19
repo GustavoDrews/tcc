@@ -5,7 +5,7 @@ import type { CustomerMeterView } from "../blockchain/registry";
 export function MyMeters({ meters }: { meters: CustomerMeterView[] }) {
   return (
     <>
-      <PageHeader description="Dados do medidor e leituras assinadas registradas no contrato." title="Medidor" />
+      <PageHeader description="Dados do seu medidor e leituras recentes." title="Medidor" />
       {meters.length === 0 && (
         <Section><EmptyState icon={<Gauge size={20} />} title="Nenhum medidor associado a esta carteira" /></Section>
       )}
@@ -22,8 +22,8 @@ export function MyMeters({ meters }: { meters: CustomerMeterView[] }) {
                 { label: "Contador acumulado", value: latest ? formatKwh(latest.energyWh) : "—" },
                 { label: "Última leitura", value: latest ? formatDate(latest.timestamp) : "Sem leitura" },
                 { label: "Leituras registradas", value: readings.length },
-                { label: "Última sequence", value: meter.lastSequence.toString() },
-                { label: "Violação (tamper)", value: meter.tamperDetected ? "Detectada" : "Não detectada" }
+                { label: "Nº da última leitura", value: meter.lastSequence.toString() },
+                { label: "Violação", value: meter.tamperDetected ? "Detectada" : "Não detectada" }
               ]}
             />
             {readings.length > 0 && (
@@ -31,7 +31,7 @@ export function MyMeters({ meters }: { meters: CustomerMeterView[] }) {
                 <h3 className="subheading">Leituras recentes</h3>
                 <div className="ui-table-scroll">
                   <table className="ui-table ui-table-compact">
-                    <thead><tr><th>Horário</th><th className="ui-align-end">Contador</th><th className="ui-align-end ui-col-low">Potência</th><th className="ui-align-end ui-col-low">Tensão</th><th className="ui-col-low">Hash</th></tr></thead>
+                    <thead><tr><th>Horário</th><th className="ui-align-end">Contador</th><th className="ui-align-end ui-col-low">Potência</th><th className="ui-align-end ui-col-low">Tensão</th><th className="ui-col-low">Código de autenticação</th></tr></thead>
                     <tbody>
                       {readings.slice().reverse().slice(0, 10).map((reading) => (
                         <tr key={reading.sequence.toString()}>

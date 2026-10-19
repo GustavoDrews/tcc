@@ -8,11 +8,11 @@ interface DevicesProps {
 }
 
 const columns: Array<Column<MeterView>> = [
-  { key: "device", header: "Device ID", render: ({ meter }) => <code>{bytes32ToText(meter.deviceId) ?? formatBytes32(meter.deviceId)}</code>, sortValue: ({ meter }) => meter.deviceId },
+  { key: "device", header: "ID do dispositivo", render: ({ meter }) => <code>{bytes32ToText(meter.deviceId) ?? formatBytes32(meter.deviceId)}</code>, sortValue: ({ meter }) => meter.deviceId },
   { key: "meter", header: "Medidor", render: ({ meter }) => `#${meter.id}`, sortValue: ({ meter }) => meter.id },
-  { key: "key", header: "Chave Ed25519", priority: "low", render: ({ meter }) => /^0x0+$/.test(meter.publicKey) ? <span className="ui-muted">Não provisionada</span> : <code>{formatBytes32(meter.publicKey)}</code> },
+  { key: "key", header: "Chave de assinatura", priority: "low", render: ({ meter }) => /^0x0+$/.test(meter.publicKey) ? <span className="ui-muted">Não ativada</span> : <code>{formatBytes32(meter.publicKey)}</code> },
   { key: "firmware", header: "Firmware", render: ({ firmware }) => firmware ? <>v{firmware.version.toString()} {!firmware.authorized && <Badge tone="danger">Revogado</Badge>}</> : <span className="ui-muted">Não atribuído</span>, sortValue: ({ meter }) => meter.firmwareVersion },
-  { key: "hash", header: "Hash do firmware", priority: "low", render: ({ firmware }) => firmware ? <code>{formatBytes32(firmware.firmwareHash)}</code> : "—" },
+  { key: "hash", header: "Código do firmware", priority: "low", render: ({ firmware }) => firmware ? <code>{formatBytes32(firmware.firmwareHash)}</code> : "—" },
   {
     key: "status",
     header: "Status",
@@ -29,7 +29,7 @@ export function Devices({ meters }: DevicesProps) {
   return (
     <>
       <PageHeader
-        description="Identidade criptográfica e firmware autorizado por dispositivo. O hash é o registrado on-chain; o dispositivo ainda não informa o firmware em execução."
+        description="Identidade e firmware autorizado de cada dispositivo. O código do firmware é o cadastrado; o dispositivo ainda não informa a versão em execução."
         title="Dispositivos"
       />
       <Section flush>
@@ -39,7 +39,7 @@ export function Devices({ meters }: DevicesProps) {
           empty={<EmptyState icon={<Cpu size={20} />} title="Nenhum dispositivo registrado" />}
           rowKey={({ meter }) => meter.id.toString()}
           rows={meters}
-          search={{ placeholder: "Buscar Device ID", text: ({ meter }) => bytes32ToText(meter.deviceId) ?? meter.deviceId }}
+          search={{ placeholder: "Buscar ID do dispositivo", text: ({ meter }) => bytes32ToText(meter.deviceId) ?? meter.deviceId }}
         />
       </Section>
     </>

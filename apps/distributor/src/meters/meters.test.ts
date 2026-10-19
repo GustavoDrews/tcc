@@ -47,7 +47,7 @@ describe("meterStatus", () => {
   });
 
   it("sem publicKey aguarda enrollment, inativo é inativo", () => {
-    expect(statusSummary(meterStatus(meterView({ id: 1n, provisioned: false }))).label).toBe("Aguardando enrollment");
+    expect(statusSummary(meterStatus(meterView({ id: 1n, provisioned: false }))).label).toBe("Aguardando ativação");
     expect(statusSummary(meterStatus(meterView({ id: 1n, active: false }))).label).toBe("Inativo");
   });
 
@@ -74,7 +74,7 @@ describe("loadFirmwareCatalog", () => {
 describe("validação do cadastro", () => {
   it("exige campos obrigatórios", () => {
     expect(validateIdentification(emptyDraft, [])).toEqual({
-      deviceId: "Informe o Device ID.",
+      deviceId: "Informe o ID do dispositivo.",
       deviceIdentity: "Informe a identidade do dispositivo."
     });
   });
@@ -82,7 +82,7 @@ describe("validação do cadastro", () => {
   it("limita a 32 bytes UTF-8, não a 32 caracteres", () => {
     const multibyte = "ç".repeat(17); // 17 caracteres, 34 bytes
     const errors = validateIdentification({ ...emptyDraft, deviceId: multibyte, deviceIdentity: "x".repeat(32) }, []);
-    expect(errors.deviceId).toContain("34 bytes");
+    expect(errors.deviceId).toContain("excede o tamanho máximo");
     expect(errors.deviceIdentity).toBeUndefined();
   });
 
@@ -191,7 +191,7 @@ describe("runRegistration", () => {
     const result = await runRegistration(planRegistration({ ...draft, deviceId: "", deviceIdentity: "" }, 5n), harness.deps);
     expect(harness.calls.map((call) => call.functionName)).toEqual(["setMeterCustomer"]);
     expect(harness.calls[0].args[0]).toBe(5n);
-    expect(result.steps.firmware).toMatchObject({ state: "confirmed", note: "Firmware já atribuído on-chain" });
+    expect(result.steps.firmware).toMatchObject({ state: "confirmed", note: "Firmware já atribuído" });
   });
 
   it("resultado desconhecido consulta o receipt antes de reenviar", async () => {

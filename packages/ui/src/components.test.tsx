@@ -181,17 +181,17 @@ describe("TxStatus", () => {
     expect(container.textContent).toBe("");
 
     rerender(<TxStatus state={{ phase: "preparing" }} />);
-    expect(screen.getByRole("status").textContent).toContain("simulação");
+    expect(screen.getByRole("status").textContent).toContain("Validando operação");
     rerender(<TxStatus state={{ phase: "submitted", hash: HASH }} />);
     expect(screen.getByRole("status").textContent).toContain(HASH);
     expect(screen.getByRole("status").textContent).not.toContain("confirmada");
     rerender(<TxStatus state={{ phase: "confirmed", hash: HASH }} />);
     expect(screen.getByRole("status").getAttribute("data-phase")).toBe("confirmed");
     rerender(<TxStatus state={{ phase: "reverted", hash: HASH, message: "BillAlreadyExists" }} />);
-    expect(screen.getByRole("alert").textContent).toContain("Transação revertida");
+    expect(screen.getByRole("alert").textContent).toContain("Operação recusada");
     rerender(<TxStatus state={{ phase: "error", message: "Carteira recusou." }} />);
     expect(screen.getByRole("alert").textContent).toContain("Carteira recusou.");
-    expect(screen.getByRole("alert").textContent).not.toContain("revertida");
+    expect(screen.getByRole("alert").textContent).not.toContain("recusada");
   });
 
   it("isTransactionInFlight só é verdadeiro antes do receipt", () => {

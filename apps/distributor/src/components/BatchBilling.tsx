@@ -49,11 +49,11 @@ export function defaultDueDate(now = Date.now()): string {
 export function parseDueDate(value: string, nowMs = Date.now()): { dueDate?: bigint; error?: string } {
   const time = new Date(value).getTime();
   if (!value || !Number.isFinite(time)) return { error: "Informe a data de vencimento." };
-  if (time <= nowMs) return { error: "O vencimento precisa ser futuro (o contrato rejeita InvalidDueDate)." };
+  if (time <= nowMs) return { error: "O vencimento precisa ser uma data futura." };
   return { dueDate: BigInt(Math.floor(time / 1000)) };
 }
 
-const warningLabels = { inactive: "Medidor inativo", tamper: "Tamper detectado" };
+const warningLabels = { inactive: "Medidor inativo", tamper: "Violação detectada" };
 
 function periodLabel(plan: BillPlan): string {
   return plan.start && plan.end && plan.endIndex > plan.startIndex
@@ -196,7 +196,7 @@ export function BatchBilling({ open, snapshot, actions, disabled, onClose }: Bat
 
   return (
     <Dialog
-      description="Uma transação createBill por medidor, cada uma com aprovação própria na carteira. Não é uma operação atômica."
+      description="Uma cobrança por medidor, cada uma com aprovação própria na carteira."
       dismissible={!running}
       footer={footer}
       onClose={onClose}
@@ -214,7 +214,7 @@ export function BatchBilling({ open, snapshot, actions, disabled, onClose }: Bat
             </Field>
             <p className="ui-muted">
               Período de cada medidor: da leitura final da última cobrança (ou da primeira leitura) até a leitura mais recente.
-              Valores são estimativas com a tarifa vigente ({snapshot.tariffWeiPerWh.toString()} wei/Wh); o contrato calcula e grava o valor oficial.
+              Valores estimados com a tarifa vigente ({snapshot.tariffWeiPerWh.toString()} wei/Wh); o valor oficial é calculado na emissão.
             </p>
           </div>
           <DataTable
@@ -233,9 +233,9 @@ export function BatchBilling({ open, snapshot, actions, disabled, onClose }: Bat
 
       {stage === "review" && (
         <>
-          <Notice tone="info" title={`${selectedPlans.length} transação(ões) independentes`}>
-            A carteira pedirá uma aprovação por medidor, em sequência. Cada cobrança só é considerada criada após
-            confirmação on-chain; falhas individuais não desfazem as já confirmadas.
+          <Notice tone="info" title={`${selectedPlans.length} cobrança(s) a emitir`}>
+            A carteira pedirá uma aprovação por medidor, em sequência. Cada cobrança só é considerada emitida após a
+            confirmação; falhas individuais não desfazem as já confirmadas.
           </Notice>
           <div className="ui-table-scroll">
             <table className="ui-table">
@@ -275,9 +275,9 @@ export function BatchBilling({ open, snapshot, actions, disabled, onClose }: Bat
 }
 
 const runningLabels = {
-  preparing: "Simulando no contrato…",
+  preparing: "Validando…",
   "awaiting-wallet": "Aguardando aprovação na carteira…",
-  submitted: "Enviada, aguardando bloco…",
+  submitted: "Enviada, aguardando confirmação…",
   confirming: "Aguardando confirmação…"
 };
 
@@ -289,7 +289,7 @@ function ResultRow({ item }: { item: BatchItem }) {
     : status.state === "running" ? <Badge tone="info">Em andamento</Badge>
     : status.state === "cancelled" ? <Badge tone="neutral">Interrompida</Badge>
     : <Badge tone="neutral">Na fila</Badge>;
-  const detail = status.state === "confirmed" ? "Confirmada on-chain."
+  const detail = status.state === "confirmed" ? "Confirmada."
     : status.state === "already-billed" ? status.note
     : status.state === "failed" ? status.failure.message
     : status.state === "running" ? runningLabels[status.phase]

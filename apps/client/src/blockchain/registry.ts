@@ -34,11 +34,11 @@ export interface PaymentResult {
 export async function assertRegistryDeployed(publicClient: PublicClient, config: BlockchainConfig): Promise<void> {
   const chainId = await publicClient.getChainId();
   if (chainId !== config.chainId) {
-    throw new Error(`O RPC informado está na rede ${chainId}; esperado Chain ID ${config.chainId} (Anvil).`);
+    throw new Error(`Serviço conectado à rede #${chainId}; esperada a rede #${config.chainId}.`);
   }
   const bytecode = await publicClient.getBytecode({ address: config.registryAddress });
   if (!bytecode) {
-    throw new Error("EnergyRegistry não encontrado no endereço configurado. Faça o deploy e atualize o .env.");
+    throw new Error("Registro não encontrado no endereço configurado. Contate o suporte.");
   }
 }
 
@@ -165,4 +165,16 @@ export async function submitBillPayment(
     logs: receipt.logs
   });
   return { hash, billPaidEventFound: events.some((event) => (event.args as { billId?: bigint }).billId === billId) };
+}
+
+// Recibo: hash da transação payBill, obtido do evento BillPaid (billId é indexado).
+export async function findBillPaymentTx(publicClient: PublicClient, config: BlockchainConfig, billId: bigint): Promise<Hash | null> {
+  const logs = await publicClient.getContractEvents({
+    address: config.registryAddress,
+    abi: energyRegistryAbi,
+    eventName: "BillPaid",
+    args: { billId },
+    fromBlock: 0n
+  });
+  return logs[0]?.transactionHash ?? null;
 }

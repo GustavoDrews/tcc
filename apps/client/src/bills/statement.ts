@@ -65,3 +65,8 @@ export function buildStatement(
     issuedAt: nowSeconds
   };
 }
+
+// Requisição de pagamento EIP-681: payBill(billId) com o valor exato da cobrança. Lida por wallets via QR code.
+export function paymentUri(statement: Pick<BillStatement, "registryAddress" | "chainId" | "billId" | "amountWei">): string {
+  return `ethereum:${statement.registryAddress}@${statement.chainId}/payBill?uint256=${statement.billId}&value=${statement.amountWei}`;
+}

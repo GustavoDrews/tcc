@@ -20,11 +20,11 @@ export function isTransactionInFlight(state: TransactionState): boolean {
 }
 
 const defaultLabels: Record<Exclude<TransactionPhase, "idle" | "error" | "reverted">, string> = {
-  preparing: "Preparando transação (simulação no contrato)…",
+  preparing: "Validando operação…",
   "awaiting-wallet": "Aguardando aprovação na carteira…",
-  submitted: "Transação enviada. Aguardando inclusão em bloco…",
-  confirming: "Aguardando confirmação na blockchain…",
-  confirmed: "Transação confirmada on-chain."
+  submitted: "Operação enviada. Aguardando confirmação…",
+  confirming: "Aguardando confirmação…",
+  confirmed: "Operação confirmada."
 };
 
 interface TxStatusProps {
@@ -57,12 +57,12 @@ export function TxStatus({ state, labels, onDismiss }: TxStatusProps) {
     <div className={`ui-tx ui-tone-${tone}`} role={tone === "danger" ? "alert" : "status"} data-phase={state.phase}>
       <Icon aria-hidden className={tone === "info" ? "ui-spin" : undefined} size={18} />
       <div className="ui-tx-body">
-        <strong>{state.phase === "reverted" ? "Transação revertida. " : ""}{message}</strong>
+        <strong>{state.phase === "reverted" ? "Operação recusada. " : ""}{message}</strong>
         {hash && (
           <div className="ui-tx-hash">
             <code title={hash}>{hash}</code>
             <button className="ui-link-button" onClick={() => void copy(hash)} type="button">
-              <Copy aria-hidden size={14} /> {copied === "ok" ? "Copiado" : "Copiar hash"}
+              <Copy aria-hidden size={14} /> {copied === "ok" ? "Copiado" : "Copiar código"}
             </button>
             {copied === "fail" && <small>Não foi possível copiar.</small>}
           </div>

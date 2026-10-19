@@ -4,6 +4,7 @@ import { resolveBlockchainConfig, type BlockchainConfig } from "./blockchain/con
 import { sameAddress } from "./blockchain/customer";
 import {
   assertRegistryDeployed,
+  findBillPaymentTx,
   loadCustomerContext,
   submitBillPayment,
   type CustomerContext
@@ -46,6 +47,7 @@ function messageFromError(error: unknown): string {
 export default function App() {
   const [page, setPage] = useState<Page>("home");
   const [statementBill, setStatementBill] = useState<Bill | null>(null);
+  const [paymentTx, setPaymentTx] = useState<{ billId: bigint; hash: Hash | null } | null>(null);
   const [config, setConfig] = useState<BlockchainConfig | null>(null);
   const [configError, setConfigError] = useState("");
   const [publicClient, setPublicClient] = useState<ReturnType<typeof createRegistryPublicClient> | null>(null);
@@ -139,7 +141,7 @@ export default function App() {
   async function connectWallet() {
     const provider = window.ethereum;
     if (!provider) {
-      setWalletError("Carteira injetada não encontrada. Instale ou habilite MetaMask no navegador.");
+      setWalletError("Nenhuma carteira digital encontrada no navegador. Instale ou habilite uma extensão de carteira.");
       return;
     }
     try {
@@ -160,7 +162,7 @@ export default function App() {
       return;
     }
     if (payer.chainId !== CHAIN_ID) {
-      setTransaction({ phase: "error", message: "Conecte sua carteira à rede Anvil local (31337)." });
+      setTransaction({ phase: "error", message: "Conecte sua carteira à rede do sistema para pagar." });
       return;
     }
 
@@ -190,7 +192,7 @@ export default function App() {
     } catch (error) {
       if (stillPayer()) {
         setTransaction(error instanceof TransactionRevertedError
-          ? { phase: "reverted", hash: error.hash, message: "O contrato rejeitou o pagamento." }
+          ? { phase: "reverted", hash: error.hash, message: "O pagamento não foi aceito." }
           : {
               phase: "error",
               message: `Não foi possível realizar o pagamento. ${messageFromError(error)}`,
@@ -201,6 +203,16 @@ export default function App() {
       void loadContext();
     }
   }
+
+  useEffect(() => {
+    if (!statementBill?.paid || !publicClient || !config) return;
+    let active = true;
+    const billId = statementBill.id;
+    findBillPaymentTx(publicClient, config, billId)
+      .catch(() => null)
+      .then((hash) => { if (active) setPaymentTx({ billId, hash }); });
+    return () => { active = false; };
+  }, [statementBill, publicClient, config]);
 
   const paying = isTransactionInFlight(transaction);
   const statement = statementBill && visibleContext && config
@@ -251,15 +263,15 @@ export default function App() {
           {configError && <Notice title="Configuração inválida" tone="danger">{configError}</Notice>}
           {walletError && <Notice tone="danger">{walletError}</Notice>}
           {wallet && !onLocalNetwork && (
-            <Notice title="Rede incorreta" tone="warning">A carteira está na Chain ID {wallet.chainId}. Selecione a rede Anvil local ({CHAIN_ID}).</Notice>
+            <Notice title="Rede incorreta" tone="warning">A carteira está conectada a outra rede. Selecione a rede do sistema (#{CHAIN_ID}) na sua carteira.</Notice>
           )}
           {loadError && (
-            <Notice action={<Button onClick={() => void loadContext()} size="sm">Tentar novamente</Button>} title="Não foi possível consultar a blockchain" tone="danger">
+            <Notice action={<Button onClick={() => void loadContext()} size="sm">Tentar novamente</Button>} title="Não foi possível carregar seus dados" tone="danger">
               {loadError}
             </Notice>
           )}
           <TxStatus
-            labels={{ "awaiting-wallet": "Aguardando aprovação do pagamento na carteira…", confirmed: "Pagamento confirmado on-chain." }}
+            labels={{ "awaiting-wallet": "Aguardando aprovação do pagamento na carteira…", confirmed: "Pagamento confirmado." }}
             onDismiss={() => setTransaction({ phase: "idle" })}
             state={transaction}
           />
@@ -272,12 +284,12 @@ export default function App() {
               icon={<Zap size={20} />}
               title="Conecte a carteira associada ao seu medidor"
             >
-              Consumo, cobranças e pagamentos são lidos diretamente do contrato EnergyRegistry na rede Anvil local (Chain ID {CHAIN_ID}).
+              Acompanhe seu consumo, consulte cobranças e faça pagamentos com segurança.
             </EmptyState>
           </section>
         )}
         {wallet && onLocalNetwork && !visibleContext && !loadError && (
-          <p aria-live="polite" className="ui-muted loading-line">Consultando a blockchain…</p>
+          <p aria-live="polite" className="ui-muted loading-line">Carregando seus dados…</p>
         )}
         {wallet && onLocalNetwork && visibleContext && (
           <>
@@ -307,8 +319,12 @@ export default function App() {
           </>
         )}
       </main>
-      <BillStatement onClose={() => setStatementBill(null)} statement={statement} />
-      {config && <footer className="appfoot">EnergyRegistry <code>{config.registryAddress}</code> · Anvil · Chain ID {CHAIN_ID}</footer>}
+      <BillStatement
+        onClose={() => setStatementBill(null)}
+        paymentTx={paymentTx?.billId === statementBill?.id ? paymentTx?.hash : null}
+        statement={statement}
+      />
+      {config && <footer className="appfoot">Registro <code>{config.registryAddress}</code> · Rede #{CHAIN_ID}</footer>}
     </div>
   );
 }

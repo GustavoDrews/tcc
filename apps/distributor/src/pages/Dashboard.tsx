@@ -24,10 +24,10 @@ export function Dashboard({ meters, bills, snapshot, loading, onNavigate }: Dash
 
   return (
     <>
-      <PageHeader title="Visão geral" description="Estado atual lido do contrato EnergyRegistry." />
+      <PageHeader title="Visão geral" description="Situação atual de medidores, cobranças e tarifa." />
       <div className="metric-strip">
-        <Metric label="Medidores operacionais" value={loading ? "…" : `${operational} de ${meters.length}`} hint="Ativo, firmware autorizado e enrollment feito" />
-        <Metric label="Requerem atenção" tone={attention.length ? "warning" : undefined} value={loading ? "…" : attention.length} hint="Configuração pendente, inativo ou tamper" />
+        <Metric label="Medidores operacionais" value={loading ? "…" : `${operational} de ${meters.length}`} hint="Ativo, firmware autorizado e dispositivo ativado" />
+        <Metric label="Requerem atenção" tone={attention.length ? "warning" : undefined} value={loading ? "…" : attention.length} hint="Configuração pendente, inativo ou com violação" />
         <Metric label="Cobranças em aberto" value={loading ? "…" : pending.length} hint={`${formatValue(pendingWei)}${overdue.length ? ` · ${overdue.length} vencida(s)` : ""}`} tone={overdue.length ? "danger" : undefined} />
         <Metric label="Recebido" value={loading ? "…" : formatValue(paidWei)} hint={`${bills.length - pending.length} cobrança(s) paga(s)`} />
         <Metric label="Tarifa vigente" value={snapshot ? formatWei(snapshot.tariffWeiPerWh) : "…"} hint="por Wh · aplicada a novas cobranças" />
@@ -48,7 +48,7 @@ export function Dashboard({ meters, bills, snapshot, loading, onNavigate }: Dash
                 <li key={view.meter.id.toString()}>
                   <strong>Medidor #{view.meter.id.toString()}</strong>
                   <Badge tone={summary.tone}>{summary.label}</Badge>
-                  <span className="ui-muted">{status.issues.map((issue) => issueExplanations[issue]).join(" ") || "Tamper registrado on-chain (latch)."}</span>
+                  <span className="ui-muted">{status.issues.map((issue) => issueExplanations[issue]).join(" ") || "Violação registrada; o alerta é permanente."}</span>
                 </li>
               );
             })}

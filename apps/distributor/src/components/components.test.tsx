@@ -45,7 +45,7 @@ function actionsWith(submitImpl?: (action: RegistryWrite) => Promise<WriteResult
 }
 
 async function fillIdentification(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText(/Device ID/), "DEV-NEW");
+  await user.type(screen.getByLabelText(/ID do dispositivo/), "DEV-NEW");
   await user.type(screen.getByLabelText(/Identidade do dispositivo/), "identity-new");
   await user.click(screen.getByRole("button", { name: "Continuar" }));
 }
@@ -55,8 +55,8 @@ describe("MeterWizard", () => {
     const user = userEvent.setup();
     render(<MeterWizard actions={actionsWith().actions} disabled={false} onClose={() => undefined} open resume={null} snapshot={snapshotWith()} />);
     await user.click(screen.getByRole("button", { name: "Continuar" }));
-    expect(screen.getByLabelText(/Device ID/).getAttribute("aria-invalid")).toBe("true");
-    expect(screen.getByText("Informe o Device ID.")).toBeTruthy();
+    expect(screen.getByLabelText(/ID do dispositivo/).getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByText("Informe o ID do dispositivo.")).toBeTruthy();
     expect(screen.getByText("Informe a identidade do dispositivo.")).toBeTruthy();
     expect(screen.getByRole("listitem", { current: "step" }).textContent).toContain("Identificação");
   });
@@ -90,7 +90,7 @@ describe("MeterWizard", () => {
     await user.type(screen.getByLabelText(/Carteira do cliente/), CUSTOMER);
     await user.click(screen.getByRole("button", { name: "Continuar" }));
 
-    expect(screen.getByText("Transações que serão solicitadas à carteira")).toBeTruthy();
+    expect(screen.getByText("Aprovações que serão solicitadas à carteira")).toBeTruthy();
     expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(expect.arrayContaining([
       "Registrar medidor (registerMeter)", "Atribuir firmware (setMeterFirmware)", "Associar cliente (setMeterCustomer)"
     ]));
@@ -101,7 +101,7 @@ describe("MeterWizard", () => {
     expect(calls.map((call) => call.functionName)).toEqual(["registerMeter", "setMeterFirmware", "setMeterCustomer"]);
     expect(calls[1].args).toEqual([4n, 1n]);
     // Mesmo configurado, o texto deixa claro que só fica operacional após o enrollment.
-    expect(screen.getByText(/só passa a operacional depois do enrollment/)).toBeTruthy();
+    expect(screen.getByText(/passa a operacional depois que o dispositivo for ativado/)).toBeTruthy();
     expect(actions.setOperationRunning).toHaveBeenCalledWith(true);
     expect(actions.setOperationRunning).toHaveBeenLastCalledWith(false);
   });
@@ -135,7 +135,7 @@ describe("MeterWizard", () => {
     const { actions, calls } = actionsWith();
     const pending = meterView({ id: 7n, firmware: null, provisioned: false });
     render(<MeterWizard actions={actions} disabled={false} onClose={() => undefined} open resume={pending} snapshot={snapshotWith({ meters: [pending] })} />);
-    expect(screen.queryByLabelText(/Device ID/)).toBeNull();
+    expect(screen.queryByLabelText(/ID do dispositivo/)).toBeNull();
     await user.click(screen.getByRole("radio", { name: /Versão 1/ }));
     await user.click(screen.getByRole("button", { name: "Continuar" }));
     await user.clear(screen.getByLabelText(/Carteira do cliente/));
@@ -165,14 +165,14 @@ describe("status operacional nas telas", () => {
     expect(within(rows[1]).getByText("Pendente de configuração")).toBeTruthy();
     expect(within(rows[1]).queryByText("Operacional")).toBeNull();
     expect(within(rows[1]).getByRole("button", { name: "Concluir configuração" })).toBeTruthy();
-    expect(within(rows[2]).getByText("Aguardando enrollment")).toBeTruthy();
+    expect(within(rows[2]).getByText("Aguardando ativação")).toBeTruthy();
   });
 
   it("dashboard conta apenas medidores realmente operacionais", () => {
     const meters = [meterView({ id: 1n }), meterView({ id: 2n, firmware: null }), meterView({ id: 3n, firmware: firmware(1n, false) })];
     render(<Dashboard bills={[]} loading={false} meters={meters} onNavigate={() => undefined} snapshot={snapshotWith({ meters })} />);
     expect(screen.getByText("1 de 3")).toBeTruthy();
-    expect(screen.getByText(/Sem firmware autorizado, recordReading reverte/)).toBeTruthy();
+    expect(screen.getByText(/Sem firmware autorizado, o medidor não aceita novas leituras/)).toBeTruthy();
     expect(screen.getByText(/A versão atribuída foi revogada/)).toBeTruthy();
   });
 });
@@ -188,7 +188,7 @@ describe("BatchBilling", () => {
 
   it("valida vencimento futuro", () => {
     expect(parseDueDate("", 0).error).toContain("Informe");
-    expect(parseDueDate("2020-01-01T00:00", Date.now()).error).toContain("futuro");
+    expect(parseDueDate("2020-01-01T00:00", Date.now()).error).toContain("data futura");
     expect(parseDueDate("2999-01-01T00:00", Date.now()).dueDate).toBeTypeOf("bigint");
   });
 

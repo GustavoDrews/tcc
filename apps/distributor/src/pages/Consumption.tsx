@@ -33,7 +33,7 @@ export function Consumption({ meters }: ConsumptionProps) {
   return (
     <>
       <PageHeader
-        description="Consumo entre duas leituras on-chain: contador final − contador inicial (energyWh é cumulativo)."
+        description="Consumo entre duas leituras: contador final − contador inicial."
         title="Consumo"
       />
       <Section>

@@ -14,14 +14,14 @@ export const issueLabels: Record<MeterIssue, string> = {
   inactive: "Inativo",
   "no-firmware": "Sem firmware atribuído",
   "firmware-revoked": "Firmware revogado",
-  "awaiting-enrollment": "Aguardando enrollment do dispositivo"
+  "awaiting-enrollment": "Aguardando ativação do dispositivo"
 };
 
 export const issueExplanations: Record<MeterIssue, string> = {
-  inactive: "O contrato rejeita leituras de medidores inativos (MeterInactive).",
-  "no-firmware": "Sem firmware autorizado, recordReading reverte com FirmwareNotAuthorized: o medidor não aceita leituras.",
-  "firmware-revoked": "A versão atribuída foi revogada; recordReading reverte até que uma versão autorizada seja atribuída.",
-  "awaiting-enrollment": "A chave pública Ed25519 ainda não foi provisionada pelo Oracle; leituras do dispositivo são recusadas."
+  inactive: "Medidores inativos não aceitam novas leituras.",
+  "no-firmware": "Sem firmware autorizado, o medidor não aceita novas leituras.",
+  "firmware-revoked": "A versão atribuída foi revogada; o medidor não aceita leituras até receber uma versão autorizada.",
+  "awaiting-enrollment": "O dispositivo ainda não foi ativado; suas leituras são recusadas até a ativação."
 };
 
 const ZERO_KEY = `0x${"0".repeat(64)}`;
@@ -47,9 +47,9 @@ export function needsConfiguration(status: MeterStatus): boolean {
 }
 
 export function statusSummary(status: MeterStatus): { label: string; tone: "success" | "warning" | "danger" | "neutral" } {
-  if (status.tamper) return { label: "Tamper detectado", tone: "danger" };
+  if (status.tamper) return { label: "Violação detectada", tone: "danger" };
   if (status.operational) return { label: "Operacional", tone: "success" };
   if (status.issues.includes("inactive")) return { label: "Inativo", tone: "neutral" };
   if (needsConfiguration(status)) return { label: "Pendente de configuração", tone: "warning" };
-  return { label: "Aguardando enrollment", tone: "warning" };
+  return { label: "Aguardando ativação", tone: "warning" };
 }
