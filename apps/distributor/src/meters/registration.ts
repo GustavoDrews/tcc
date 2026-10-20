@@ -78,9 +78,9 @@ export interface RegistrationProgress {
 }
 
 export const stepLabels: Record<StepKey, string> = {
-  register: "Registrar medidor (registerMeter)",
-  firmware: "Atribuir firmware (setMeterFirmware)",
-  customer: "Associar cliente (setMeterCustomer)"
+  register: "Registrar medidor",
+  firmware: "Definir versão de firmware",
+  customer: "Associar cliente"
 };
 
 export const stepOrder: StepKey[] = ["register", "firmware", "customer"];

@@ -6,8 +6,11 @@ import {
   assertRegistryDeployed,
   findBillPaymentTx,
   loadCustomerContext,
+  loadUpdateHistory,
   submitBillPayment,
-  type CustomerContext
+  submitMeterDecision,
+  type CustomerContext,
+  type MeterDecision
 } from "./blockchain/registry";
 import {
   applyAccountsChanged,
@@ -15,29 +18,46 @@ import {
   detectAuthorizedWallet,
   type ConnectedWallet
 } from "./blockchain/wallet";
-import { TransactionRevertedError } from "./blockchain/errors";
+import { TransactionRevertedError, contractErrorMessage } from "./blockchain/errors";
 import { buildStatement } from "./bills/statement";
 import { BillStatement } from "./components/BillStatement";
 import { Bills } from "./pages/Bills";
 import { Consumption } from "./pages/Consumption";
 import { Home } from "./pages/Home";
 import { MyMeters } from "./pages/MyMeters";
+import { Updates } from "./pages/Updates";
+import { pendingDecisionCount } from "./updates/updates";
 import type { Bill } from "@tcc/types/src/index";
 import type { Hash } from "viem";
-import { Activity, Gauge, House, Receipt, RefreshCw, Wallet, Zap } from "lucide-react";
+import { Activity, Gauge, House, Receipt, RefreshCw, ShieldCheck, Wallet, Zap } from "lucide-react";
 import { Button, EmptyState, LumenMark, Notice, TxStatus, formatAddress, isTransactionInFlight, nowSeconds, type TransactionState } from "@tcc/ui";
 
-type Page = "home" | "consumption" | "bills" | "meter";
+type Page = "home" | "consumption" | "bills" | "meter" | "updates";
 
 const CHAIN_ID = 31337;
 const navigation = [
   { id: "home", label: "Início", icon: House },
   { id: "consumption", label: "Consumo", icon: Activity },
   { id: "bills", label: "Cobranças", icon: Receipt },
-  { id: "meter", label: "Medidor", icon: Gauge }
+  { id: "meter", label: "Medidor", icon: Gauge },
+  { id: "updates", label: "Atualizações", icon: ShieldCheck }
 ] as const satisfies ReadonlyArray<{ id: Page; label: string; icon: unknown }>;
 
+type TxLabels = Partial<Record<"awaiting-wallet" | "preparing" | "submitted" | "confirming" | "confirmed", string>>;
+
+const paymentLabels: TxLabels = { "awaiting-wallet": "Aguardando aprovação do pagamento na carteira…", confirmed: "Pagamento confirmado." };
+
+const decisionLabels: Record<MeterDecision, TxLabels & { failure: string }> = {
+  approveMeterFirmware: { "awaiting-wallet": "Confirme a aprovação da atualização na sua carteira…", confirming: "Registrando sua aprovação…", confirmed: "Atualização aprovada. O medidor instala a nova versão em alguns minutos.", failure: "Não foi possível registrar a aprovação." },
+  rejectMeterFirmware: { "awaiting-wallet": "Confirme a recusa na sua carteira…", confirming: "Registrando sua recusa…", confirmed: "Atualização recusada. Seu medidor continua na versão atual.", failure: "Não foi possível registrar a recusa." },
+  enforceMeterFirmware: { "awaiting-wallet": "Confirme a aplicação na sua carteira…", confirming: "Aplicando a atualização de segurança…", confirmed: "Atualização de segurança aplicada. O medidor instala em alguns minutos.", failure: "Não foi possível aplicar a atualização." },
+  approveMeterReportInterval: { "awaiting-wallet": "Confirme a nova frequência na sua carteira…", confirming: "Registrando sua aprovação…", confirmed: "Nova frequência de envio aprovada.", failure: "Não foi possível registrar a aprovação." },
+  rejectMeterReportInterval: { "awaiting-wallet": "Confirme a recusa na sua carteira…", confirming: "Registrando sua recusa…", confirmed: "Proposta recusada. A frequência de envio continua a mesma.", failure: "Não foi possível registrar a recusa." }
+};
+
 function messageFromError(error: unknown): string {
+  const contract = contractErrorMessage(error);
+  if (contract) return contract;
   if (error && typeof error === "object" && "shortMessage" in error && typeof error.shortMessage === "string") {
     return error.shortMessage;
   }
@@ -57,6 +77,7 @@ export default function App() {
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(false);
   const [transaction, setTransaction] = useState<TransactionState>({ phase: "idle" });
+  const [transactionLabels, setTransactionLabels] = useState<TxLabels>(paymentLabels);
 
   const walletRef = useRef<ConnectedWallet | null>(null);
   const loadSequence = useRef(0);
@@ -168,6 +189,7 @@ export default function App() {
 
     // Só atualiza o feedback se a conta que iniciou o pagamento ainda for a conta ativa.
     const stillPayer = () => sameAddress(walletRef.current?.address, payer.address);
+    setTransactionLabels(paymentLabels);
     setTransaction({ phase: "preparing" });
     let submittedHash: Hash | undefined;
     try {
@@ -204,6 +226,41 @@ export default function App() {
     }
   }
 
+  async function decide(decision: MeterDecision, meterId: bigint) {
+    const owner = walletRef.current;
+    const provider = window.ethereum;
+    if (isTransactionInFlight(transaction)) return;
+    if (!config || !publicClient || !owner || !provider || owner.chainId !== CHAIN_ID) {
+      setTransaction({ phase: "error", message: "Conecte sua carteira à rede do sistema para continuar." });
+      return;
+    }
+    const stillOwner = () => sameAddress(walletRef.current?.address, owner.address);
+    const { failure, ...labels } = decisionLabels[decision];
+    setTransactionLabels(labels);
+    setTransaction({ phase: "preparing" });
+    let submittedHash: Hash | undefined;
+    try {
+      const hash = await submitMeterDecision(publicClient, config, owner.address, provider, decision, meterId, (phase) => {
+        if (phase.phase !== "awaiting-wallet") submittedHash = phase.hash;
+        if (stillOwner()) setTransaction(phase);
+      });
+      if (stillOwner()) setTransaction({ phase: "confirmed", hash });
+    } catch (error) {
+      if (stillOwner()) {
+        setTransaction(error instanceof TransactionRevertedError
+          ? { phase: "reverted", hash: error.hash, message: failure }
+          : { phase: "error", message: `${failure} ${messageFromError(error)}`, ...(submittedHash ? { hash: submittedHash } : {}) });
+      }
+    } finally {
+      void loadContext();
+    }
+  }
+
+  const loadHistory = useCallback(async (meterId: bigint) => {
+    if (!publicClient || !config) return [];
+    return loadUpdateHistory(publicClient, config, meterId);
+  }, [publicClient, config]);
+
   useEffect(() => {
     if (!statementBill?.paid || !publicClient || !config) return;
     let active = true;
@@ -215,6 +272,7 @@ export default function App() {
   }, [statementBill, publicClient, config]);
 
   const paying = isTransactionInFlight(transaction);
+  const pending = visibleContext ? pendingDecisionCount(visibleContext.meters) : 0;
   const statement = statementBill && visibleContext && config
     ? buildStatement(statementBill, visibleContext.meters, { registryAddress: config.registryAddress, chainId: CHAIN_ID }, nowSeconds())
     : null;
@@ -225,13 +283,14 @@ export default function App() {
         <div className="appbar-inner">
           <div className="brand">
             <LumenMark size={30} variant="client" />
-            <div><strong>Lumen</strong><span>Minha energia</span></div>
+            <div><strong>Lumen</strong><span>Portal do Cliente</span></div>
           </div>
           <nav aria-label="Navegação principal" className="topnav">
             {navigation.map(({ id, label, icon: Icon }) => (
               <button aria-current={page === id ? "page" : undefined} className="topnav-item" key={id} onClick={() => setPage(id)} type="button">
                 <Icon aria-hidden size={16} />
                 <span>{label}</span>
+                {id === "updates" && pending > 0 && <span aria-label={`${pending} pendente(s)`} className="nav-count">{pending}</span>}
               </button>
             ))}
           </nav>
@@ -270,8 +329,17 @@ export default function App() {
               {loadError}
             </Notice>
           )}
+          {visibleContext && pending > 0 && page !== "updates" && (
+            <Notice
+              action={<Button onClick={() => setPage("updates")} size="sm">Ver atualizações</Button>}
+              title={`${pending} mudança(s) no seu medidor aguardando sua decisão`}
+              tone="info"
+            >
+              A distribuidora propôs mudanças no software ou na frequência de envio do seu medidor. Nada muda sem a sua aprovação, exceto correções de segurança após o aviso.
+            </Notice>
+          )}
           <TxStatus
-            labels={{ "awaiting-wallet": "Aguardando aprovação do pagamento na carteira…", confirmed: "Pagamento confirmado." }}
+            labels={transactionLabels}
             onDismiss={() => setTransaction({ phase: "idle" })}
             state={transaction}
           />
@@ -316,6 +384,9 @@ export default function App() {
               />
             )}
             {page === "meter" && <MyMeters meters={visibleContext.meters} />}
+            {page === "updates" && (
+              <Updates busy={paying} loadHistory={loadHistory} meters={visibleContext.meters} now={visibleContext.chainTimestamp} onDecide={(decision, meterId) => void decide(decision, meterId)} />
+            )}
           </>
         )}
       </main>

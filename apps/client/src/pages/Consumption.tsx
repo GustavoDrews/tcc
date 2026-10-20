@@ -37,7 +37,7 @@ export function monthNote(month: MonthSummary): string {
   return "";
 }
 
-export function Consumption({ meters, nowMs = Date.now() }: { meters: CustomerMeterView[]; nowMs?: number }) {
+export function Consumption({ meters, nowMs = Date.now() }: { meters: Pick<CustomerMeterView, "meter" | "readings">[]; nowMs?: number }) {
   const [selectedId, setSelectedId] = useState<string>(meters[0]?.meter.id.toString() ?? "");
   const selected = meters.find((view) => view.meter.id.toString() === selectedId) ?? meters[0];
   const currentKey = monthOf(BigInt(Math.floor(nowMs / 1000)));

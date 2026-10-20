@@ -14,6 +14,7 @@ import {
 } from "@tcc/ui";
 import type { AdminActions } from "../App";
 import type { MeterView, RegistrySnapshot } from "../blockchain/registry";
+import { formatFirmwareVersion } from "../meters/firmware";
 import {
   emptyDraft,
   hasRecoverableFailure,
@@ -213,14 +214,14 @@ export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose
 
       {((!progress && step === "firmware") || editingFirmware) && (
         authorized.length === 0 ? (
-          <EmptyState title="Nenhuma versão de firmware autorizada">
-            Não há versão de firmware autorizada. Sem firmware autorizado o medidor não aceita leituras, então o cadastro
-            não pode ser concluído. Cadastre e autorize uma versão de firmware e atualize os dados.
+          <EmptyState title="Nenhuma versão de firmware liberada">
+            Sem uma versão liberada o medidor não aceita leituras, então o cadastro não pode ser concluído. Registre e
+            libere uma versão na página Firmware e atualize os dados.
           </EmptyState>
         ) : (
           <fieldset className="choice-list">
             <legend>Versão de firmware <span className="ui-required" aria-hidden>*</span></legend>
-            <p className="ui-muted">Apenas versões autorizadas. Versões revogadas não aparecem.</p>
+            <p className="ui-muted">Apenas versões liberadas. Depois que o cliente for associado, mudanças de versão dependem da aprovação dele.</p>
             {authorized.map((firmware) => (
               <label className="choice" key={firmware.version.toString()}>
                 <input
@@ -231,8 +232,8 @@ export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose
                   value={firmware.version.toString()}
                 />
                 <span>
-                  <strong>Versão {firmware.version.toString()}</strong>
-                  <small>Nível de segurança {firmware.securityVersion.toString()} · código <code>{formatBytes32(firmware.firmwareHash)}</code> · registrada em {formatDate(firmware.registeredAt)}</small>
+                  <strong>{formatFirmwareVersion(firmware.version)}</strong>
+                  <small>{firmware.description} · nível de segurança {firmware.securityVersion.toString()} · registrada em {formatDate(firmware.registeredAt)}</small>
                 </span>
               </label>
             ))}
@@ -260,7 +261,7 @@ export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose
                     { label: "ID do dispositivo", value: draft.deviceId.trim(), mono: true },
                     { label: "Identidade", value: draft.deviceIdentity.trim(), mono: true }
                   ]),
-              { label: "Firmware", value: selectedFirmware ? `Versão ${selectedFirmware.version} (nível de segurança ${selectedFirmware.securityVersion})` : "—" },
+              { label: "Firmware", value: selectedFirmware ? `${formatFirmwareVersion(selectedFirmware.version)} (nível de segurança ${selectedFirmware.securityVersion})` : "—" },
               { label: "Cliente", value: draft.customer.trim() ? formatAddress(draft.customer.trim()) : "Não associado" }
             ]}
           />

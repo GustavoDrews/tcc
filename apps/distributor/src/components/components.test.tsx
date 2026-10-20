@@ -22,6 +22,7 @@ function snapshotWith(overrides: Partial<RegistrySnapshot> = {}): RegistrySnapsh
     meters: [],
     bills: [],
     firmwareCatalog: { all: [firmware(1n), firmware(2n, false)], authorized: [firmware(1n)] },
+    chainTimestamp: 1_700_000_000n,
     ...overrides
   };
 }
@@ -67,8 +68,8 @@ describe("MeterWizard", () => {
     const user = userEvent.setup();
     render(<MeterWizard actions={actionsWith().actions} disabled={false} onClose={() => undefined} open resume={null} snapshot={snapshotWith()} />);
     await fillIdentification(user);
-    expect(screen.getByRole("radio", { name: /Versão 1/ })).toBeTruthy();
-    expect(screen.queryByRole("radio", { name: /Versão 2/ })).toBeNull();
+    expect(screen.getByRole("radio", { name: /v0\.0\.1/ })).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: /v0\.0\.2/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Continuar" }));
     expect(screen.getByRole("alert").textContent).toContain("Selecione a versão");
   });
@@ -78,7 +79,7 @@ describe("MeterWizard", () => {
     const snapshot = snapshotWith({ firmwareCatalog: { all: [firmware(2n, false)], authorized: [] } });
     render(<MeterWizard actions={actionsWith().actions} disabled={false} onClose={() => undefined} open resume={null} snapshot={snapshot} />);
     await fillIdentification(user);
-    expect(screen.getByText("Nenhuma versão de firmware autorizada")).toBeTruthy();
+    expect(screen.getByText("Nenhuma versão de firmware liberada")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Continuar" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -87,14 +88,14 @@ describe("MeterWizard", () => {
     const { actions, calls } = actionsWith();
     render(<MeterWizard actions={actions} disabled={false} onClose={() => undefined} open resume={null} snapshot={snapshotWith()} />);
     await fillIdentification(user);
-    await user.click(screen.getByRole("radio", { name: /Versão 1/ }));
+    await user.click(screen.getByRole("radio", { name: /v0\.0\.1/ }));
     await user.click(screen.getByRole("button", { name: "Continuar" }));
     await user.type(screen.getByLabelText(/Carteira do cliente/), CUSTOMER);
     await user.click(screen.getByRole("button", { name: "Continuar" }));
 
     expect(screen.getByText("Aprovações que serão solicitadas à carteira")).toBeTruthy();
     expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(expect.arrayContaining([
-      "Registrar medidor (registerMeter)", "Atribuir firmware (setMeterFirmware)", "Associar cliente (setMeterCustomer)"
+      "Registrar medidor", "Definir versão de firmware", "Associar cliente"
     ]));
     const confirm = screen.getByRole("button", { name: "Confirmar e enviar" });
     await user.dblClick(confirm);
@@ -120,7 +121,7 @@ describe("MeterWizard", () => {
     });
     render(<MeterWizard actions={actions} disabled={false} onClose={() => undefined} open resume={null} snapshot={snapshotWith()} />);
     await fillIdentification(user);
-    await user.click(screen.getByRole("radio", { name: /Versão 1/ }));
+    await user.click(screen.getByRole("radio", { name: /v0\.0\.1/ }));
     await user.click(screen.getByRole("button", { name: "Continuar" }));
     await user.click(screen.getByRole("button", { name: "Continuar" }));
     await user.click(screen.getByRole("button", { name: "Confirmar e enviar" }));
@@ -138,7 +139,7 @@ describe("MeterWizard", () => {
     const pending = meterView({ id: 7n, firmware: null, provisioned: false });
     render(<MeterWizard actions={actions} disabled={false} onClose={() => undefined} open resume={pending} snapshot={snapshotWith({ meters: [pending] })} />);
     expect(screen.queryByLabelText(/ID do dispositivo/)).toBeNull();
-    await user.click(screen.getByRole("radio", { name: /Versão 1/ }));
+    await user.click(screen.getByRole("radio", { name: /v0\.0\.1/ }));
     await user.click(screen.getByRole("button", { name: "Continuar" }));
     await user.clear(screen.getByLabelText(/Carteira do cliente/));
     await user.click(screen.getByRole("button", { name: "Continuar" }));
@@ -150,7 +151,13 @@ describe("MeterWizard", () => {
 
 describe("status operacional nas telas", () => {
   it("medidor sem firmware aparece como pendente e com ação Concluir configuração, nunca operacional", () => {
-    const meters = [meterView({ id: 1n }), meterView({ id: 2n, firmware: null }), meterView({ id: 3n, provisioned: false })];
+    const meters = [
+      meterView({ id: 1n }),
+      meterView({ id: 2n, firmware: null, customer: null }),
+      meterView({ id: 3n, provisioned: false }),
+      // Com cliente, a versão só muda por proposta: a ação leva à página Firmware.
+      meterView({ id: 4n, firmware: null })
+    ];
     render(
       <Meters
         actions={actionsWith().actions}
@@ -158,6 +165,7 @@ describe("status operacional nas telas", () => {
         loading={false}
         meters={meters}
         onAssociate={() => undefined}
+        onOpenFirmware={() => undefined}
         onSetActive={() => undefined}
         snapshot={snapshotWith({ meters })}
       />
@@ -168,14 +176,16 @@ describe("status operacional nas telas", () => {
     expect(within(rows[1]).queryByText("Operacional")).toBeNull();
     expect(within(rows[1]).getByRole("button", { name: "Concluir configuração" })).toBeTruthy();
     expect(within(rows[2]).getByText("Aguardando ativação")).toBeTruthy();
+    expect(within(rows[3]).getByRole("button", { name: "Propor firmware" })).toBeTruthy();
+    expect(within(rows[3]).queryByRole("button", { name: "Concluir configuração" })).toBeNull();
   });
 
   it("dashboard conta apenas medidores realmente operacionais", () => {
     const meters = [meterView({ id: 1n }), meterView({ id: 2n, firmware: null }), meterView({ id: 3n, firmware: firmware(1n, false) })];
     render(<Dashboard bills={[]} loading={false} meters={meters} onNavigate={() => undefined} snapshot={snapshotWith({ meters })} />);
     expect(screen.getByText("1 de 3")).toBeTruthy();
-    expect(screen.getByText(/Sem firmware autorizado, o medidor não aceita novas leituras/)).toBeTruthy();
-    expect(screen.getByText(/A versão atribuída foi revogada/)).toBeTruthy();
+    expect(screen.getByText(/Sem uma versão de firmware liberada, o medidor não aceita novas leituras/)).toBeTruthy();
+    expect(screen.getByText(/A versão vigente foi suspensa/)).toBeTruthy();
   });
 });
 

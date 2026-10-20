@@ -24,7 +24,16 @@ function reading(index: number, iso: string, energyWh: bigint): EnergyReading {
 }
 
 function meterView(readings: EnergyReading[], id = 1n): CustomerMeterView {
-  return { meter: { id, deviceId: stringToHex(`DEMO-00${id}`, { size: 32 }), active: true, lastSequence: BigInt(readings.length), tamperDetected: false } as Meter, readings };
+  return {
+    meter: { id, deviceId: stringToHex(`DEMO-00${id}`, { size: 32 }), active: true, lastSequence: BigInt(readings.length), tamperDetected: false, firmwareVersion: 10000n } as Meter,
+    readings,
+    firmware: null,
+    runningFirmwareVersion: 0n,
+    reportIntervalSeconds: 0n,
+    firmwareProposal: { version: 0n, proposedAt: 0n, enforceableAt: 0n },
+    proposedFirmware: null,
+    intervalProposal: { intervalSeconds: 0n, proposedAt: 0n, exists: false }
+  };
 }
 
 const meter = meterView([

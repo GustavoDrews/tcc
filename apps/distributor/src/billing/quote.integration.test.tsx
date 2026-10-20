@@ -33,7 +33,7 @@ describe("Distribuidora: equivalente em R$ sobre cobranças reais no Anvil, com 
   beforeAll(async () => {
     chain = await deployRegistry();
     publicClient = createRegistryPublicClient(chain.config);
-    await chain.ownerWrite("registerFirmware", [1n, `0x${"a1".repeat(32)}`, 1n]);
+    await chain.ownerWrite("registerFirmware", [1n, `0x${"a1".repeat(32)}`, 1n, "Notas de teste"]);
     await chain.ownerWrite("authorizeFirmware", [1n]);
     await chain.ownerWrite("setTariff", [TARIFF]);
     const customer = chain.accounts[1];

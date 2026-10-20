@@ -1,6 +1,7 @@
 import { Cpu } from "lucide-react";
 import { Badge, DataTable, EmptyState, PageHeader, Section, bytes32ToText, formatBytes32, formatDate, type Column } from "@tcc/ui";
 import type { MeterView } from "../blockchain/registry";
+import { formatFirmwareVersion } from "../meters/firmware";
 import { issueLabels, meterStatus, statusSummary } from "../meters/meterStatus";
 
 interface DevicesProps {
@@ -10,9 +11,10 @@ interface DevicesProps {
 const columns: Array<Column<MeterView>> = [
   { key: "device", header: "ID do dispositivo", render: ({ meter }) => <code>{bytes32ToText(meter.deviceId) ?? formatBytes32(meter.deviceId)}</code>, sortValue: ({ meter }) => meter.deviceId },
   { key: "meter", header: "Medidor", render: ({ meter }) => `#${meter.id}`, sortValue: ({ meter }) => meter.id },
-  { key: "key", header: "Chave de assinatura", priority: "low", render: ({ meter }) => /^0x0+$/.test(meter.publicKey) ? <span className="ui-muted">Não ativada</span> : <code>{formatBytes32(meter.publicKey)}</code> },
-  { key: "firmware", header: "Firmware", render: ({ firmware }) => firmware ? <>v{firmware.version.toString()} {!firmware.authorized && <Badge tone="danger">Revogado</Badge>}</> : <span className="ui-muted">Não atribuído</span>, sortValue: ({ meter }) => meter.firmwareVersion },
-  { key: "hash", header: "Código do firmware", priority: "low", render: ({ firmware }) => firmware ? <code>{formatBytes32(firmware.firmwareHash)}</code> : "—" },
+  { key: "key", header: "Chave de assinatura", priority: "low", render: ({ meter }) => /^0x0+$/.test(meter.publicKey) ? <span className="ui-muted">Aguardando ativação</span> : <code>{formatBytes32(meter.publicKey)}</code> },
+  { key: "firmware", header: "Versão vigente", render: ({ firmware }) => firmware ? <>{formatFirmwareVersion(firmware.version)} {!firmware.authorized && <Badge tone="danger">Suspensa</Badge>}</> : <span className="ui-muted">Não definida</span>, sortValue: ({ meter }) => meter.firmwareVersion },
+  { key: "running", header: "Em execução", render: ({ runningFirmwareVersion }) => runningFirmwareVersion ? formatFirmwareVersion(runningFirmwareVersion) : <span className="ui-muted">Ainda não informada</span>, sortValue: ({ runningFirmwareVersion }) => runningFirmwareVersion },
+  { key: "hash", header: "Impressão digital do firmware", priority: "low", render: ({ firmware }) => firmware ? <code>{formatBytes32(firmware.firmwareHash)}</code> : "—" },
   {
     key: "status",
     header: "Status",
@@ -29,7 +31,7 @@ export function Devices({ meters }: DevicesProps) {
   return (
     <>
       <PageHeader
-        description="Identidade e firmware autorizado de cada dispositivo. O código do firmware é o cadastrado; o dispositivo ainda não informa a versão em execução."
+        description="Identidade e firmware de cada dispositivo. A versão em execução é a informada pelo próprio medidor; atualizações são feitas na página Firmware."
         title="Dispositivos"
       />
       <Section flush>
