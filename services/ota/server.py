@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""Local OTA server: HTTPS manifest and firmware download (stdlib only)."""
+"""OTA server: serves firmware binaries by version over HTTPS (stdlib only).
+
+The device learns which version to install, and its SHA-256, from the EnergyRegistry contract
+(through the Oracle); this server only distributes bytes and is not trusted for integrity.
+"""
 import json
 import os
+import re
 import ssl
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -10,16 +15,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 FIRMWARE_DIR = Path(os.environ.get("OTA_FIRMWARE_DIR", ROOT / "firmware")).resolve()
 CERT_DIR = Path(os.environ.get("OTA_CERT_DIR", ROOT / "certs")).resolve()
-MANIFEST_PATH = FIRMWARE_DIR / "manifest.json"
 CHUNK = 4096
-
-
-def load_manifest():
-    manifest = json.loads(MANIFEST_PATH.read_text())
-    binary = (FIRMWARE_DIR / manifest["file"]).resolve()
-    if binary.parent != FIRMWARE_DIR:
-        raise ValueError("manifest file must be inside the firmware directory")
-    return manifest, binary
+# On-chain version number (major * 10000 + minor * 100 + patch); digits only, so no path traversal.
+FIRMWARE_PATH = re.compile(r"/firmware/(\d{1,9})\.bin")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -39,32 +37,22 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        match = FIRMWARE_PATH.fullmatch(self.path)
+        binary = FIRMWARE_DIR / f"{match.group(1)}.bin" if match else None
+        if binary is None or not binary.is_file():
+            self._json(404, {"error": "firmware not found"})
+            return
         try:
-            if self.path == "/api/firmware/latest":
-                manifest, _ = load_manifest()
-                self._json(200, {
-                    "version": manifest["version"],
-                    "size": manifest["size"],
-                    "sha256": manifest["sha256"],
-                    "downloadUrl": "/api/firmware/download",
-                    "signed": False,
-                })
-            elif self.path == "/api/firmware/download":
-                manifest, binary = load_manifest()
-                if not binary.is_file():
-                    self._json(404, {"error": "firmware file not found"})
-                    return
+            with binary.open("rb") as handle:
+                size = os.fstat(handle.fileno()).st_size
                 self.send_response(200)
                 self.send_header("Content-Type", "application/octet-stream")
-                self.send_header("Content-Length", str(binary.stat().st_size))
+                self.send_header("Content-Length", str(size))
                 self.end_headers()
-                with binary.open("rb") as handle:
-                    while chunk := handle.read(CHUNK):
-                        self.wfile.write(chunk)
-            else:
-                self._json(404, {"error": "not found"})
-        except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
-            self._json(404, {"error": f"firmware unavailable: {type(error).__name__}"})
+                while chunk := handle.read(CHUNK):
+                    self.wfile.write(chunk)
+        except OSError as error:
+            sys.stderr.write(f"[OTA] {self.address_string()} download failed: {error}\n")
 
     def log_message(self, fmt, *args):
         sys.stderr.write(f"[OTA] {self.address_string()} {fmt % args}\n")
