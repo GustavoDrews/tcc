@@ -63,6 +63,15 @@ export interface ReadingResponse {
     sequence: string;
 }
 
+export interface DeviceConfigResponse {
+    success: true;
+    meterId: string;
+    // Version the distributor assigned on-chain; sha256 is the registered firmwareHash without the 0x prefix.
+    targetFirmware: { version: number; sha256: string; securityVersion: number } | null;
+    // 0 = keep the report period compiled into the firmware.
+    reportIntervalSeconds: number;
+}
+
 export interface ErrorResponse {
     success: false;
     error: string;

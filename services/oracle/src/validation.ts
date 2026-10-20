@@ -132,3 +132,15 @@ export function validateEnrollmentPayload(payload: unknown): ValidatedEnrollment
         tlsCsr: input.tlsCsr,
     };
 }
+
+// The device identity comes from the mTLS certificate; the body only carries what the device declares about itself.
+export function validateDeviceConfigPayload(payload: unknown): { runningFirmwareVersion: bigint } {
+    if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+        throw new ValidationError("payload must be a JSON object");
+    }
+    const input = payload as Record<string, unknown>;
+    if (!("runningFirmwareVersion" in input)) throw new ValidationError("missing field: runningFirmwareVersion");
+    return {
+        runningFirmwareVersion: parseUnsignedInteger(input.runningFirmwareVersion, "runningFirmwareVersion", { positive: true }),
+    };
+}
