@@ -34,6 +34,12 @@ contract EnergyRegistryTest is Test {
         bool tamperDetected
     );
     event TamperDetected(uint256 indexed meterId, uint256 timestamp);
+    event MeterReportIntervalUpdated(uint256 indexed meterId, uint256 intervalSeconds);
+    event FirmwareUpdateProposed(uint256 indexed meterId, uint256 indexed version, uint256 enforceableAt);
+    event FirmwareUpdateApproved(uint256 indexed meterId, uint256 indexed version, address indexed customer);
+    event FirmwareUpdateRejected(uint256 indexed meterId, uint256 indexed version, address indexed customer);
+    event FirmwareUpdateEnforced(uint256 indexed meterId, uint256 indexed version, address indexed executor);
+    event RunningFirmwareReported(uint256 indexed meterId, uint256 indexed version);
 
     EnergyRegistry private registry;
     address private oracle = address(0xBEEF);
@@ -48,7 +54,7 @@ contract EnergyRegistryTest is Test {
         registry = new EnergyRegistry();
         registry.authorizeOracle(oracle);
         meterId = registry.registerMeter(bytes32("ESP-001"), bytes32("identity-001"));
-        registry.registerFirmware(1, bytes32("firmware-1"), 1);
+        registry.registerFirmware(1, bytes32("firmware-1"), 1, "Release notes");
         registry.authorizeFirmware(1);
         registry.setMeterFirmware(meterId, 1);
         vm.warp(1_000_000);
@@ -213,10 +219,10 @@ contract EnergyRegistryTest is Test {
     }
 
     function test_FirmwareSecurityVersionCannotRegress() public {
-        registry.registerFirmware(2, bytes32("firmware-2"), 2);
+        registry.registerFirmware(2, bytes32("firmware-2"), 2, "Release notes");
         registry.authorizeFirmware(2);
         registry.setMeterFirmware(meterId, 2);
-        registry.registerFirmware(3, bytes32("firmware-3"), 1);
+        registry.registerFirmware(3, bytes32("firmware-3"), 1, "Release notes");
         registry.authorizeFirmware(3);
 
         vm.expectRevert(EnergyRegistry.SecurityVersionRegression.selector);
@@ -253,7 +259,7 @@ contract EnergyRegistryTest is Test {
         registry.authorizeFirmware(999);
 
         vm.expectRevert(EnergyRegistry.FirmwareAlreadyRegistered.selector);
-        registry.registerFirmware(1, bytes32("different"), 1);
+        registry.registerFirmware(1, bytes32("different"), 1, "Release notes");
     }
 
     function test_FirmwareLifecycleAndQueries() public {
@@ -417,8 +423,8 @@ contract EnergyRegistryTest is Test {
         assertEq(registry.getReadingCount(meterId), 1);
 
         uint256 secondMeterId = registry.registerMeter(bytes32("ESP-002"), bytes32("identity-002"));
-        registry.setMeterCustomer(secondMeterId, customer);
         registry.setMeterFirmware(secondMeterId, 1);
+        registry.setMeterCustomer(secondMeterId, customer);
         uint256 firstTimestamp = block.timestamp + 1;
         bytes32 firstHash = registry.computeDataHash(secondMeterId, firstTimestamp, 1, 1, 1, 50, 1, 1, false);
         vm.prank(oracle);
@@ -540,5 +546,263 @@ contract EnergyRegistryTest is Test {
 
         vm.expectRevert(EnergyRegistry.BillAlreadyExists.selector);
         registry.createBill(meterId, 0, 2, block.timestamp + 1 days);
+    }
+
+    function test_SetMeterReportInterval() public {
+        assertEq(registry.reportIntervalSeconds(meterId), 0);
+
+        vm.expectEmit(true, false, false, true);
+        emit MeterReportIntervalUpdated(meterId, 300);
+        registry.setMeterReportInterval(meterId, 300);
+        assertEq(registry.reportIntervalSeconds(meterId), 300);
+
+        registry.setMeterReportInterval(meterId, registry.MIN_REPORT_INTERVAL());
+        registry.setMeterReportInterval(meterId, registry.MAX_REPORT_INTERVAL());
+
+        // Zero restores the period compiled into the firmware.
+        registry.setMeterReportInterval(meterId, 0);
+        assertEq(registry.reportIntervalSeconds(meterId), 0);
+    }
+
+    function test_SetMeterReportIntervalRejectsInvalidInput() public {
+        uint256 minimum = registry.MIN_REPORT_INTERVAL();
+        uint256 maximum = registry.MAX_REPORT_INTERVAL();
+
+        vm.expectRevert(EnergyRegistry.ReportIntervalInvalid.selector);
+        registry.setMeterReportInterval(meterId, minimum - 1);
+
+        vm.expectRevert(EnergyRegistry.ReportIntervalInvalid.selector);
+        registry.setMeterReportInterval(meterId, maximum + 1);
+
+        vm.expectRevert(EnergyRegistry.InvalidMeter.selector);
+        registry.setMeterReportInterval(999, 300);
+
+        vm.prank(stranger);
+        vm.expectRevert(EnergyRegistry.NotOwner.selector);
+        registry.setMeterReportInterval(meterId, 300);
+    }
+
+    function test_ReportRunningFirmware() public {
+        assertEq(registry.runningFirmwareVersion(meterId), 0);
+
+        vm.expectEmit(true, true, false, false);
+        emit RunningFirmwareReported(meterId, 1);
+        vm.prank(oracle);
+        registry.reportRunningFirmware(meterId, 1);
+        assertEq(registry.runningFirmwareVersion(meterId), 1);
+
+        // A revoked version can still be reported: recording that it runs is the auditable fact.
+        registry.revokeFirmware(1);
+        vm.prank(oracle);
+        registry.reportRunningFirmware(meterId, 1);
+        assertEq(registry.runningFirmwareVersion(meterId), 1);
+    }
+
+    function test_ReportRunningFirmwareRejectsInvalidInput() public {
+        vm.prank(stranger);
+        vm.expectRevert(EnergyRegistry.OracleNotAuthorized.selector);
+        registry.reportRunningFirmware(meterId, 1);
+
+        vm.prank(oracle);
+        vm.expectRevert(EnergyRegistry.FirmwareNotFound.selector);
+        registry.reportRunningFirmware(meterId, 999);
+
+        vm.prank(oracle);
+        vm.expectRevert(EnergyRegistry.InvalidMeter.selector);
+        registry.reportRunningFirmware(999, 1);
+
+        registry.pause();
+        vm.prank(oracle);
+        vm.expectRevert(EnergyRegistry.ContractPaused.selector);
+        registry.reportRunningFirmware(meterId, 1);
+    }
+
+    function testFuzz_SetMeterReportIntervalAcceptsOnlyZeroOrTheBounds(uint256 intervalSeconds) public {
+        bool valid = intervalSeconds == 0
+            || (intervalSeconds >= registry.MIN_REPORT_INTERVAL() && intervalSeconds <= registry.MAX_REPORT_INTERVAL());
+        if (!valid) vm.expectRevert(EnergyRegistry.ReportIntervalInvalid.selector);
+        registry.setMeterReportInterval(meterId, intervalSeconds);
+        if (valid) assertEq(registry.reportIntervalSeconds(meterId), intervalSeconds);
+    }
+
+    // ---- Consentimento do cliente ----
+
+    function _registerAuthorized(uint256 version, uint256 securityVersion) private {
+        registry.registerFirmware(version, keccak256(abi.encode(version)), securityVersion, "Release notes");
+        registry.authorizeFirmware(version);
+    }
+
+    function test_RegisterFirmwareStoresDescriptionAndRejectsInvalidOnes() public {
+        registry.registerFirmware(10100, bytes32("fw"), 1, "Leitura mais estavel");
+        assertEq(registry.getFirmware(10100).description, "Leitura mais estavel");
+
+        vm.expectRevert(EnergyRegistry.DescriptionInvalid.selector);
+        registry.registerFirmware(10200, bytes32("fw"), 1, "");
+
+        bytes memory tooLong = new bytes(registry.MAX_DESCRIPTION_LENGTH() + 1);
+        vm.expectRevert(EnergyRegistry.DescriptionInvalid.selector);
+        registry.registerFirmware(10200, bytes32("fw"), 1, string(tooLong));
+    }
+
+    function test_DirectChangesRequireConsentOnceACustomerIsAssigned() public {
+        _registerAuthorized(2, 1);
+        registry.setMeterCustomer(meterId, customer);
+
+        vm.expectRevert(EnergyRegistry.CustomerConsentRequired.selector);
+        registry.setMeterFirmware(meterId, 2);
+        vm.expectRevert(EnergyRegistry.CustomerConsentRequired.selector);
+        registry.setMeterReportInterval(meterId, 300);
+    }
+
+    function test_ProposalsRequireACustomer() public {
+        _registerAuthorized(2, 1);
+        vm.expectRevert(EnergyRegistry.CustomerNotAssigned.selector);
+        registry.proposeMeterFirmware(meterId, 2);
+        vm.expectRevert(EnergyRegistry.CustomerNotAssigned.selector);
+        registry.proposeMeterReportInterval(meterId, 300);
+    }
+
+    function test_CustomerApprovesFirmwareProposal() public {
+        _registerAuthorized(2, 1);
+        registry.setMeterCustomer(meterId, customer);
+
+        vm.expectEmit(true, true, false, true);
+        emit FirmwareUpdateProposed(meterId, 2, 0);
+        registry.proposeMeterFirmware(meterId, 2);
+        // Proposal alone changes nothing the device receives.
+        assertEq(registry.getMeter(meterId).firmwareVersion, 1);
+        assertEq(registry.getFirmwareProposal(meterId).version, 2);
+
+        vm.prank(stranger);
+        vm.expectRevert(EnergyRegistry.NotMeterCustomer.selector);
+        registry.approveMeterFirmware(meterId);
+
+        vm.expectEmit(true, true, true, false);
+        emit FirmwareUpdateApproved(meterId, 2, customer);
+        vm.prank(customer);
+        registry.approveMeterFirmware(meterId);
+        assertEq(registry.getMeter(meterId).firmwareVersion, 2);
+        assertEq(registry.getFirmwareProposal(meterId).version, 0);
+
+        vm.prank(customer);
+        vm.expectRevert(EnergyRegistry.NoPendingProposal.selector);
+        registry.approveMeterFirmware(meterId);
+    }
+
+    function test_CustomerRejectsFirmwareProposal() public {
+        _registerAuthorized(2, 1);
+        registry.setMeterCustomer(meterId, customer);
+        registry.proposeMeterFirmware(meterId, 2);
+
+        // Neither the distributor nor a third party can decide for the customer.
+        vm.expectRevert(EnergyRegistry.NotMeterCustomer.selector);
+        registry.rejectMeterFirmware(meterId);
+
+        vm.expectEmit(true, true, true, false);
+        emit FirmwareUpdateRejected(meterId, 2, customer);
+        vm.prank(customer);
+        registry.rejectMeterFirmware(meterId);
+        assertEq(registry.getMeter(meterId).firmwareVersion, 1);
+        assertEq(registry.getFirmwareProposal(meterId).version, 0);
+
+        // An ordinary proposal never becomes enforceable.
+        registry.proposeMeterFirmware(meterId, 2);
+        vm.warp(block.timestamp + 365 days);
+        vm.expectRevert(EnergyRegistry.NoticePeriodNotElapsed.selector);
+        registry.enforceMeterFirmware(meterId);
+    }
+
+    function test_SecurityUpdateCannotBeRefusedAndAppliesAfterNotice() public {
+        _registerAuthorized(2, 2);
+        registry.setMeterCustomer(meterId, customer);
+        uint256 enforceableAt = block.timestamp + registry.SECURITY_UPDATE_NOTICE();
+
+        vm.expectEmit(true, true, false, true);
+        emit FirmwareUpdateProposed(meterId, 2, enforceableAt);
+        registry.proposeMeterFirmware(meterId, 2);
+
+        vm.prank(customer);
+        vm.expectRevert(EnergyRegistry.SecurityUpdateMandatory.selector);
+        registry.rejectMeterFirmware(meterId);
+
+        vm.warp(enforceableAt - 1);
+        vm.prank(stranger);
+        vm.expectRevert(EnergyRegistry.NoticePeriodNotElapsed.selector);
+        registry.enforceMeterFirmware(meterId);
+
+        vm.warp(enforceableAt);
+        vm.expectEmit(true, true, true, false);
+        emit FirmwareUpdateEnforced(meterId, 2, stranger);
+        vm.prank(stranger);
+        registry.enforceMeterFirmware(meterId);
+        assertEq(registry.getMeter(meterId).firmwareVersion, 2);
+    }
+
+    function test_CustomerMayApproveSecurityUpdateBeforeNotice() public {
+        _registerAuthorized(2, 2);
+        registry.setMeterCustomer(meterId, customer);
+        registry.proposeMeterFirmware(meterId, 2);
+        vm.prank(customer);
+        registry.approveMeterFirmware(meterId);
+        assertEq(registry.getMeter(meterId).firmwareVersion, 2);
+    }
+
+    function test_ProposalRulesAndRevalidationOnApproval() public {
+        registry.setMeterCustomer(meterId, customer);
+        vm.expectRevert(EnergyRegistry.FirmwareAlreadyActive.selector);
+        registry.proposeMeterFirmware(meterId, 1);
+
+        registry.registerFirmware(2, bytes32("fw-2"), 1, "Release notes");
+        vm.expectRevert(EnergyRegistry.FirmwareNotAuthorized.selector);
+        registry.proposeMeterFirmware(meterId, 2);
+
+        vm.prank(stranger);
+        vm.expectRevert(EnergyRegistry.NotOwner.selector);
+        registry.proposeMeterFirmware(meterId, 2);
+
+        // Revoked between proposal and approval: the approval re-checks and fails.
+        registry.authorizeFirmware(2);
+        registry.proposeMeterFirmware(meterId, 2);
+        registry.revokeFirmware(2);
+        vm.prank(customer);
+        vm.expectRevert(EnergyRegistry.FirmwareNotAuthorized.selector);
+        registry.approveMeterFirmware(meterId);
+        assertEq(registry.getMeter(meterId).firmwareVersion, 1);
+    }
+
+    function test_ReportIntervalProposalApproveRejectAndCancel() public {
+        registry.setMeterCustomer(meterId, customer);
+
+        vm.expectRevert(EnergyRegistry.ReportIntervalInvalid.selector);
+        registry.proposeMeterReportInterval(meterId, 30);
+
+        registry.proposeMeterReportInterval(meterId, 300);
+        assertEq(registry.reportIntervalSeconds(meterId), 0);
+        vm.prank(customer);
+        registry.rejectMeterReportInterval(meterId);
+        assertEq(registry.reportIntervalSeconds(meterId), 0);
+        assertFalse(registry.getIntervalProposal(meterId).exists);
+
+        registry.proposeMeterReportInterval(meterId, 300);
+        vm.prank(stranger);
+        vm.expectRevert(EnergyRegistry.NotMeterCustomer.selector);
+        registry.approveMeterReportInterval(meterId);
+        vm.prank(customer);
+        registry.approveMeterReportInterval(meterId);
+        assertEq(registry.reportIntervalSeconds(meterId), 300);
+
+        // Proposing 0 (back to the firmware default) also needs approval; the owner can withdraw it.
+        registry.proposeMeterReportInterval(meterId, 0);
+        _registerAuthorized(2, 1);
+        registry.proposeMeterFirmware(meterId, 2);
+        vm.prank(stranger);
+        vm.expectRevert(EnergyRegistry.NotOwner.selector);
+        registry.cancelMeterProposals(meterId);
+        registry.cancelMeterProposals(meterId);
+        assertFalse(registry.getIntervalProposal(meterId).exists);
+        assertEq(registry.getFirmwareProposal(meterId).version, 0);
+        vm.prank(customer);
+        vm.expectRevert(EnergyRegistry.NoPendingProposal.selector);
+        registry.approveMeterReportInterval(meterId);
     }
 }
