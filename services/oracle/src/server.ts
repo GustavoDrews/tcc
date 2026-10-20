@@ -9,17 +9,19 @@ import {
     assertRegistryAvailable,
     BlockchainError,
     createBlockchain,
+    getDeviceConfig,
     getDeviceIdentity,
     getDeviceIdentityByDeviceId,
     loadConfig,
     provisionDevice,
     recordReading,
+    syncRunningFirmware,
 } from "./blockchain.js";
 import { storeEnrollmentCsr, verifyEnrollmentCsr } from "./enrollment-csr.js";
 import { EnrollmentTokenStore } from "./enrollment-tokens.js";
 import { verifyEnrollmentProof } from "./enrollment.js";
-import type { ErrorResponse, OracleConfig, ReadingResponse, ValidatedEnrollment } from "./types.js";
-import { validateEnrollmentPayload, validateReadingPayload, ValidationError } from "./validation.js";
+import type { DeviceConfigResponse, ErrorResponse, OracleConfig, ReadingResponse, ValidatedEnrollment } from "./types.js";
+import { validateDeviceConfigPayload, validateEnrollmentPayload, validateReadingPayload, ValidationError } from "./validation.js";
 
 const maxBodyBytes = 32 * 1024;
 const deviceLocks = new Map<string, Promise<void>>();
@@ -37,8 +39,8 @@ export function createOracleHandler(config: OracleConfig, route: "readings" | "e
 
     return async (request, response) => {
         try {
-            const expectedPath = route === "readings" ? "/readings" : "/enrollment";
-            if (request.method !== "POST" || request.url !== expectedPath) {
+            const paths = route === "readings" ? ["/readings", "/device-config"] : ["/enrollment"];
+            if (request.method !== "POST" || !paths.includes(request.url ?? "")) {
                 sendJson(response, 404, { success: false, error: "Not found" });
                 return;
             }
@@ -61,6 +63,10 @@ export function createOracleHandler(config: OracleConfig, route: "readings" | "e
             }
 
             const certificateDeviceId = getAuthenticatedDeviceId(request);
+            if (request.url === "/device-config") {
+                await serveDeviceConfig(blockchain, certificateDeviceId, await readJson(request), response);
+                return;
+            }
             await assertOracleAuthorized(blockchain);
             const certificateIdentity = await getDeviceIdentityByDeviceId(blockchain, certificateDeviceId);
             if (!certificateIdentity.active) throw new ValidationError("meter is inactive");
@@ -115,6 +121,50 @@ export function createOracleHandler(config: OracleConfig, route: "readings" | "e
             console.error(`[Oracle] Request failed: ${message}`);
         }
     };
+}
+
+/**
+ * Remote configuration poll over the mTLS listener: returns the firmware and report period the distributor set
+ * on-chain, and records the firmware version the device declares to be running. The certificate is the identity.
+ */
+async function serveDeviceConfig(
+    blockchain: ReturnType<typeof createBlockchain>,
+    deviceId: string,
+    payload: unknown,
+    response: ServerResponse,
+): Promise<void> {
+    const { runningFirmwareVersion } = validateDeviceConfigPayload(payload);
+    const meter = await getDeviceIdentityByDeviceId(blockchain, deviceId);
+    if (meter.publicKey === `0x${"00".repeat(32)}`) throw new ValidationError("device is not provisioned");
+
+    await withDeviceLock(deviceId, async () => {
+        const config = await getDeviceConfig(blockchain, meter);
+        const target = config.targetFirmware;
+        // The device stores versions in 32 bits; anything larger cannot be a firmware it is able to install.
+        const fits = (value: bigint) => value <= 0xffffffffn;
+        const body: DeviceConfigResponse = {
+            success: true,
+            meterId: meter.id.toString(),
+            targetFirmware: target && fits(target.version) && fits(target.securityVersion)
+                ? { version: Number(target.version), sha256: target.firmwareHash.slice(2).toLowerCase(), securityVersion: Number(target.securityVersion) }
+                : null,
+            reportIntervalSeconds: fits(config.reportIntervalSeconds) ? Number(config.reportIntervalSeconds) : 0,
+        };
+        // Answer before waiting for a receipt: the device has a short HTTP timeout and a new image is only
+        // confirmed (rollback cancelled) after this response.
+        sendJson(response, 200, body);
+
+        try {
+            await assertOracleAuthorized(blockchain);
+            const result = await syncRunningFirmware(blockchain, meter.id, runningFirmwareVersion);
+            if (result === "recorded") {
+                console.log(`[Oracle] Running firmware recorded: meter=${meter.id} version=${runningFirmwareVersion}`);
+            }
+        } catch (error) {
+            // Best effort: the device reports the version again on the next poll.
+            console.error(`[Oracle] Running firmware report failed: ${error instanceof Error ? error.message : String(error)}`);
+        }
+    });
 }
 
 async function enrollDevice(
@@ -203,7 +253,7 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
     }
 }
 
-function sendJson(response: ServerResponse, statusCode: number, body: ReadingResponse | ErrorResponse | { success: true; deviceId: string; meterId: string; provisioned: true } | { success: false; error: string }) {
+function sendJson(response: ServerResponse, statusCode: number, body: ReadingResponse | DeviceConfigResponse | ErrorResponse | { success: true; deviceId: string; meterId: string; provisioned: true } | { success: false; error: string }) {
     const content = JSON.stringify(body);
     response.writeHead(statusCode, {
         "content-type": "application/json; charset=utf-8",
@@ -219,7 +269,7 @@ export async function startServer() {
 
     const server = createOracleServer(config);
     server.listen(config.port, config.bindHost, () => {
-        console.log(`[Oracle] HTTPS mTLS readings started on ${config.bindHost}:${config.port}`);
+        console.log(`[Oracle] HTTPS mTLS readings and device config started on ${config.bindHost}:${config.port}`);
         console.log(`[Oracle] Wallet: ${blockchain.account.address}`);
         console.log(`[Oracle] EnergyRegistry: ${config.registryAddress}`);
     });

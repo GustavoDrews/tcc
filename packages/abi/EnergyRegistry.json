@@ -6,6 +6,19 @@
   },
   {
     "type": "function",
+    "name": "MAX_DESCRIPTION_LENGTH",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "MAX_FUTURE_TIMESTAMP_SKEW",
     "inputs": [],
     "outputs": [
@@ -19,7 +32,72 @@
   },
   {
     "type": "function",
+    "name": "MAX_REPORT_INTERVAL",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MIN_REPORT_INTERVAL",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "SECURITY_UPDATE_NOTICE",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "activateMeter",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "approveMeterFirmware",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "approveMeterReportInterval",
     "inputs": [
       {
         "name": "meterId",
@@ -74,6 +152,19 @@
       }
     ],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "cancelMeterProposals",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
@@ -190,6 +281,19 @@
   {
     "type": "function",
     "name": "deactivateMeter",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "enforceMeterFirmware",
     "inputs": [
       {
         "name": "meterId",
@@ -369,6 +473,47 @@
             "name": "authorized",
             "type": "bool",
             "internalType": "bool"
+          },
+          {
+            "name": "description",
+            "type": "string",
+            "internalType": "string"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getFirmwareProposal",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "internalType": "struct EnergyRegistry.FirmwareProposal",
+        "components": [
+          {
+            "name": "version",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "proposedAt",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "enforceableAt",
+            "type": "uint256",
+            "internalType": "uint256"
           }
         ]
       }
@@ -384,6 +529,42 @@
         "name": "",
         "type": "uint256[]",
         "internalType": "uint256[]"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getIntervalProposal",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "internalType": "struct EnergyRegistry.IntervalProposal",
+        "components": [
+          {
+            "name": "intervalSeconds",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "proposedAt",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "exists",
+            "type": "bool",
+            "internalType": "bool"
+          }
+        ]
       }
     ],
     "stateMutability": "view"
@@ -751,6 +932,42 @@
   },
   {
     "type": "function",
+    "name": "proposeMeterFirmware",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "version",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "proposeMeterReportInterval",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "intervalSeconds",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "provisionDevice",
     "inputs": [
       {
@@ -843,6 +1060,11 @@
         "name": "securityVersion",
         "type": "uint256",
         "internalType": "uint256"
+      },
+      {
+        "name": "description",
+        "type": "string",
+        "internalType": "string"
       }
     ],
     "outputs": [],
@@ -874,6 +1096,69 @@
   },
   {
     "type": "function",
+    "name": "rejectMeterFirmware",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "rejectMeterReportInterval",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "reportIntervalSeconds",
+    "inputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "reportRunningFirmware",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "version",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "revokeFirmware",
     "inputs": [
       {
@@ -897,6 +1182,25 @@
     ],
     "outputs": [],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "runningFirmwareVersion",
+    "inputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -945,6 +1249,24 @@
       },
       {
         "name": "version",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setMeterReportInterval",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "intervalSeconds",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -1242,6 +1564,106 @@
   },
   {
     "type": "event",
+    "name": "FirmwareUpdateApproved",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "version",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "customer",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "FirmwareUpdateEnforced",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "version",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "executor",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "FirmwareUpdateProposed",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "version",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "enforceableAt",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "FirmwareUpdateRejected",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "version",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "customer",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "MeterActivated",
     "inputs": [
       {
@@ -1287,6 +1709,19 @@
   },
   {
     "type": "event",
+    "name": "MeterProposalsCancelled",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "MeterRegistered",
     "inputs": [
       {
@@ -1306,6 +1741,25 @@
         "type": "bytes32",
         "indexed": false,
         "internalType": "bytes32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "MeterReportIntervalUpdated",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "intervalSeconds",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
       }
     ],
     "anonymous": false
@@ -1388,6 +1842,94 @@
   },
   {
     "type": "event",
+    "name": "ReportIntervalApproved",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "intervalSeconds",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "customer",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "ReportIntervalProposed",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "intervalSeconds",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "ReportIntervalRejected",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "intervalSeconds",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "customer",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "RunningFirmwareReported",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "version",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "TamperDetected",
     "inputs": [
       {
@@ -1458,12 +2000,22 @@
   },
   {
     "type": "error",
+    "name": "CustomerConsentRequired",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "CustomerNotAssigned",
     "inputs": []
   },
   {
     "type": "error",
     "name": "DataHashMismatch",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "DescriptionInvalid",
     "inputs": []
   },
   {
@@ -1479,6 +2031,11 @@
   {
     "type": "error",
     "name": "EnergyCounterDecreased",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "FirmwareAlreadyActive",
     "inputs": []
   },
   {
@@ -1538,12 +2095,27 @@
   },
   {
     "type": "error",
+    "name": "NoPendingProposal",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "NotBillCustomer",
     "inputs": []
   },
   {
     "type": "error",
+    "name": "NotMeterCustomer",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "NotOwner",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NoticePeriodNotElapsed",
     "inputs": []
   },
   {
@@ -1564,6 +2136,16 @@
   {
     "type": "error",
     "name": "PublicKeyAlreadyRegistered",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ReportIntervalInvalid",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "SecurityUpdateMandatory",
     "inputs": []
   },
   {

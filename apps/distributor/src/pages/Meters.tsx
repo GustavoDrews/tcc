@@ -22,6 +22,7 @@ import {
 import type { AdminActions } from "../App";
 import type { MeterView, RegistrySnapshot } from "../blockchain/registry";
 import { MeterWizard } from "../components/MeterWizard";
+import { formatFirmwareVersion } from "../meters/firmware";
 import { issueExplanations, issueLabels, meterStatus, needsConfiguration, statusSummary } from "../meters/meterStatus";
 
 interface MetersProps {
@@ -32,6 +33,8 @@ interface MetersProps {
   loading: boolean;
   onAssociate: (meterId: bigint, customer: string) => void;
   onSetActive: (meterId: bigint, active: boolean) => void;
+  // Medidor com cliente só muda de firmware por proposta, feita na página Firmware.
+  onOpenFirmware: () => void;
 }
 
 export function deviceLabel(view: MeterView): string {
@@ -46,7 +49,7 @@ const statusFilterOptions = [
   { value: "tamper", label: "Com tamper" }
 ];
 
-export function Meters({ meters, snapshot, actions, disabled, loading, onAssociate, onSetActive }: MetersProps) {
+export function Meters({ meters, snapshot, actions, disabled, loading, onAssociate, onSetActive, onOpenFirmware }: MetersProps) {
   const [wizard, setWizard] = useState<{ open: boolean; resume: MeterView | null }>({ open: false, resume: null });
   const [detailId, setDetailId] = useState<bigint | null>(null);
   const detail = meters.find((view) => view.meter.id === detailId) ?? null;
@@ -65,13 +68,17 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
       sortValue: (view) => statusSummary(meterStatus(view)).label
     },
     { key: "customer", header: "Cliente", render: (view) => view.customer ? <code title={view.customer}>{formatAddress(view.customer)}</code> : <span className="ui-muted">Não associado</span>, sortValue: (view) => view.customer ?? "" },
-    { key: "firmware", header: "Firmware", priority: "low", render: (view) => view.firmware ? `v${view.firmware.version}` : <span className="ui-muted">—</span>, sortValue: (view) => view.meter.firmwareVersion },
+    { key: "firmware", header: "Firmware", priority: "low", render: (view) => view.firmware ? formatFirmwareVersion(view.firmware.version) : <span className="ui-muted">—</span>, sortValue: (view) => view.meter.firmwareVersion },
     { key: "energy", header: "Contador", align: "end", priority: "low", render: (view) => view.readings.length ? formatKwh(view.readings[view.readings.length - 1].energyWh) : <span className="ui-muted">—</span>, sortValue: (view) => view.readings.at(-1)?.energyWh ?? null },
     { key: "last", header: "Última leitura", priority: "low", render: (view) => view.readings.length ? formatDate(view.readings[view.readings.length - 1].timestamp) : <span className="ui-muted">Sem leitura</span>, sortValue: (view) => view.readings.at(-1)?.timestamp ?? null },
     {
       key: "actions",
       header: "",
-      render: (view) => needsConfiguration(meterStatus(view)) ? (
+      render: (view) => needsConfiguration(meterStatus(view)) && view.customer ? (
+        <Button disabled={!snapshot} icon={<Wrench aria-hidden size={14} />} onClick={onOpenFirmware} size="sm">
+          Propor firmware
+        </Button>
+      ) : needsConfiguration(meterStatus(view)) ? (
         <Button disabled={disabled || !snapshot} icon={<Wrench aria-hidden size={14} />} onClick={() => setWizard({ open: true, resume: view })} size="sm">
           Concluir configuração
         </Button>
@@ -139,7 +146,8 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
           onClose={() => setDetailId(null)}
           onConfigure={() => {
             setDetailId(null);
-            setWizard({ open: true, resume: detail });
+            if (detail.customer) onOpenFirmware();
+            else setWizard({ open: true, resume: detail });
           }}
           onSetActive={onSetActive}
           view={detail}
@@ -180,7 +188,7 @@ function MeterDetail({
     >
       {status.issues.length > 0 && (
         <Notice
-          action={needsConfiguration(status) ? <Button disabled={disabled} onClick={onConfigure} size="sm">Concluir configuração</Button> : undefined}
+          action={needsConfiguration(status) ? <Button disabled={disabled} onClick={onConfigure} size="sm">{view.customer ? "Propor firmware" : "Concluir configuração"}</Button> : undefined}
           title="Este medidor não aceita leituras no momento"
           tone="warning"
         >
@@ -195,7 +203,8 @@ function MeterDetail({
           { label: "ID do dispositivo", value: formatBytes32(meter.deviceId), mono: true },
           { label: "Identidade", value: bytes32ToText(meter.deviceIdentity) ?? formatBytes32(meter.deviceIdentity), mono: true },
           { label: "Chave de assinatura", value: /^0x0+$/.test(meter.publicKey) ? "Não ativada" : formatBytes32(meter.publicKey), mono: true },
-          { label: "Firmware", value: view.firmware ? `v${view.firmware.version} · ${view.firmware.authorized ? "autorizado" : "revogado"}` : "Não atribuído" },
+          { label: "Versão vigente", value: view.firmware ? `${formatFirmwareVersion(view.firmware.version)} · ${view.firmware.authorized ? "liberada" : "suspensa"}` : "Não definida" },
+          { label: "Versão em execução", value: view.runningFirmwareVersion ? formatFirmwareVersion(view.runningFirmwareVersion) : "Ainda não informada" },
           { label: "Registrado em", value: formatDate(meter.registeredAt) },
           { label: "Nº da última leitura", value: meter.lastSequence.toString() },
           { label: "Contador acumulado", value: formatKwh(meter.lastEnergyWh) },

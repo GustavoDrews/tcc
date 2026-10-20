@@ -6,6 +6,14 @@ pragma solidity ^0.8.13;
 /// @dev Device signatures and physical measurement trust are verified outside the contract by the Oracle.
 contract EnergyRegistry {
     uint256 public constant MAX_FUTURE_TIMESTAMP_SKEW = 5 minutes;
+    /// @notice Shortest report period the owner may configure; bounds the transaction rate of one meter.
+    uint256 public constant MIN_REPORT_INTERVAL = 60 seconds;
+    /// @notice Longest report period the owner may configure.
+    uint256 public constant MAX_REPORT_INTERVAL = 7 days;
+    /// @notice Public notice before a security update may be applied without the customer's approval.
+    uint256 public constant SECURITY_UPDATE_NOTICE = 7 days;
+    /// @notice Maximum length, in bytes, of a firmware release description.
+    uint256 public constant MAX_DESCRIPTION_LENGTH = 160;
 
     error NotOwner();
     error ZeroAddress();
@@ -42,6 +50,14 @@ contract EnergyRegistry {
     error PaymentTransferFailed();
     error InvalidDueDate();
     error BillAmountOverflow();
+    error ReportIntervalInvalid();
+    error DescriptionInvalid();
+    error CustomerConsentRequired();
+    error NotMeterCustomer();
+    error NoPendingProposal();
+    error SecurityUpdateMandatory();
+    error NoticePeriodNotElapsed();
+    error FirmwareAlreadyActive();
 
     struct Meter {
         uint256 id;
@@ -63,6 +79,23 @@ contract EnergyRegistry {
         uint256 securityVersion;
         uint256 registeredAt;
         bool authorized;
+        string description; // Release notes shown to the customer before approving an update.
+    }
+
+    /// @notice Firmware change proposed by the distributor and waiting for the customer's decision.
+    /// @dev enforceableAt is 0 for an ordinary update (customer approval required); for a security update
+    ///      (higher securityVersion) it is the moment after which anyone may apply it.
+    struct FirmwareProposal {
+        uint256 version;
+        uint256 proposedAt;
+        uint256 enforceableAt;
+    }
+
+    /// @notice Report-period change proposed by the distributor and waiting for the customer's decision.
+    struct IntervalProposal {
+        uint256 intervalSeconds;
+        uint256 proposedAt;
+        bool exists;
     }
 
     struct Reading {
@@ -112,6 +145,12 @@ contract EnergyRegistry {
     mapping(address => uint256[]) private billIdsForCustomer;
     mapping(bytes32 => bool) private billedReadingPeriods;
     uint256[] private firmwareVersions;
+    /// @notice Report period (seconds) the device must use; 0 keeps the period compiled into the firmware.
+    mapping(uint256 => uint256) public reportIntervalSeconds;
+    /// @notice Last firmware version the device declared to be running; 0 until the first report.
+    mapping(uint256 => uint256) public runningFirmwareVersion;
+    mapping(uint256 => FirmwareProposal) private firmwareProposals;
+    mapping(uint256 => IntervalProposal) private intervalProposals;
 
     event MeterRegistered(uint256 indexed meterId, bytes32 indexed deviceId, bytes32 deviceIdentity);
     event MeterActivated(uint256 indexed meterId);
@@ -124,6 +163,16 @@ contract EnergyRegistry {
     event FirmwareAuthorized(uint256 indexed version);
     event FirmwareRevoked(uint256 indexed version);
     event MeterFirmwareUpdated(uint256 indexed meterId, uint256 indexed version);
+    event MeterReportIntervalUpdated(uint256 indexed meterId, uint256 intervalSeconds);
+    event RunningFirmwareReported(uint256 indexed meterId, uint256 indexed version);
+    event FirmwareUpdateProposed(uint256 indexed meterId, uint256 indexed version, uint256 enforceableAt);
+    event FirmwareUpdateApproved(uint256 indexed meterId, uint256 indexed version, address indexed customer);
+    event FirmwareUpdateRejected(uint256 indexed meterId, uint256 indexed version, address indexed customer);
+    event FirmwareUpdateEnforced(uint256 indexed meterId, uint256 indexed version, address indexed executor);
+    event ReportIntervalProposed(uint256 indexed meterId, uint256 intervalSeconds);
+    event ReportIntervalApproved(uint256 indexed meterId, uint256 intervalSeconds, address indexed customer);
+    event ReportIntervalRejected(uint256 indexed meterId, uint256 intervalSeconds, address indexed customer);
+    event MeterProposalsCancelled(uint256 indexed meterId);
     event ReadingRecorded(
         uint256 indexed meterId, uint256 indexed sequence, uint256 timestamp, bytes32 dataHash, bool tamperDetected
     );
@@ -361,9 +410,22 @@ contract EnergyRegistry {
         emit BillPaid(billId, bill.meterId, bill.customer, msg.value, bill.paidAt);
     }
 
-    function registerFirmware(uint256 version, bytes32 firmwareHash, uint256 securityVersion) external onlyOwner {
+    /// @notice Registers a firmware release (not yet authorized). The binary itself stays off-chain.
+    /// @param version Release number, encoded major * 10000 + minor * 100 + patch.
+    /// @param firmwareHash SHA-256 of the binary; the device installs only a binary that reproduces it.
+    /// @param securityVersion Anti-rollback level; a higher level marks a security update.
+    /// @param description Release notes (1 to MAX_DESCRIPTION_LENGTH bytes) shown to customers.
+    function registerFirmware(
+        uint256 version,
+        bytes32 firmwareHash,
+        uint256 securityVersion,
+        string calldata description
+    ) external onlyOwner {
         if (version == 0 || firmwareHash == bytes32(0) || securityVersion == 0) {
             revert ZeroValue();
+        }
+        if (bytes(description).length == 0 || bytes(description).length > MAX_DESCRIPTION_LENGTH) {
+            revert DescriptionInvalid();
         }
         if (firmwares[version].registeredAt != 0) {
             revert FirmwareAlreadyRegistered();
@@ -374,7 +436,8 @@ contract EnergyRegistry {
             firmwareHash: firmwareHash,
             securityVersion: securityVersion,
             registeredAt: block.timestamp,
-            authorized: false
+            authorized: false,
+            description: description
         });
         firmwareVersions.push(version);
         emit FirmwareRegistered(version, firmwareHash, securityVersion);
@@ -394,16 +457,117 @@ contract EnergyRegistry {
         emit FirmwareRevoked(version);
     }
 
+    /// @notice Assigns firmware directly while the meter has no customer (installation and setup).
+    /// @dev Once a customer is assigned, changes go through proposeMeterFirmware and the customer's decision.
     function setMeterFirmware(uint256 meterId, uint256 version) external onlyOwner {
+        _meterOrRevert(meterId);
+        if (customerForMeter[meterId] != address(0)) revert CustomerConsentRequired();
+        _applyFirmware(meterId, version);
+    }
+
+    /// @notice Proposes a firmware change to the meter's customer; replaces any earlier firmware proposal.
+    /// @dev An ordinary update needs the customer's approval. A security update (securityVersion higher than the
+    ///      active one) cannot be refused and may be applied by anyone after SECURITY_UPDATE_NOTICE.
+    function proposeMeterFirmware(uint256 meterId, uint256 version) external onlyOwner {
         Meter storage meter = _meterOrRevert(meterId);
-        Firmware storage firmware = _firmwareOrRevert(version);
-        if (!firmware.authorized) revert FirmwareNotAuthorized();
-        if (meter.firmwareVersion != 0 && firmware.securityVersion < firmwares[meter.firmwareVersion].securityVersion) {
-            revert SecurityVersionRegression();
-        }
-        // This on-chain floor records policy; it does not enforce bootloader or OTA verification on the device.
-        meter.firmwareVersion = version;
-        emit MeterFirmwareUpdated(meterId, version);
+        if (customerForMeter[meterId] == address(0)) revert CustomerNotAssigned();
+        _checkFirmwareChange(meter, version);
+
+        bool securityUpdate = meter.firmwareVersion != 0
+            && firmwares[version].securityVersion > firmwares[meter.firmwareVersion].securityVersion;
+        uint256 enforceableAt = securityUpdate ? block.timestamp + SECURITY_UPDATE_NOTICE : 0;
+        firmwareProposals[meterId] =
+            FirmwareProposal({version: version, proposedAt: block.timestamp, enforceableAt: enforceableAt});
+        emit FirmwareUpdateProposed(meterId, version, enforceableAt);
+    }
+
+    /// @notice The meter's customer approves the pending firmware proposal, which takes effect immediately.
+    function approveMeterFirmware(uint256 meterId) external {
+        _onlyMeterCustomer(meterId);
+        uint256 version = _pendingFirmware(meterId).version;
+        delete firmwareProposals[meterId];
+        _applyFirmware(meterId, version);
+        emit FirmwareUpdateApproved(meterId, version, msg.sender);
+    }
+
+    /// @notice The meter's customer refuses the pending firmware proposal. Security updates cannot be refused.
+    function rejectMeterFirmware(uint256 meterId) external {
+        _onlyMeterCustomer(meterId);
+        FirmwareProposal storage proposal = _pendingFirmware(meterId);
+        if (proposal.enforceableAt != 0) revert SecurityUpdateMandatory();
+        uint256 version = proposal.version;
+        delete firmwareProposals[meterId];
+        emit FirmwareUpdateRejected(meterId, version, msg.sender);
+    }
+
+    /// @notice Applies a pending security update after the public notice period. Callable by any account.
+    function enforceMeterFirmware(uint256 meterId) external {
+        _meterOrRevert(meterId);
+        FirmwareProposal storage proposal = _pendingFirmware(meterId);
+        if (proposal.enforceableAt == 0 || block.timestamp < proposal.enforceableAt) revert NoticePeriodNotElapsed();
+        uint256 version = proposal.version;
+        delete firmwareProposals[meterId];
+        _applyFirmware(meterId, version);
+        emit FirmwareUpdateEnforced(meterId, version, msg.sender);
+    }
+
+    /// @notice Withdraws the pending firmware and report-period proposals of a meter.
+    function cancelMeterProposals(uint256 meterId) external onlyOwner {
+        _meterOrRevert(meterId);
+        delete firmwareProposals[meterId];
+        delete intervalProposals[meterId];
+        emit MeterProposalsCancelled(meterId);
+    }
+
+    /// @notice Sets how often the device sends its consolidated reading (one transaction per period).
+    /// @dev The device fetches this value through the Oracle; 0 restores the firmware's compiled default.
+    /// @param meterId Meter to configure.
+    /// @param intervalSeconds 0, or a period between MIN_REPORT_INTERVAL and MAX_REPORT_INTERVAL.
+    ///      Direct changes are allowed only while the meter has no customer; afterwards use proposeMeterReportInterval.
+    function setMeterReportInterval(uint256 meterId, uint256 intervalSeconds) external onlyOwner {
+        _meterOrRevert(meterId);
+        if (customerForMeter[meterId] != address(0)) revert CustomerConsentRequired();
+        _checkReportInterval(intervalSeconds);
+        _applyReportInterval(meterId, intervalSeconds);
+    }
+
+    /// @notice Proposes a new report period to the meter's customer; replaces any earlier interval proposal.
+    function proposeMeterReportInterval(uint256 meterId, uint256 intervalSeconds) external onlyOwner {
+        _meterOrRevert(meterId);
+        if (customerForMeter[meterId] == address(0)) revert CustomerNotAssigned();
+        _checkReportInterval(intervalSeconds);
+        intervalProposals[meterId] =
+            IntervalProposal({intervalSeconds: intervalSeconds, proposedAt: block.timestamp, exists: true});
+        emit ReportIntervalProposed(meterId, intervalSeconds);
+    }
+
+    /// @notice The meter's customer approves the pending report-period proposal, which takes effect immediately.
+    function approveMeterReportInterval(uint256 meterId) external {
+        _onlyMeterCustomer(meterId);
+        uint256 intervalSeconds = _pendingInterval(meterId).intervalSeconds;
+        delete intervalProposals[meterId];
+        _applyReportInterval(meterId, intervalSeconds);
+        emit ReportIntervalApproved(meterId, intervalSeconds, msg.sender);
+    }
+
+    /// @notice The meter's customer refuses the pending report-period proposal.
+    function rejectMeterReportInterval(uint256 meterId) external {
+        _onlyMeterCustomer(meterId);
+        uint256 intervalSeconds = _pendingInterval(meterId).intervalSeconds;
+        delete intervalProposals[meterId];
+        emit ReportIntervalRejected(meterId, intervalSeconds, msg.sender);
+    }
+
+    /// @notice Records the firmware version a device declared to be running.
+    /// @dev Self-declared by the device over mTLS and relayed by the Oracle; it is not a hardware attestation.
+    ///      A revoked version is still accepted, because recording that it runs is the auditable fact.
+    /// @param meterId Meter whose device sent the report.
+    /// @param version Registered firmware version (encoded major * 10000 + minor * 100 + patch).
+    function reportRunningFirmware(uint256 meterId, uint256 version) external onlyOracle whenNotPaused {
+        _meterOrRevert(meterId);
+        _firmwareOrRevert(version);
+        runningFirmwareVersion[meterId] = version;
+        emit RunningFirmwareReported(meterId, version);
     }
 
     function recordReading(
@@ -482,6 +646,16 @@ contract EnergyRegistry {
         return _firmwareOrRevert(version);
     }
 
+    function getFirmwareProposal(uint256 meterId) external view returns (FirmwareProposal memory) {
+        _meterOrRevert(meterId);
+        return firmwareProposals[meterId];
+    }
+
+    function getIntervalProposal(uint256 meterId) external view returns (IntervalProposal memory) {
+        _meterOrRevert(meterId);
+        return intervalProposals[meterId];
+    }
+
     function getFirmwareVersions() external view returns (uint256[] memory) {
         return firmwareVersions;
     }
@@ -547,6 +721,50 @@ contract EnergyRegistry {
     function _billOrRevert(uint256 billId) internal view returns (Bill storage bill) {
         bill = bills[billId];
         if (bill.id == 0) revert BillNotFound();
+    }
+
+    /// @dev Authorized, different from the active one and never below the active securityVersion.
+    function _checkFirmwareChange(Meter storage meter, uint256 version) internal view {
+        Firmware storage firmware = _firmwareOrRevert(version);
+        if (!firmware.authorized) revert FirmwareNotAuthorized();
+        if (meter.firmwareVersion == version) revert FirmwareAlreadyActive();
+        if (meter.firmwareVersion != 0 && firmware.securityVersion < firmwares[meter.firmwareVersion].securityVersion) {
+            revert SecurityVersionRegression();
+        }
+    }
+
+    /// @dev Re-validates at application time: the version may have been revoked after it was proposed.
+    function _applyFirmware(uint256 meterId, uint256 version) internal {
+        _checkFirmwareChange(meters[meterId], version);
+        // This on-chain floor records policy; it does not enforce bootloader or OTA verification on the device.
+        meters[meterId].firmwareVersion = version;
+        emit MeterFirmwareUpdated(meterId, version);
+    }
+
+    function _checkReportInterval(uint256 intervalSeconds) internal pure {
+        if (intervalSeconds != 0 && (intervalSeconds < MIN_REPORT_INTERVAL || intervalSeconds > MAX_REPORT_INTERVAL)) {
+            revert ReportIntervalInvalid();
+        }
+    }
+
+    function _applyReportInterval(uint256 meterId, uint256 intervalSeconds) internal {
+        reportIntervalSeconds[meterId] = intervalSeconds;
+        emit MeterReportIntervalUpdated(meterId, intervalSeconds);
+    }
+
+    function _onlyMeterCustomer(uint256 meterId) internal view {
+        _meterOrRevert(meterId);
+        if (msg.sender != customerForMeter[meterId] || msg.sender == address(0)) revert NotMeterCustomer();
+    }
+
+    function _pendingFirmware(uint256 meterId) internal view returns (FirmwareProposal storage proposal) {
+        proposal = firmwareProposals[meterId];
+        if (proposal.version == 0) revert NoPendingProposal();
+    }
+
+    function _pendingInterval(uint256 meterId) internal view returns (IntervalProposal storage proposal) {
+        proposal = intervalProposals[meterId];
+        if (!proposal.exists) revert NoPendingProposal();
     }
 
     function _firmwareOrRevert(uint256 version) internal view returns (Firmware storage firmware) {

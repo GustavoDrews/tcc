@@ -30,7 +30,7 @@ Testes de integração do Oracle exigem um Anvil efêmero (`ORACLE_RPC_URL`); el
 
 ESP32 cria medições, persiste sequence, canonicaliza e assina cada leitura com Ed25519, depois envia para Oracle. Oracle expõe dois listeners HTTPS distintos: `POST /readings`, apenas mTLS, e `POST /enrollment`, bootstrap autenticado pelo servidor. Antes de submeter transação via viem, valida identidade no URI SAN do certificado cliente, identidade do payload, assinatura Ed25519 e estado on-chain. Enrollment provisiona chave Ed25519 on-chain; depois, assinador offline da Client CA emite certificado TLS para chave P-256 separada.
 
-OTA é independente de Oracle e transações on-chain. `services/ota` disponibiliza firmware versionado e manifesto SHA-256 via HTTPS; ESP32 valida confiança no servidor, tamanho/hash do manifesto e instala imagem mais nova. Metadados de firmware no contrato são estado de auditoria/autorização, não distribuição de binário.
+OTA é controlado on-chain: a distribuidora define versão alvo, SHA-256 e intervalo de envio no contrato pelo dApp; o ESP32 consulta `POST /device-config` no Oracle (mTLS), baixa `/firmware/<versão>.bin` de `services/ota` e só instala se o SHA-256 coincidir com o hash on-chain. O contrato não armazena binário. Ver `docs/ota-remoto.md`.
 
 ### Pontos de integração
 
@@ -38,7 +38,7 @@ OTA é independente de Oracle e transações on-chain. `services/ota` disponibil
 - Oracle: `services/oracle/src/server.ts` separa bootstrap HTTPS de leituras mTLS e serializa operações por dispositivo; `validation.ts`, `authentication.ts`, `enrollment*.ts` e `blockchain.ts` validam dados, identidades e chamadas on-chain.
 - Protocolo: `firmware/esp32/src/protocol.cpp` e `services/oracle/src/canonical.ts` são implementações pareadas da representação canônica. `contracts/src/EnergyRegistry.sol` é fonte para o hash ABI usado em `recordReading`.
 - Firmware: `main.cpp` orquestra ciclo de medição; `identity.*` e `tls_identity.*` persistem identidades distintas; `sequence_store.*`, `transport.*`, `enrollment_protocol.*` e `ota.*` preservam os gates de envio, enrollment e atualização.
-- OTA: `services/ota/server.py` publica somente manifesto e binário; `services/ota/scripts/publish-firmware.py` gera o manifesto a partir do build ESP32. O caminho OTA não atualiza o estado do contrato.
+- OTA: `services/ota/server.py` serve somente `/firmware/<versão>.bin`; `services/ota/scripts/publish-firmware.py` copia o build ESP32 e imprime versão on-chain e SHA-256. A versão em execução chega ao contrato via Oracle (`reportRunningFirmware`).
 
 ## Invariantes entre componentes
 

@@ -1,4 +1,4 @@
-import type { Bill, EnergyReading, Firmware, Meter } from "@tcc/types/src/index";
+import type { Bill, EnergyReading, Firmware, FirmwareProposal, IntervalProposal, Meter } from "@tcc/types/src/index";
 import {
   energyRegistryAbi,
   createRegistryPublicClient
@@ -17,6 +17,13 @@ export interface MeterView {
   customer: Address | null;
   readings: EnergyReading[];
   firmware: Firmware | null;
+  // Versão que o dispositivo declarou estar executando (0 = ainda não informou).
+  runningFirmwareVersion: bigint;
+  // Período de envio vigente (0 = padrão do firmware).
+  reportIntervalSeconds: bigint;
+  // Mudanças propostas aguardando a decisão do cliente.
+  firmwareProposal: FirmwareProposal;
+  intervalProposal: IntervalProposal;
 }
 
 export interface RegistrySnapshot {
@@ -25,6 +32,8 @@ export interface RegistrySnapshot {
   meters: MeterView[];
   bills: Bill[];
   firmwareCatalog: FirmwareCatalog;
+  // Horário do último bloco: prazos on-chain (aviso de segurança) seguem o relógio da chain, não o do navegador.
+  chainTimestamp: bigint;
 }
 
 export type RegistryWrite =
@@ -32,6 +41,10 @@ export type RegistryWrite =
   | { functionName: "activateMeter" | "deactivateMeter"; args: readonly [bigint] }
   | { functionName: "setMeterCustomer"; args: readonly [bigint, Address] }
   | { functionName: "setMeterFirmware"; args: readonly [bigint, bigint] }
+  | { functionName: "setMeterReportInterval" | "proposeMeterFirmware" | "proposeMeterReportInterval"; args: readonly [bigint, bigint] }
+  | { functionName: "registerFirmware"; args: readonly [bigint, Hex, bigint, string] }
+  | { functionName: "authorizeFirmware" | "revokeFirmware"; args: readonly [bigint] }
+  | { functionName: "enforceMeterFirmware" | "cancelMeterProposals"; args: readonly [bigint] }
   | { functionName: "setTariff"; args: readonly [bigint] }
   | {
       functionName: "createBill";
@@ -69,7 +82,7 @@ export async function loadRegistrySnapshot(
   const meterIds = Array.from({ length: Number(nextMeterId - 1n) }, (_, index) => BigInt(index + 1));
   const meters = await Promise.all(
     meterIds.map(async (meterId): Promise<MeterView> => {
-      const [meterValue, customerValue, readingCount] = await Promise.all([
+      const [meterValue, customerValue, readingCount, runningValue, intervalValue, firmwareProposal, intervalProposal] = await Promise.all([
         publicClient.readContract({
           address: config.registryAddress,
           abi: energyRegistryAbi,
@@ -86,6 +99,30 @@ export async function loadRegistrySnapshot(
           address: config.registryAddress,
           abi: energyRegistryAbi,
           functionName: "getReadingCount",
+          args: [meterId]
+        }),
+        publicClient.readContract({
+          address: config.registryAddress,
+          abi: energyRegistryAbi,
+          functionName: "runningFirmwareVersion",
+          args: [meterId]
+        }),
+        publicClient.readContract({
+          address: config.registryAddress,
+          abi: energyRegistryAbi,
+          functionName: "reportIntervalSeconds",
+          args: [meterId]
+        }),
+        publicClient.readContract({
+          address: config.registryAddress,
+          abi: energyRegistryAbi,
+          functionName: "getFirmwareProposal",
+          args: [meterId]
+        }),
+        publicClient.readContract({
+          address: config.registryAddress,
+          abi: energyRegistryAbi,
+          functionName: "getIntervalProposal",
           args: [meterId]
         })
       ]);
@@ -124,7 +161,11 @@ export async function loadRegistrySnapshot(
           ? null
           : customerAddress,
         readings,
-        firmware
+        firmware,
+        runningFirmwareVersion: runningValue as bigint,
+        reportIntervalSeconds: intervalValue as bigint,
+        firmwareProposal: firmwareProposal as FirmwareProposal,
+        intervalProposal: intervalProposal as IntervalProposal
       };
     })
   );
@@ -150,8 +191,8 @@ export async function loadRegistrySnapshot(
     )
   );
 
-  const firmwareCatalog = await loadFirmwareCatalog(publicClient, config);
-  return { owner, tariffWeiPerWh, meters, bills, firmwareCatalog };
+  const [firmwareCatalog, latestBlock] = await Promise.all([loadFirmwareCatalog(publicClient, config), publicClient.getBlock()]);
+  return { owner, tariffWeiPerWh, meters, bills, firmwareCatalog, chainTimestamp: latestBlock.timestamp };
 }
 
 export interface FirmwareCatalog {
@@ -263,4 +304,70 @@ export async function readMeterState(
     publicClient.readContract({ address: config.registryAddress, abi: energyRegistryAbi, functionName: "customerForMeter", args: [meterId] }) as Promise<Address>
   ]);
   return { firmwareVersion: meter.firmwareVersion, customer: /^0x0{40}$/i.test(customer) ? null : customer };
+}
+
+export type MeterEventKind =
+  | "firmware-proposed"
+  | "firmware-approved"
+  | "firmware-rejected"
+  | "firmware-enforced"
+  | "firmware-applied"
+  | "interval-proposed"
+  | "interval-approved"
+  | "interval-rejected"
+  | "interval-applied"
+  | "proposals-cancelled"
+  | "running-reported";
+
+export interface MeterEvent {
+  kind: MeterEventKind;
+  blockNumber: bigint;
+  timestamp: bigint;
+  hash: Hash;
+  // Versão de firmware ou intervalo (s), conforme o tipo; enforceableAt nas propostas de segurança.
+  value: bigint;
+  enforceableAt?: bigint;
+}
+
+const eventKinds: Record<string, { kind: MeterEventKind; value: "version" | "intervalSeconds" }> = {
+  FirmwareUpdateProposed: { kind: "firmware-proposed", value: "version" },
+  FirmwareUpdateApproved: { kind: "firmware-approved", value: "version" },
+  FirmwareUpdateRejected: { kind: "firmware-rejected", value: "version" },
+  FirmwareUpdateEnforced: { kind: "firmware-enforced", value: "version" },
+  MeterFirmwareUpdated: { kind: "firmware-applied", value: "version" },
+  ReportIntervalProposed: { kind: "interval-proposed", value: "intervalSeconds" },
+  ReportIntervalApproved: { kind: "interval-approved", value: "intervalSeconds" },
+  ReportIntervalRejected: { kind: "interval-rejected", value: "intervalSeconds" },
+  MeterReportIntervalUpdated: { kind: "interval-applied", value: "intervalSeconds" },
+  MeterProposalsCancelled: { kind: "proposals-cancelled", value: "version" },
+  RunningFirmwareReported: { kind: "running-reported", value: "version" }
+};
+
+// Histórico auditável de um medidor, montado só a partir de eventos on-chain (mais recente primeiro).
+export async function loadMeterHistory(publicClient: PublicClient, config: BlockchainConfig, meterId: bigint): Promise<MeterEvent[]> {
+  const logs = await publicClient.getContractEvents({
+    address: config.registryAddress,
+    abi: energyRegistryAbi,
+    fromBlock: 0n,
+    args: { meterId }
+  });
+  const relevant = logs.filter((log) => log.eventName && log.eventName in eventKinds);
+  const blocks = new Map<bigint, bigint>();
+  await Promise.all([...new Set(relevant.map((log) => log.blockNumber))].map(async (blockNumber) => {
+    blocks.set(blockNumber, (await publicClient.getBlock({ blockNumber })).timestamp);
+  }));
+  return relevant
+    .map((log) => {
+      const spec = eventKinds[log.eventName as string];
+      const args = log.args as Record<string, bigint | undefined>;
+      return {
+        kind: spec.kind,
+        blockNumber: log.blockNumber,
+        timestamp: blocks.get(log.blockNumber) ?? 0n,
+        hash: log.transactionHash,
+        value: args[spec.value] ?? 0n,
+        ...(args.enforceableAt ? { enforceableAt: args.enforceableAt } : {})
+      };
+    })
+    .reverse();
 }

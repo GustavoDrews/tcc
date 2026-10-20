@@ -151,20 +151,42 @@ struct Firmware {
 Fluxo administrativo:
 
 ```text
-registerFirmware -> authorizeFirmware -> setMeterFirmware
+registerFirmware(version, hash, securityVersion, description) -> authorizeFirmware
+  medidor sem cliente: setMeterFirmware / setMeterReportInterval (aplica direto)
+  medidor com cliente: proposeMeterFirmware / proposeMeterReportInterval -> cliente approve*/reject*
+                       segurança (nível maior): não recusável; enforceMeterFirmware por qualquer conta após 7 dias
 ```
+
+O consentimento do cliente é imposto pelo contrato: com cliente associado, as funções diretas revertem com `CustomerConsentRequired`, e só `customerForMeter[meterId]` decide (`NotMeterCustomer`). Propostas: `getFirmwareProposal`, `getIntervalProposal`; constantes `SECURITY_UPDATE_NOTICE` (7 dias) e `MAX_DESCRIPTION_LENGTH` (160 bytes). Detalhes: [`docs/ota-remoto.md`](../docs/ota-remoto.md#21-governança-e-consentimento-do-cliente).
+
+O `foundry.toml` liga o otimizador padrão do solc (`optimizer_runs = 200`). Ele não altera o código-fonte e mantém o bytecode (~15 KB) longe do limite EIP-170 de 24.576 bytes.
 
 Uma versão revogada não pode ser usada para novas leituras. O histórico fica preservado em `getFirmwareVersions()`.
 
-`securityVersion` não pode diminuir para um medidor. Isso representa a proteção de anti-rollback no registro on-chain. A proteção real de instalação continua sendo responsabilidade do Secure Boot/OTA da ESP32.
+`securityVersion` não pode diminuir para um medidor. Isso representa a proteção de anti-rollback no registro on-chain; o ESP32 aplica o mesmo piso localmente antes de instalar.
+
+A versão é codificada como `major * 10000 + minor * 100 + patch` (`1.1.0` → `10100`), a mesma usada pelo firmware e pelo dApp. O `firmwareHash` é o SHA-256 do binário: o ESP32 só instala o binário que o reproduz.
+
+Configuração remota por medidor (lida pelo Oracle em `POST /device-config`; fluxo em [`docs/ota-remoto.md`](../docs/ota-remoto.md)):
+
+- `reportIntervalSeconds(meterId)`: período de envio da leitura consolidada. `0` = padrão do firmware; senão entre `MIN_REPORT_INTERVAL` (60 s) e `MAX_REPORT_INTERVAL` (7 dias), ou `ReportIntervalInvalid`.
+- `runningFirmwareVersion(meterId)`: última versão que o dispositivo declarou executar, registrada pelo Oracle. Precisa estar registrada (pode estar revogada). É autodeclarada, não é atestação.
 
 Funções principais:
 
 ```solidity
-registerFirmware(uint256 version, bytes32 firmwareHash, uint256 securityVersion)
+registerFirmware(uint256 version, bytes32 firmwareHash, uint256 securityVersion, string description)
 authorizeFirmware(uint256 version)
 revokeFirmware(uint256 version)
 setMeterFirmware(uint256 meterId, uint256 version)
+setMeterReportInterval(uint256 meterId, uint256 intervalSeconds) // owner
+reportRunningFirmware(uint256 meterId, uint256 version)          // Oracle
+proposeMeterFirmware(uint256 meterId, uint256 version)            // owner, medidor com cliente
+proposeMeterReportInterval(uint256 meterId, uint256 intervalSeconds) // owner, medidor com cliente
+approveMeterFirmware / rejectMeterFirmware(uint256 meterId)       // cliente do medidor
+approveMeterReportInterval / rejectMeterReportInterval(uint256 meterId) // cliente do medidor
+enforceMeterFirmware(uint256 meterId)                             // qualquer conta, só segurança após o aviso
+cancelMeterProposals(uint256 meterId)                             // owner
 getFirmware(uint256 version)
 getFirmwareVersions()
 ```

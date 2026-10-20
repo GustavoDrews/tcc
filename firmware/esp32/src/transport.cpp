@@ -24,7 +24,30 @@ bool connectWiFi() {
 }
 
 namespace {
-int postPayload(const char *path, uint16_t port, const String &payload, const TlsIdentity *tlsIdentity) {
+constexpr int32_t maxResponseBytes = 1024;
+
+void readResponseBody(WiFiClientSecure &client, String &body) {
+    int32_t contentLength = -1;
+    while (client.connected() || client.available()) {
+        String header = client.readStringUntil('\n');
+        header.trim();
+        if (header.isEmpty()) break;
+        if (header.length() > 15 && header.substring(0, 15).equalsIgnoreCase("content-length:")) {
+            contentLength = header.substring(15).toInt();
+        }
+    }
+    if (contentLength <= 0 || contentLength > maxResponseBytes) return;
+    body.reserve(contentLength);
+    const uint32_t start = millis();
+    while (body.length() < static_cast<size_t>(contentLength) && millis() - start < Config::httpTimeoutMs) {
+        if (client.available()) body += static_cast<char>(client.read());
+        else if (!client.connected()) break;
+        else delay(1);
+    }
+}
+
+int postPayload(const char *path, uint16_t port, const String &payload, const TlsIdentity *tlsIdentity,
+                String *responseBody = nullptr) {
     if (time(nullptr) < Config::minimumValidEpoch) {
         Serial.println("[NTP] Time is not synchronized; TLS send skipped");
         return -1002;
@@ -37,6 +60,9 @@ int postPayload(const char *path, uint16_t port, const String &payload, const Tl
     WiFiClientSecure client;
     client.setCACert(ORACLE_CA_CERT);
     client.setTimeout(Config::httpTimeoutMs / 1000);
+    // WiFiClientSecure::setTimeout only sets the connect/socket timeout (its own _timeout shadows Stream's):
+    // without this, readStringUntil gives up after Stream's default 1 s while the Oracle waits for the receipt.
+    static_cast<Stream &>(client).setTimeout(Config::httpTimeoutMs);
     if (tlsIdentity != nullptr) {
         client.setCertificate(tlsIdentity->certificatePem().c_str());
         client.setPrivateKey(tlsIdentity->privateKeyPem().c_str());
@@ -83,6 +109,7 @@ int postPayload(const char *path, uint16_t port, const String &payload, const Tl
         Serial.println("[HTTP] Invalid response from Oracle");
     } else {
         Serial.printf("[ORACLE] HTTPS response: %d\n", status);
+        if (responseBody != nullptr) readResponseBody(client, *responseBody);
     }
     client.stop();
     return status;
@@ -95,4 +122,9 @@ int postReading(const String &payload, const TlsIdentity &tlsIdentity) {
 
 int postEnrollment(const String &payload) {
     return postPayload(Config::enrollmentPath, Config::enrollmentPort, payload, nullptr);
+}
+
+int postDeviceConfig(const String &payload, const TlsIdentity &tlsIdentity, String &responseBody) {
+    responseBody = "";
+    return postPayload(Config::deviceConfigPath, Config::oraclePort, payload, &tlsIdentity, &responseBody);
 }

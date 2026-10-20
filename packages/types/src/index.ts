@@ -30,6 +30,22 @@ export interface Firmware {
     securityVersion: bigint;
     registeredAt: bigint;
     authorized: boolean;
+    description: string;
+}
+
+// Mudança de firmware proposta pela distribuidora, aguardando a decisão do cliente (version 0 = nenhuma).
+export interface FirmwareProposal {
+    version: bigint;
+    proposedAt: bigint;
+    // 0 = exige aprovação; > 0 = atualização de segurança aplicável por qualquer conta a partir deste instante.
+    enforceableAt: bigint;
+}
+
+// Mudança de intervalo de envio proposta pela distribuidora, aguardando a decisão do cliente.
+export interface IntervalProposal {
+    intervalSeconds: bigint;
+    proposedAt: bigint;
+    exists: boolean;
 }
 
 export interface Bill {

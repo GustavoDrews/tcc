@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getAddress, isAddress, type Address, type Hash } from "viem";
-import { Activity, Cpu, Gauge, LayoutDashboard, Receipt, RefreshCw, Wallet } from "lucide-react";
+import { Activity, Cpu, Gauge, HardDriveDownload, LayoutDashboard, Receipt, RefreshCw, Wallet } from "lucide-react";
 import { Button, LumenMark, Notice, TxStatus, formatAddress, isTransactionInFlight, type TransactionState } from "@tcc/ui";
 import { createRegistryPublicClient } from "./blockchain/clients";
 import { resolveBlockchainConfig, type BlockchainConfig } from "./blockchain/config";
 import { classifyFailure } from "./blockchain/errors";
 import {
   findReceipt,
+  loadMeterHistory,
   loadRegistrySnapshot,
   readMeterState,
   submitRegistryWrite,
@@ -26,9 +27,10 @@ import { Bills } from "./pages/Bills";
 import { Consumption } from "./pages/Consumption";
 import { Dashboard } from "./pages/Dashboard";
 import { Devices } from "./pages/Devices";
+import { Firmware, type TxLabels } from "./pages/Firmware";
 import { Meters } from "./pages/Meters";
 
-type Page = "dashboard" | "meters" | "bills" | "consumption" | "devices";
+type Page = "dashboard" | "meters" | "bills" | "consumption" | "devices" | "firmware";
 
 const CHAIN_ID = 31337;
 const navigation = [
@@ -36,7 +38,8 @@ const navigation = [
   { id: "meters", label: "Medidores", icon: Gauge },
   { id: "bills", label: "Cobranças", icon: Receipt },
   { id: "consumption", label: "Consumo", icon: Activity },
-  { id: "devices", label: "Dispositivos", icon: Cpu }
+  { id: "devices", label: "Dispositivos", icon: Cpu },
+  { id: "firmware", label: "Firmware", icon: HardDriveDownload }
 ] as const satisfies ReadonlyArray<{ id: Page; label: string; icon: unknown }>;
 
 export interface AdminActions {
@@ -59,6 +62,7 @@ export default function App() {
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(false);
   const [transaction, setTransaction] = useState<TransactionState>({ phase: "idle" });
+  const [transactionLabels, setTransactionLabels] = useState<TxLabels | undefined>(undefined);
   const [operationRunning, setOperationRunning] = useState(false);
 
   useEffect(() => {
@@ -174,8 +178,9 @@ export default function App() {
     }
   }), [submit, refresh, publicClient, config]);
 
-  async function runAdminWrite(action: RegistryWrite) {
+  async function runAdminWrite(action: RegistryWrite, labels?: TxLabels) {
     if (busy) return;
+    setTransactionLabels(labels);
     try {
       const { hash } = await submit(action, (phase) => setTransaction(phase));
       setTransaction({ phase: "confirmed", hash });
@@ -187,6 +192,11 @@ export default function App() {
         : { phase: "error", message: failure.message, ...(failure.hash ? { hash: failure.hash } : {}) });
     }
   }
+
+  const loadHistory = useCallback(async (meterId: bigint) => {
+    if (!publicClient || !config) throw new Error("Dados do sistema não carregados.");
+    return loadMeterHistory(publicClient, config, meterId);
+  }, [publicClient, config]);
 
   function associateCustomer(meterId: bigint, customerText: string) {
     if (!isAddress(customerText.trim())) {
@@ -205,7 +215,7 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand">
           <LumenMark size={32} variant="distributor" />
-          <div><strong>Lumen</strong><span>Distribuidora</span></div>
+          <div><strong>Lumen</strong><span>Portal da Distribuidora</span></div>
         </div>
         <nav aria-label="Navegação principal">
           {navigation.map(({ id, label, icon: Icon }) => (
@@ -283,7 +293,7 @@ export default function App() {
                 Somente a carteira administradora (<code>{snapshot.owner}</code>) pode cadastrar medidores e gerar cobranças.
               </Notice>
             )}
-            <TxStatus onDismiss={() => setTransaction({ phase: "idle" })} state={transaction} />
+            <TxStatus labels={transactionLabels} onDismiss={() => setTransaction({ phase: "idle" })} state={transaction} />
           </div>
 
           {page === "dashboard" && <Dashboard bills={bills} loading={loading && !snapshot} meters={meters} snapshot={snapshot} onNavigate={setPage} />}
@@ -294,6 +304,7 @@ export default function App() {
               loading={loading && !snapshot}
               meters={meters}
               onAssociate={associateCustomer}
+              onOpenFirmware={() => setPage("firmware")}
               onSetActive={(meterId, active) => void runAdminWrite({ functionName: active ? "activateMeter" : "deactivateMeter", args: [meterId] })}
               snapshot={snapshot}
             />
@@ -312,6 +323,16 @@ export default function App() {
           )}
           {page === "consumption" && <Consumption meters={meters} />}
           {page === "devices" && <Devices meters={meters} />}
+          {page === "firmware" && (
+            <Firmware
+              disabled={writesDisabled}
+              loading={loading && !snapshot}
+              meters={meters}
+              loadHistory={loadHistory}
+              onWrite={(action, labels) => void runAdminWrite(action, labels)}
+              snapshot={snapshot}
+            />
+          )}
         </main>
       </div>
     </div>

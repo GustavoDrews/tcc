@@ -1,5 +1,5 @@
 import { Gauge } from "lucide-react";
-import { Badge, EmptyState, KeyValueList, PageHeader, Section, bytes32ToText, formatBytes32, formatDate, formatKwh, formatMilli } from "@tcc/ui";
+import { Badge, EmptyState, KeyValueList, PageHeader, Section, bytes32ToText, formatBytes32, formatDate, formatFirmwareVersion, formatKwh, formatMilli, formatReportInterval } from "@tcc/ui";
 import type { CustomerMeterView } from "../blockchain/registry";
 
 export function MyMeters({ meters }: { meters: CustomerMeterView[] }) {
@@ -9,7 +9,7 @@ export function MyMeters({ meters }: { meters: CustomerMeterView[] }) {
       {meters.length === 0 && (
         <Section><EmptyState icon={<Gauge size={20} />} title="Nenhum medidor associado a esta carteira" /></Section>
       )}
-      {meters.map(({ meter, readings }) => {
+      {meters.map(({ meter, readings, reportIntervalSeconds, runningFirmwareVersion }) => {
         const latest = readings.at(-1);
         return (
           <Section
@@ -23,7 +23,10 @@ export function MyMeters({ meters }: { meters: CustomerMeterView[] }) {
                 { label: "Última leitura", value: latest ? formatDate(latest.timestamp) : "Sem leitura" },
                 { label: "Leituras registradas", value: readings.length },
                 { label: "Nº da última leitura", value: meter.lastSequence.toString() },
-                { label: "Violação", value: meter.tamperDetected ? "Detectada" : "Não detectada" }
+                { label: "Violação", value: meter.tamperDetected ? "Detectada" : "Não detectada" },
+                { label: "Versão do software", value: meter.firmwareVersion ? formatFirmwareVersion(meter.firmwareVersion) : "Não definida" },
+                { label: "Versão em uso no medidor", value: runningFirmwareVersion ? formatFirmwareVersion(runningFirmwareVersion) : "Ainda não informada" },
+                { label: "Envio de leituras", value: formatReportInterval(reportIntervalSeconds) }
               ]}
             />
             {readings.length > 0 && (

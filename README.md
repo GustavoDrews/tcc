@@ -1,6 +1,9 @@
 # TCC — Medição de energia com ESP32, Oracle e blockchain
 
-**Release de referência:** `v0.16.0` — leitura consolidada periódica por medidor ([`docs/leitura-consolidada.md`](docs/leitura-consolidada.md)). A VPS foi migrada para o contrato da `v0.16.0` em 2026-10-17.
+**Release de referência:** `v0.19.0` — redesign dos dApps (design system `@tcc/ui`), recibo e QR code de pagamento, equivalente informativo em R$ e tarifa em R$/kWh. A interface pública do `EnergyRegistry` não muda desde a `v0.16.0` (leitura consolidada periódica, [`docs/leitura-consolidada.md`](docs/leitura-consolidada.md)); a VPS foi migrada para esse contrato em 2026-10-17.
+
+**Em desenvolvimento (branch `feat/ota-remoto`):** atualização remota de firmware controlada on-chain com consentimento do cliente: propostas de versão e de intervalo de envio, decisão no Portal do Cliente, exceção de segurança com 7 dias de aviso, rollback automático e versão em execução registrada ([`docs/ota-remoto.md`](docs/ota-remoto.md)). **Altera a interface pública do `EnergyRegistry`**: a VPS precisa da migração deliberada antes do merge.
+
 **Tipo de projeto:** protótipo acadêmico com ambiente local em Anvil e deployment demonstrativo em VPS.
 
 ## 1. Visão geral
@@ -20,7 +23,8 @@ flowchart LR
   Client[Client] -->|JSON-RPC| Gateway[RPC Gateway]
   Distributor[Distributor] -->|JSON-RPC| Gateway
   Gateway --> Anvil
-  ESP32 -->|HTTPS: manifesto e binário| OTA[OTA]
+  ESP32 -->|HTTPS/mTLS: configuração remota| Oracle
+  ESP32 -->|HTTPS: binário por versão| OTA[OTA]
 ```
 
 Na VPS, o acesso às aplicações e ao RPC passa pelo Cloudflare Tunnel. Oracle e OTA são acessados diretamente pelos dispositivos:
@@ -42,10 +46,11 @@ ESP32 -> ota.<domínio>:3443 (HTTPS)
 |---|---|
 | `EnergyRegistry` | Autoridade on-chain para medidores, identidade Ed25519 provisionada, Oracles, firmware, leituras, tamper, tarifas e cobranças. Não lê sensores nem armazena binários. |
 | Oracle | Recebe leituras por mTLS e enrollment por listener HTTPS separado; consulta identidade no contrato, verifica certificados/assinaturas e envia transações via viem. Não mantém registry de dispositivos. |
-| OTA | Serviço Python com HTTPS que publica manifesto e binário versionado. Não registra nem autoriza firmware no contrato. |
+| OTA | Serviço Python com HTTPS que distribui binários por versão (`/firmware/<versão>.bin`). Não decide nada: versão alvo e SHA-256 vêm do contrato. |
 | Firmware ESP32 | Implementa medição/modos, identidades Ed25519 e TLS P-256 separadas, sequência persistente, protocolo canônico, comunicação Oracle e cliente OTA. |
-| Client | dApp React/TypeScript para clientes consultarem medidores, consumo e cobranças e pagarem cobranças com a carteira. |
-| Distributor | dApp React/TypeScript para consulta e administração do contrato usando carteira injetada. |
+| Client | Portal do Cliente (React/TypeScript): medidores, consumo mensal, cobranças, pagamento com a carteira, segunda via/recibo e decisão sobre atualizações do medidor. |
+| Distributor | Portal da Distribuidora (React/TypeScript): medidores, catálogo e propostas de firmware/intervalo, tarifa e cobranças em lote, com a carteira injetada. |
+| Pacotes `@tcc/*` | `abi`, `config` e `types` compartilhados por Oracle e dApps; `ui` é o design system dos dApps (marca Lumen, componentes, gráficos, cotação ETH/BRL). |
 | RPC Gateway | Proxy de allowlist entre navegadores e Anvil na VPS; não expõe os métodos administrativos do nó. |
 | Anvil | Nó EVM usado no desenvolvimento e na demonstração VPS; chain ID `31337`, não é uma blockchain pública. |
 | Docker Compose | Orquestra ambiente local e, com override, serviços da VPS. |
@@ -64,7 +69,7 @@ ESP32 -> ota.<domínio>:3443 (HTTPS)
 ├── docker/             # RPC Gateway, scripts operacionais e documentação Compose
 ├── docs/               # Protocolo e material de arquitetura acadêmica
 ├── firmware/esp32/     # Firmware PlatformIO, testes e documentação do hardware
-├── packages/           # ABI, configuração não secreta e tipos compartilhados
+├── packages/           # ABI, configuração não secreta, tipos e design system (ui)
 ├── services/
 │   ├── oracle/         # Serviço TypeScript, enrollment, validação e testes
 │   └── ota/            # Servidor Python, publicação de firmware e testes
@@ -76,7 +81,7 @@ ESP32 -> ota.<domínio>:3443 (HTTPS)
 
 **Ambiente local com Docker:** Git com suporte a submodules, Docker Engine e Docker Compose v2. O Compose constrói serviços e contratos; Node.js, Foundry e Python no host não são necessários para o fluxo Docker.
 
-**Desenvolvimento/testes por componente:** Node.js 24 e npm para Client, Distributor, Oracle e RPC Gateway; Foundry para contratos e Anvil; Python 3 para OTA; PlatformIO CLI ou extensão PlatformIO para firmware. Testes de integração do Oracle requerem Anvil local em `127.0.0.1:8545`.
+**Desenvolvimento/testes por componente:** Node.js 24 e npm para Client, Distributor, Oracle e RPC Gateway; Foundry para contratos e Anvil; Python 3 para OTA; PlatformIO CLI ou extensão PlatformIO para firmware. Testes de integração (Oracle, Client, Distributor) requerem um Anvil efêmero em outra porta (ex.: `18545`), nunca o Anvil da stack em `8545` (ver §15).
 
 **Demonstração de carteira:** navegador com MetaMask ou carteira EIP-1193 compatível.
 
@@ -119,13 +124,13 @@ Instruções completas de execução, certificados e troubleshooting: [`docker/R
 
 ## 7. Client
 
-Client consulta medidores associados à carteira, leituras, consumo e cobranças; pagamentos são enviados pela carteira conectada. Valores de cobrança aparecem em ETH (valor devido) com um equivalente informativo em R$ pela cotação pública do CoinGecko ([`packages/ui/README.md`](packages/ui/README.md#cotação-ethbrl-equivalente-informativo)). Não há backend próprio nem banco de dados. O app usa a chain ID `31337` e endereço do contrato fornecidos no build.
+Client (**Portal do Cliente**) consulta medidores associados à carteira, leituras, consumo mensal (fuso `America/Sao_Paulo`) e cobranças; pagamentos são enviados pela carteira conectada. Cada cobrança tem segunda via no formato de fatura (Ref. MM/AAAA, leitura anterior/atual, vencimento) com QR code de pagamento EIP-681 quando em aberto, e recibo (data, carteira pagadora e hash da transação, via evento `BillPaid`) quando paga; não é boleto. Valores de cobrança aparecem em ETH (valor devido) com um equivalente informativo em R$ pela cotação pública do CoinGecko ([`packages/ui/README.md`](packages/ui/README.md#cotação-ethbrl-equivalente-informativo)). Na página **Atualizações**, o cliente aprova ou recusa, com a própria carteira, as mudanças de firmware e de intervalo de envio propostas pela distribuidora (atualizações de segurança: não recusáveis, aplicáveis após 7 dias de aviso). Não há backend próprio nem banco de dados. O app usa a chain ID `31337` e endereço do contrato fornecidos no build.
 
 Para desenvolvimento isolado, siga [`apps/client/README.md`](apps/client/README.md), configure `VITE_ANVIL_RPC_URL` e `VITE_ENERGY_REGISTRY_ADDRESS`, então execute `npm ci`, `npm test`, `npm run build` e `npm run dev` em `apps/client/`. Builds Docker recebem a configuração por argumentos `VITE_*`.
 
 ## 8. Distributor
 
-Distributor lê e administra medidores, dispositivos, firmware, tarifas e cobranças por meio do contrato e da carteira conectada. A UI não substitui autorização: `EnergyRegistry` valida o owner e as regras on-chain. Totais e cobranças mostram o equivalente informativo em R$; a tarifa e as cobranças continuam em wei/ETH.
+Distributor (**Portal da Distribuidora**) lê e administra medidores, dispositivos, firmware, tarifas e cobranças por meio do contrato e da carteira conectada. A UI não substitui autorização: `EnergyRegistry` valida o owner e as regras on-chain. Inclui assistente de tarifa em R$/kWh (referência R$ 0,98) que sugere o valor em wei/Wh para o owner revisar antes do `setTariff`, e emissão de cobrança individual ou em lote por mês de referência. A página **Firmware dos medidores** mantém o catálogo de versões (com notas públicas) e envia propostas de versão e intervalo aos clientes ([`docs/ota-remoto.md`](docs/ota-remoto.md)). Totais e cobranças mostram o equivalente informativo em R$; a tarifa e as cobranças continuam em wei/ETH.
 
 Desenvolvimento isolado e testes: [`apps/distributor/README.md`](apps/distributor/README.md). No Compose local, a aplicação fica na porta `5174`.
 
@@ -142,6 +147,8 @@ forge test -vvv
 
 ABI pública versionada em `packages/abi/EnergyRegistry.json` é gerada com `npm run generate --prefix packages/abi` após alterações de interface.
 
+O seed local cria 3 medidores (contas Anvil 1–3 = clientes A, B, C) com consumo mensal residencial (~130–220 kWh), faturas históricas pagas e cobranças pendentes, com tarifas de 81×10⁹ e 86×10⁹ wei/Wh (~R$ 0,98 e ~R$ 1,04/kWh na cotação de out/2026). Detalhes: [`contracts/README.md`](contracts/README.md#seed-local).
+
 ## 10. Oracle, autenticação e protocolo
 
 - `POST /readings` na porta `3001`: listener HTTPS que exige certificado cliente confiável (mTLS). O Oracle confere identidade do URI SAN, identidade on-chain, associação entre `deviceId`/`meterId`, assinatura Ed25519, validade dos dados e estado atual do medidor antes de enviar transação.
@@ -153,9 +160,9 @@ Documentação e comandos detalhados: [`services/oracle/README.md`](services/ora
 
 ## 11. OTA
 
-OTA publica manifesto e firmware por HTTPS: `GET /api/firmware/latest` e `GET /api/firmware/download`. O manifesto fornece versão, tamanho e SHA-256; firmware valida TLS/CA e hash antes de instalar versão mais nova. `signed:false` descreve o estado atual: o hash detecta corrupção, mas não autentica o autor se o servidor confiável for comprometido.
+A distribuidora registra e libera versões de firmware pelo dApp (SHA-256 do binário e notas públicas) e **propõe** versão e intervalo de envio a cada medidor. Com cliente associado, nada muda sem a **aprovação do cliente** no dApp Client; a única exceção são as atualizações de segurança, aplicáveis após 7 dias de aviso público. O contrato impõe essas regras. A cada 5 min o ESP32 consulta `POST /device-config` no Oracle (mTLS), que devolve a configuração lida do contrato e registra on-chain a versão em execução (`reportRunningFirmware`). Se a versão alvo for diferente, o ESP32 baixa `GET /firmware/<versão>.bin` do OTA e só instala se o SHA-256 coincidir com o hash on-chain. Uma imagem nova que não alcança o Oracle em 10 min volta automaticamente para a anterior (rollback do bootloader). Downgrade abaixo do `securityVersion` é recusado pelo contrato e pelo dispositivo.
 
-Distribuição OTA é independente do Oracle e da transação on-chain. Consulte [`services/ota/README.md`](services/ota/README.md) e o guia ESP32.
+Limites: o binário não é assinado (Secure Boot não ativo), o hash chega via Oracle e a versão em execução é autodeclarada. Fluxo, demonstração e limitações: [`docs/ota-remoto.md`](docs/ota-remoto.md); servidor: [`services/ota/README.md`](services/ota/README.md).
 
 ## 12. Firmware ESP32
 
@@ -192,14 +199,14 @@ Detalhes, persistência, domínio, portas, certificados, firewall e troubleshoot
 | RPC Gateway | `cd docker/rpc-gateway && npm test` |
 | Client | `cd apps/client && npm ci && npm test && npm run build` |
 | Distributor | `cd apps/distributor && npm ci && npm test && npm run build` |
-| Client/Distributor integração | `npm run test:integration` com `VITE_ANVIL_RPC_URL` e `VITE_ENERGY_REGISTRY_ADDRESS` de um Anvil com Deploy + Seed (um Anvil por app) |
+| Client/Distributor integração | `forge build` em `contracts/`, Deploy + Seed num Anvil efêmero (`cd contracts && RPC_URL=http://127.0.0.1:18546 OUTPUT_FILE=/tmp/r.env sh ../docker/scripts/deploy-seed.sh`), depois `npm run test:integration` com `VITE_ANVIL_RPC_URL` e `VITE_ENERGY_REGISTRY_ADDRESS` (um Anvil por app: o Distributor cria cobrança e o Client paga a Bill #13) |
 | Oracle | `cd services/oracle && npm ci && npm run typecheck && npm test` |
 | Oracle integração | `cd services/oracle && ORACLE_RPC_URL=http://127.0.0.1:18545 npm run test:integration` (Anvil efêmero; a suíte faz o próprio deploy, avança o relógio e desliga o automine — não use o Anvil da stack) |
 | OTA | `cd services/ota && python3 test_server.py` |
 | Firmware | `cd firmware/esp32 && pio test -e native` (inclui a simulação de 30 dias do agendador) |
-
-As suítes de integração não aparecem como "skipped": `npm test` só carrega testes unitários e `npm run test:integration` falha se não houver nó acessível. Todas rodam no CI (`.github/workflows/ci.yml`). Passo a passo e roteiro manual em hardware: [`docs/leitura-consolidada.md`](docs/leitura-consolidada.md).
 | Compose | `docker compose -f compose.yaml config -q` e `docker compose -f compose.yaml -f compose.vps.yaml config -q` |
+
+As suítes de integração não aparecem como "skipped": `npm test` só carrega testes unitários (incluindo os de `packages/ui`) e `npm run test:integration` falha se não houver nó acessível. Nos dApps, as suítes novas implantam o próprio `EnergyRegistry` a partir de `contracts/out`, e a de cotação usa um provedor HTTP local, sem Internet. Todas rodam no CI (`.github/workflows/ci.yml`), que publica relatório JUnit e log do Anvil como artefato. Passo a passo e roteiro manual em hardware: [`docs/leitura-consolidada.md`](docs/leitura-consolidada.md).
 
 O CI também constrói imagens Docker e verifica arquivos sensíveis e workflows. Os testes de integração com hardware, Tunnel real e VPS são manuais; não são substituídos por testes unitários.
 
@@ -213,6 +220,7 @@ O CI também constrói imagens Docker e verifica arquivos sensíveis e workflows
 - VPS executa Anvil com chain ID `31337`, controlado pelo operador e persistido em volume; não é Ethereum pública, testnet independente ou consenso descentralizado.
 - RPC Gateway não tem autenticação nem rate limiting; a rede depende da configuração do Tunnel/firewall e dos filtros do Gateway.
 - Cobranças e pagamentos são demonstração com ETH nativo no contrato; sequência de leituras com contador de energia regressivo não gera consumo faturável.
+- O equivalente em R$ vem da cotação pública do CoinGecko (sem chave, rate limit por IP) e é só informativo: não entra em transações nem é registrado on-chain. O navegador expõe o IP ao provedor.
 
 ## 17. Troubleshooting
 
@@ -223,22 +231,22 @@ O CI também constrói imagens Docker e verifica arquivos sensíveis e workflows
 - **Carteira não conecta:** confira chain ID `31337`, endpoint RPC e conta certa; limpar/reconectar dados da atividade da rede local pode ser necessário após reiniciar Anvil.
 - **Oracle rejeita TLS:** confira horário NTP, SAN/hostname, CA pública instalada e certificado de cliente; leituras não aceitam fallback sem mTLS.
 - **Enrollment pendente:** token expira e é de uso único; confira associação do meter, validade do CSR e emissão/importação do certificado cliente.
-- **OTA indisponível:** confirme manifesto/binário e certificados no diretório/volume correto, URL/SAN e hash publicado.
+- **OTA indisponível:** confirme `services/ota/firmware/<versão>.bin`, certificados no diretório/volume correto, URL/SAN e se o SHA-256 registrado no dApp é o do binário publicado (`SHA-256 mismatch` no serial).
 - **MetaMask na VPS:** confira `https://rpc.<domínio>`, CORS/origin e ingress do Tunnel; Anvil não deve ter porta pública.
 - **CI/deploy/SSH:** consulte logs do workflow, Environment `production`, host key conferida e secrets de SSH. Não copie valores de secrets para logs ou documentação.
 
 ## 18. Limitações, roadmap e contexto acadêmico
 
-O projeto implementa o fluxo ponta a ponta e a camada de demonstração, mas ainda depende de calibração física validada, sensor físico de tamper, ativação e avaliação de Secure Boot, proteção de chaves, firmware OTA autenticado e políticas robustas de rollback. Experimentos e resultados físicos só devem ser reportados quando tiverem evidência e método documentados.
+O projeto implementa o fluxo ponta a ponta e a camada de demonstração, mas ainda depende de calibração física validada, sensor físico de tamper, ativação e avaliação de Secure Boot, proteção de chaves e firmware OTA assinado (o rollback automático e o anti-rollback por `securityVersion` existem, mas sem Secure Boot e com o piso na NVS). Experimentos e resultados físicos só devem ser reportados quando tiverem evidência e método documentados.
 
 No contexto acadêmico, separar: problema de confiança em medição física → proposta com dispositivo assinado, Oracle e registro auditável → arquitetura → implementação → experimentos reproduzíveis → resultados observados → limitações. A blockchain registra o que o Oracle submete; não resolve sozinha o Oracle Problem nem certifica a origem física do valor.
 
 Material de projeto e evolução: [`docs/tcc/arquitetura_foundry.md`](docs/tcc/arquitetura_foundry.md). A documentação operacional por componente e o código atual prevalecem para descrever comportamento implementado.
 
-Roadmap já registrado no firmware inclui calibração, sensor físico de tamper, proteção de chaves, ativação de Secure Boot, Flash Encryption, OTA autenticado e anti-rollback.
+Roadmap já registrado no firmware inclui calibração, sensor físico de tamper, proteção de chaves, ativação de Secure Boot, Flash Encryption, assinatura do binário OTA e anti-rollback em eFuse.
 
 ## 19. Licença e versão
 
 Não há arquivo de licença versionado; nenhuma licença é declarada neste repositório.
 
-`v0.16.0` é a tag de referência desta revisão. A `v0.16.0` altera a interface pública do `EnergyRegistry` (`Meter.lastEnergyWh`, evento `EnergySummaryRecorded`); ambientes que ainda rodam o contrato da `v0.15.0` precisam da migração descrita em [`docs/leitura-consolidada.md`](docs/leitura-consolidada.md#7-migração-deliberada-só-com-autorização-explícita).
+`v0.19.0` é a tag de referência desta revisão (`v0.17.0`–`v0.19.0` mudam só dApps, `packages/ui`, seed e CI). A `v0.16.0` alterou a interface pública do `EnergyRegistry` (`Meter.lastEnergyWh`, evento `EnergySummaryRecorded`); ambientes que ainda rodam o contrato da `v0.15.0` precisam da migração descrita em [`docs/leitura-consolidada.md`](docs/leitura-consolidada.md#7-migração-deliberada-só-com-autorização-explícita).

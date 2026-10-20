@@ -13,14 +13,14 @@ export interface MeterStatus {
 export const issueLabels: Record<MeterIssue, string> = {
   inactive: "Inativo",
   "no-firmware": "Sem firmware atribuído",
-  "firmware-revoked": "Firmware revogado",
+  "firmware-revoked": "Firmware suspenso",
   "awaiting-enrollment": "Aguardando ativação do dispositivo"
 };
 
 export const issueExplanations: Record<MeterIssue, string> = {
   inactive: "Medidores inativos não aceitam novas leituras.",
-  "no-firmware": "Sem firmware autorizado, o medidor não aceita novas leituras.",
-  "firmware-revoked": "A versão atribuída foi revogada; o medidor não aceita leituras até receber uma versão autorizada.",
+  "no-firmware": "Sem uma versão de firmware liberada, o medidor não aceita novas leituras.",
+  "firmware-revoked": "A versão vigente foi suspensa; o medidor não aceita leituras até passar para uma versão liberada.",
   "awaiting-enrollment": "O dispositivo ainda não foi ativado; suas leituras são recusadas até a ativação."
 };
 

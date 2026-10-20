@@ -33,7 +33,7 @@ export interface BillStatement {
 
 export function buildStatement(
   bill: Bill,
-  meters: readonly CustomerMeterView[],
+  meters: readonly Pick<CustomerMeterView, "meter" | "readings">[],
   network: { registryAddress: Address; chainId: number },
   nowSeconds: bigint
 ): BillStatement {

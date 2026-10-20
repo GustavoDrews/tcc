@@ -18,6 +18,7 @@ export { TxStatus, isTransactionInFlight, type TransactionPhase, type Transactio
 export { BarChart, StepLineChart, niceMax, type BarDatum, type LinePoint } from "./charts/charts";
 export * from "./format";
 export * from "./month";
+export * from "./firmware";
 export { billState, billStateLabels, nowSeconds, type BillState } from "./billing";
 export * from "./quote/ethBrl";
 export { QuoteProvider, useEthBrlQuote, type QuoteState } from "./quote/QuoteProvider";

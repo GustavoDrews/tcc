@@ -10,6 +10,7 @@ contract SeedScript is Script {
     address internal constant DEFAULT_CLIENT_A = 0x70997970C51812dc3A010C7d01b50e0d17dc79C8;
     address internal constant DEFAULT_CLIENT_B = 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC;
     address internal constant DEFAULT_CLIENT_C = 0x90F79bf6EB2c4f870365E785982E1f101E93b906;
+    uint256 internal constant SEED_FIRMWARE_VERSION = 10_000;
 
     // Referência de demonstração: ~R$ 0,98/kWh com ETH a ~R$ 12.100 (out/2026). O contrato só conhece wei/Wh;
     // o equivalente em R$ varia com a cotação. 81e9 wei/Wh ≈ R$ 0,98/kWh; 86e9 wei/Wh ≈ R$ 1,04/kWh (reajuste).
@@ -41,8 +42,15 @@ contract SeedScript is Script {
         }
         address admin = registry.owner();
         registry.authorizeOracle(admin);
-        registry.registerFirmware(1, bytes32("demo-firmware"), 1);
-        registry.authorizeFirmware(1);
+        // Versão 10000 = 1.0.0 (major * 10000 + minor * 100 + patch), o FIRMWARE_VERSION padrão do ESP32:
+        // o dispositivo recém-gravado já está na versão alvo e não tenta baixar o firmware de demonstração.
+        registry.registerFirmware(
+            SEED_FIRMWARE_VERSION,
+            bytes32("demo-firmware"),
+            1,
+            "Versao inicial: medicao, assinatura das leituras e envio diario."
+        );
+        registry.authorizeFirmware(SEED_FIRMWARE_VERSION);
 
         uint256 m1 = registry.registerMeter(bytes32("DEMO-001"), bytes32("demo-identity-001"));
         uint256 m2 = registry.registerMeter(bytes32("DEMO-002"), bytes32("demo-identity-002"));
@@ -50,7 +58,7 @@ contract SeedScript is Script {
         uint256[3] memory ids = [m1, m2, m3];
         address[3] memory clients = [clientA, clientB, clientC];
         for (uint256 i = 0; i < 3; i++) {
-            registry.setMeterFirmware(ids[i], 1);
+            registry.setMeterFirmware(ids[i], SEED_FIRMWARE_VERSION);
             registry.setMeterCustomer(ids[i], clients[i]);
         }
 
@@ -103,6 +111,20 @@ contract SeedScript is Script {
         registry.setTariff(TARIFF_2_WEI_PER_WH);
         registry.createBill(m1, 5, 6, dueDate); // Bill 14: 184 kWh x tarifa 2 = 0,015824 ETH
         registry.createBill(m2, 4, 5, dueDate); // Bill 15: 218 kWh x tarifa 2 = 0,018748 ETH
+
+        // Atualizações aguardando decisão dos clientes (hashes fictícios: nenhum dispositivo real baixa estas versões).
+        // 1.1.0 comum para o cliente A (exige aprovação); 1.2.0 de segurança para o cliente B (aplicável após 7 dias).
+        registry.registerFirmware(
+            10100, bytes32("demo-firmware-1.1.0"), 1, "Leituras mais estaveis em quedas de Wi-Fi."
+        );
+        registry.authorizeFirmware(10100);
+        registry.registerFirmware(
+            10200, bytes32("demo-firmware-1.2.0"), 2, "Correcao de seguranca na conexao com o Oracle."
+        );
+        registry.authorizeFirmware(10200);
+        registry.proposeMeterFirmware(m1, 10100);
+        registry.proposeMeterFirmware(m2, 10200);
+        registry.proposeMeterReportInterval(m1, 12 hours);
     }
 
     function _record(

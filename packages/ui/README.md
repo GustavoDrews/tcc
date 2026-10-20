@@ -38,7 +38,7 @@ Sem `node_modules` próprio: as dependências pares (`react`, `react-dom`, `luci
 
 ## Identidade visual Lumen
 
-- **Nome:** Lumen. Cliente: "Lumen · Minha energia"; distribuidora: "Lumen · Distribuidora".
+- **Nome:** Lumen. Cliente: "Lumen · Portal do Cliente"; distribuidora: "Lumen · Portal da Distribuidora".
 - **Símbolo:** raio sólido dentro de um bloco arredondado (`LumenMark`, `src/components/Logo.tsx`; viewBox 32×32, `rx=8`). Forma cheia, sem traços finos, para continuar legível em 16 px.
 - **Variantes:**
 

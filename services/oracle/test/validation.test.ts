@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateReadingPayload, ValidationError } from "../src/validation.js";
+import { validateDeviceConfigPayload, validateReadingPayload, ValidationError } from "../src/validation.js";
 
 const validPayload = {
     meterId: 1,
@@ -63,5 +63,18 @@ describe("validateReadingPayload", () => {
         expect(() =>
             validateReadingPayload({ ...validPayload, deviceId: "a".repeat(33) }),
         ).toThrow(ValidationError);
+    });
+});
+
+describe("validateDeviceConfigPayload", () => {
+    it("accepts a positive running firmware version", () => {
+        expect(validateDeviceConfigPayload({ runningFirmwareVersion: 10100 })).toEqual({ runningFirmwareVersion: 10100n });
+        expect(validateDeviceConfigPayload({ runningFirmwareVersion: "10100" })).toEqual({ runningFirmwareVersion: 10100n });
+    });
+
+    it("rejects a missing, zero, negative or non-integer version", () => {
+        for (const payload of [{}, { runningFirmwareVersion: 0 }, { runningFirmwareVersion: -1 }, { runningFirmwareVersion: 1.5 }, { runningFirmwareVersion: "v1" }, [], null]) {
+            expect(() => validateDeviceConfigPayload(payload)).toThrow(ValidationError);
+        }
     });
 });

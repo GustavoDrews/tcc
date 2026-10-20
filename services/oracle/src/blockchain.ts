@@ -40,6 +40,18 @@ interface MeterState {
     lastEnergyWh: bigint;
 }
 
+interface FirmwareState {
+    version: bigint;
+    firmwareHash: Hex;
+    securityVersion: bigint;
+    authorized: boolean;
+}
+
+export interface DeviceConfig {
+    targetFirmware: { version: bigint; firmwareHash: Hex; securityVersion: bigint } | null;
+    reportIntervalSeconds: bigint;
+}
+
 interface LatestReading {
     sequence: bigint;
     dataHash: Hex;
@@ -222,6 +234,10 @@ export async function recordReading(blockchain: Blockchain, reading: ValidatedRe
             abi: energyRegistryAbi,
             functionName: "recordReading",
             account: blockchain.account,
+            // An idle Anvil mines no blocks, so "latest" keeps the last block's timestamp (hours old with a 24 h
+            // report period) and the timestamp-skew check would reject a current reading. The mined block uses
+            // the current time, which "pending" reflects.
+            blockTag: "pending",
             args: [
                 reading.meterId,
                 reading.timestamp,
@@ -389,6 +405,57 @@ export async function getDeviceIdentityByDeviceId(
         if (error instanceof BlockchainError) throw error;
         throw new BlockchainError(`Unable to resolve client certificate device: ${formatError(error)}`, 422);
     }
+}
+
+/** Reads the remote configuration the distributor set on-chain for one meter. */
+export async function getDeviceConfig(blockchain: Blockchain, meter: MeterState): Promise<DeviceConfig> {
+    const reportIntervalSeconds = await readContract<bigint>(blockchain, "reportIntervalSeconds", [meter.id]);
+    if (meter.firmwareVersion === 0n) return { targetFirmware: null, reportIntervalSeconds };
+    const firmware = await readContract<FirmwareState>(blockchain, "getFirmware", [meter.firmwareVersion]);
+    // A revoked target is never offered for installation (readings are also rejected until it is replaced).
+    if (!firmware.authorized) return { targetFirmware: null, reportIntervalSeconds };
+    return {
+        targetFirmware: { version: firmware.version, firmwareHash: firmware.firmwareHash, securityVersion: firmware.securityVersion },
+        reportIntervalSeconds,
+    };
+}
+
+/**
+ * Records on-chain the firmware version the device declared, only when it differs from the last recorded one,
+ * so the periodic configuration poll does not create one transaction per request.
+ */
+export async function syncRunningFirmware(
+    blockchain: Blockchain,
+    meterId: bigint,
+    version: bigint,
+): Promise<"unchanged" | "recorded" | "rejected"> {
+    const recorded = await readContract<bigint>(blockchain, "runningFirmwareVersion", [meterId]);
+    if (recorded === version) return "unchanged";
+    let transactionHash: Hash;
+    try {
+        const { request } = await blockchain.walletClient.simulateContract({
+            address: blockchain.registryAddress,
+            abi: energyRegistryAbi,
+            functionName: "reportRunningFirmware",
+            account: blockchain.account,
+            args: [meterId, version],
+        });
+        transactionHash = await blockchain.walletClient.writeContract(request);
+    } catch (error) {
+        const reason = revertReason(error);
+        if (reason === undefined) throw new BlockchainError(`Unable to report running firmware: ${formatError(error)}`, 502);
+        // For example FirmwareNotFound: a build that was never registered. Logged, not fatal for the configuration poll.
+        console.warn(`[Oracle] Running firmware not recorded: meter=${meterId} version=${version} reason=${reason}`);
+        return "rejected";
+    }
+    const receipt = await blockchain.publicClient.waitForTransactionReceipt({
+        hash: transactionHash,
+        timeout: blockchain.transactionTimeoutMs,
+    });
+    if (receipt.status !== "success") {
+        throw new BlockchainError(`reportRunningFirmware transaction reverted: ${transactionHash}`, 502);
+    }
+    return "recorded";
 }
 
 export async function provisionDevice(

@@ -1,4 +1,4 @@
-import type { Bill, EnergyReading, Firmware, Meter } from "@tcc/types/src/index";
+import type { Bill, EnergyReading, Firmware, FirmwareProposal, IntervalProposal, Meter } from "@tcc/types/src/index";
 import { BaseError, ContractFunctionRevertedError, encodeAbiParameters, encodeErrorResult, encodeEventTopics, stringToHex, type Address, type Hash, type TransactionReceipt } from "viem";
 import { energyRegistryAbi } from "../blockchain/clients";
 import type { MeterView } from "../blockchain/registry";
@@ -9,7 +9,7 @@ const KEY = `0x${"11".repeat(32)}` as const;
 const ZERO = `0x${"00".repeat(32)}` as const;
 
 export function firmware(version: bigint, authorized = true, securityVersion = 1n): Firmware {
-  return { version, firmwareHash: `0x${"ab".repeat(32)}`, securityVersion, registeredAt: 1n, authorized };
+  return { version, firmwareHash: `0x${"ab".repeat(32)}`, securityVersion, registeredAt: 1n, authorized, description: `Notas da versão ${version}` };
 }
 
 export function reading(index: number, energyWh: bigint, timestamp = 1_700_000_000n + BigInt(index) * 86_400n): EnergyReading {
@@ -34,6 +34,10 @@ export function meterView(options: {
   provisioned?: boolean;
   active?: boolean;
   tamper?: boolean;
+  runningFirmwareVersion?: bigint;
+  reportIntervalSeconds?: bigint;
+  firmwareProposal?: Partial<FirmwareProposal>;
+  intervalProposal?: Partial<IntervalProposal>;
 }): MeterView {
   const fw = options.firmware === undefined ? firmware(1n) : options.firmware;
   const meter: Meter = {
@@ -53,7 +57,11 @@ export function meterView(options: {
     meter,
     customer: options.customer === undefined ? CUSTOMER : options.customer,
     readings: (options.energies ?? []).map((energy, index) => reading(index, energy)),
-    firmware: fw
+    firmware: fw,
+    runningFirmwareVersion: options.runningFirmwareVersion ?? 0n,
+    reportIntervalSeconds: options.reportIntervalSeconds ?? 0n,
+    firmwareProposal: { version: 0n, proposedAt: 0n, enforceableAt: 0n, ...options.firmwareProposal },
+    intervalProposal: { intervalSeconds: 0n, proposedAt: 0n, exists: false, ...options.intervalProposal }
   };
 }
 
