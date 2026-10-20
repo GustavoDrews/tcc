@@ -21,8 +21,8 @@ cp .env.example .env        # preencha ORACLE_PRIVATE_KEY
 | anvil | 8545 | 8545 | RPC, chain ID 31337 |
 | client | 5173 | 8080 | nginx estático |
 | distributor | 5174 | 8080 | nginx estático |
-| oracle | 3001 / 3002 | 3001 / 3002 | 3001 readings (mTLS), 3002 enrollment |
-| ota | 3443 | 3443 | HTTPS, `/api/firmware/latest` |
+| oracle | 3001 / 3002 | 3001 / 3002 | 3001 readings e device-config (mTLS), 3002 enrollment |
+| ota | 3443 | 3443 | HTTPS, `/firmware/<versão>.bin` |
 
 Para o ESP32 acessar Oracle/OTA pela LAN: `PUBLISH_HOST=0.0.0.0` no `.env` (e regenere certs com SAN do seu IP, ver abaixo).
 
@@ -48,7 +48,7 @@ docker compose run --rm --no-deps -v "$PWD:/out" --entrypoint cp oracle /certs/c
 Enrollment/CSR: `docker compose exec oracle npm run enrollment:create -- --meter-id 1` (o script de assinatura da Client CA continua offline, fora do runtime do Oracle).
 
 ## OTA
-Firmware vem de `services/ota/firmware/` (gerado por `services/ota/scripts/publish-firmware.py`, montado somente leitura). Sem `manifest.json` o endpoint retorna 404.
+Firmware vem de `services/ota/firmware/<versão>.bin` (gerado por `services/ota/scripts/publish-firmware.py`, montado somente leitura); versão ausente retorna 404. Qual versão cada medidor instala é definido no dApp Distributor ([`docs/ota-remoto.md`](../docs/ota-remoto.md)).
 
 ## Operação
 ```sh
@@ -141,7 +141,7 @@ MetaMask na VPS: RPC `https://rpc.gustavodrews.dev`, Chain ID `31337`; importe a
 2. `curl -s -XPOST https://rpc.gustavodrews.dev -H 'content-type: application/json' -H 'origin: https://client.gustavodrews.dev' -d '{"jsonrpc":"2.0","id":1,"method":"eth_chainId"}'` → `0x7a69`.
 3. O mesmo com `anvil_setBalance` ou `evm_mine` → erro `-32601`.
 4. Abrir Client/Distributor, conectar MetaMask e pagar uma cobrança.
-5. `openssl s_client -connect oracle.gustavodrews.dev:3001 -servername oracle.gustavodrews.dev` e `curl --cacert ca.crt https://ota.gustavodrews.dev:3443/api/firmware/latest`.
+5. `openssl s_client -connect oracle.gustavodrews.dev:3001 -servername oracle.gustavodrews.dev` e `curl --cacert ca.crt -o /dev/null -w '%{http_code}\n' https://ota.gustavodrews.dev:3443/firmware/<versão>.bin`.
 
 # CI/CD (GitHub Actions)
 

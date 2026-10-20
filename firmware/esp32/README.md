@@ -1,6 +1,6 @@
 # Firmware seguro ESP32
 
-Firmware de identidade e autenticacao de medicoes do TCC. TLS protege o canal ESP32 -> Oracle. Secure Boot V2 esta preparado, mas nao ativado em hardware. O fluxo OTA existe, porem nao verifica assinatura criptografica nem oferece anti-rollback resistente a adulteracao; Flash Encryption nao esta implementado.
+Firmware de identidade e autenticacao de medicoes do TCC. TLS protege o canal ESP32 -> Oracle. Secure Boot V2 esta preparado, mas nao ativado em hardware. O OTA e controlado on-chain (versao alvo e SHA-256 definidos pela distribuidora no dApp, entregues pelo Oracle via mTLS), com rollback automatico pelo bootloader e piso anti-rollback na NVS; o binario nao e assinado e Flash Encryption nao esta implementado. Ver [`docs/ota-remoto.md`](../../docs/ota-remoto.md).
 
 ## Secure Boot V2 (preparacao)
 
@@ -276,7 +276,7 @@ Use somente porta retornada por `pio device list`.
 - comprometimento do canal sem a CA correta;
 - Secure Boot;
 - Flash Encryption.
-- OTA seguro, anti-rollback, secure element e rotação automatizada de certificados.
+- OTA com binario assinado, anti-rollback em eFuse, secure element e rotação automatizada de certificados.
 
 ## Firmware Security Roadmap
 
@@ -285,6 +285,6 @@ Use somente porta retornada por `pio device list`.
 3. Protecao avancada da chave
 4. Secure Boot
 5. Flash Encryption
-6. OTA seguro
-7. Anti-rollback de firmware
-8. Registro de versao e hash do firmware no sistema
+6. OTA com binario assinado (hoje: hash on-chain via Oracle)
+7. Anti-rollback em eFuse (hoje: piso de `securityVersion` na NVS e no contrato)
+8. Atestacao da versao em execucao (hoje: autodeclarada e registrada on-chain)

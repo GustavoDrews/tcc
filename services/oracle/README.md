@@ -6,11 +6,12 @@ Fluxo:
 
 ```text
 HTTPS + mTLS POST /readings -> identidade on-chain -> Ed25519 -> viem -> EnergyRegistry
+HTTPS + mTLS POST /device-config -> versão alvo, SHA-256 e intervalo lidos do contrato; reportRunningFirmware se a versão mudou
 HTTPS POST /enrollment (bootstrap) -> token + prova Ed25519 + CSR TLS
 ```
 
 O serviço verifica assinaturas Ed25519 de dispositivos ESP32 registrados antes de contatar o contrato.
-Ainda não implementa armazenamento em banco de dados, OTA ou dApps.
+Não armazena nada em banco de dados e não distribui binários: `/device-config` só repassa ao ESP32 a configuração que a distribuidora gravou no contrato (protocolo em [`docs/protocol/esp32-oracle.md`](../../docs/protocol/esp32-oracle.md#configuração-remota-post-device-config), fluxo em [`docs/ota-remoto.md`](../../docs/ota-remoto.md)).
 
 ## Requisitos
 
@@ -256,6 +257,8 @@ Use um Anvil dedicado e efêmero: a suíte avança o tempo da chain e desliga o 
 A suíte também verifica certificados de cliente ausentes, não confiáveis, expirados, de dispositivo desconhecido e com identidade malformada; divergência de identidade no payload; Ed25519 inválido; token expirado/reutilizado; substituição de chave; rejeição de bootstrap HTTP simples; comportamento de sequence e tamper. Leituras sem certificado de cliente confiável falham durante o TLS antes de o HTTP alcançar a rota.
 
 Cenário de resumo periódico (medidor `ESP-004`): cinco resumos diários com exatamente uma transação de Oracle cada e conservação exata de energia em `EnergySummaryRecorded`; um reenvio exato confirmado com 200 por uma instância nova do Oracle; reenvios mais antigos/conflitantes rejeitados com 409; contador decrescente rejeitado antes de qualquer transação; um timeout real de recibo (automine desligado) respondido com 504 duas vezes com uma única transação no mempool, depois 200 ao ser minerada; uma leitura de tamper imediata no meio do período com o latch mantido depois; firmware revogado rejeitado com 422; e uma cobrança criada a partir de dois snapshots diários.
+
+Configuração remota (`/device-config`): configuração servida a partir do contrato, `reportRunningFirmware` enviado só quando a versão muda (o nonce do Oracle não muda na repetição), build não registrado não gravado, alvo revogado nunca oferecido, corpo inválido e certificado de dispositivo desconhecido rejeitados com 422. A resposta não espera a transação (teste com automine desligado). Leitura aceita depois de a chain ficar ociosa além da tolerância de timestamp: a simulação usa o bloco `pending`, porque um Anvil sem blocos novos mantém em `latest` o timestamp antigo.
 
 ## Troubleshooting
 

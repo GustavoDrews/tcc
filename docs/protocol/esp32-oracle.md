@@ -171,6 +171,34 @@ Esse hash não inclui assinatura e não substitui digest SHA-256 assinado.
 
 No contrato, `recordReading` também exige `energyWh >= meter.lastEnergyWh` (`EnergyCounterDecreased`) e emite, além de `ReadingRecorded`, o evento `EnergySummaryRecorded(meterId, sequence, previousEnergyWh, energyWh, consumptionWh, tamperDetected)`. O valor anterior vem do estado on-chain (`Meter.lastEnergyWh`, `0` para o primeiro registro), nunca do dispositivo. O evento é emitido em toda leitura aceita — periódica ou de tamper —, por isso não se chama "diário".
 
+## Configuração remota (`POST /device-config`)
+
+Mesmo listener mTLS de `/readings` (`:3001`). A identidade vem **só** do certificado (URI SAN → `meterForDeviceId`); o corpo carrega apenas o que o dispositivo declara sobre si:
+
+```json
+{ "runningFirmwareVersion": 10100 }
+```
+
+`runningFirmwareVersion` é `major*10000 + minor*100 + patch` de `FIRMWARE_VERSION` (inteiro positivo; senão `422`). Medidor não registrado ou não provisionado: `422`.
+
+O Oracle, com o lock do dispositivo:
+
+1. responde `200` com a configuração lida do contrato (sem esperar transação: o timeout HTTP do ESP32 é curto e é esse `200` que confirma uma imagem nova);
+2. depois, se a versão difere de `runningFirmwareVersion(meterId)` on-chain, envia `reportRunningFirmware` (best effort: falha ou versão não registrada só gera log; o dispositivo repete na próxima consulta).
+
+Resposta:
+
+```json
+{
+  "success": true,
+  "meterId": "1",
+  "targetFirmware": { "version": 10100, "sha256": "<64 hex, sem 0x>", "securityVersion": 1 },
+  "reportIntervalSeconds": 0
+}
+```
+
+`targetFirmware` é `null` se o medidor não tem versão atribuída ou se ela está revogada. `reportIntervalSeconds = 0` mantém o `REPORT_INTERVAL_MS` do build. O ESP32 consulta 30 s após o boot e a cada 5 min. Um `200` confirma uma imagem recém-instalada (cancela o rollback); fora dos limites do contrato (60 s a 7 dias) o intervalo é ignorado. Instala `targetFirmware` só se ela for diferente da atual e `securityVersion` ≥ piso local, e só finaliza se o SHA-256 do binário baixado do OTA for igual a `sha256`. Detalhes: [`docs/ota-remoto.md`](../ota-remoto.md).
+
 ## Regras
 
 Oracle rejeita certificado ausente/inválido, URI SAN incorreto, dispositivo desconhecido/inativo, assinatura Ed25519 ausente/inválida, public key desconhecida, device/meter incompatível,
