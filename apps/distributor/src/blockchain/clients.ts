@@ -13,6 +13,7 @@ import type { InjectedProvider } from "../types/window";
 
 export const energyRegistryAbi = energyRegistryAbiJson as Abi;
 
+/** Cliente de leitura (JSON-RPC direto no Anvil local ou via RPC Gateway na VPS). */
 export function createRegistryPublicClient(config: BlockchainConfig) {
   return createPublicClient({
     chain: anvil,
@@ -22,6 +23,7 @@ export function createRegistryPublicClient(config: BlockchainConfig) {
   });
 }
 
+/** Cliente de escrita sobre a carteira injetada; a assinatura das transações fica na carteira. */
 export function createRegistryWalletClient(
   account: Address | undefined,
   provider: InjectedProvider

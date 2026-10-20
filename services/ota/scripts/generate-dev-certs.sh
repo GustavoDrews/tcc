@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Generates the OTA development CA and server certificate in services/ota/certs/.
+# Gera a CA de desenvolvimento e o certificado de servidor do OTA em services/ota/certs/ (reaproveita o script do Oracle).
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

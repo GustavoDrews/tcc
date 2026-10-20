@@ -33,6 +33,10 @@ export class QuoteError extends Error {
   }
 }
 
+/**
+ * Valida a resposta do CoinGecko e converte o preço para inteiro com 8 casas, sem ponto flutuante.
+ * @throws QuoteError `invalid` para preço ou horário ausente, inválido ou no futuro.
+ */
 export function parseQuote(json: unknown, nowMs: number): EthBrlQuote {
   const entry = (json as { ethereum?: { brl?: unknown; last_updated_at?: unknown } } | null)?.ethereum;
   const price = entry?.brl;
@@ -55,6 +59,7 @@ export interface FetchQuoteOptions {
   now?: () => number;
 }
 
+/** Consulta a cotação ETH/BRL (só informativa). @throws QuoteError classificado por tipo de falha. */
 export async function fetchEthBrlQuote({ url = ETH_BRL_URL, fetch: doFetch = fetch, timeoutMs = TIMEOUT_MS, now = Date.now }: FetchQuoteOptions = {}): Promise<EthBrlQuote> {
   let response: Response;
   try {
@@ -80,6 +85,7 @@ export function quoteAgeSeconds(quote: EthBrlQuote, nowS: bigint): bigint {
   return nowS > quote.sourceUpdatedAt ? nowS - quote.sourceUpdatedAt : 0n;
 }
 
+/** `fresh` até 15 min, `stale` até 1 h e `unavailable` depois disso (idade pelo horário da fonte). */
 export function quoteStatus(quote: EthBrlQuote | null, nowS: bigint): Exclude<QuoteStatus, "loading"> {
   if (!quote) return "unavailable";
   const age = quoteAgeSeconds(quote, nowS);

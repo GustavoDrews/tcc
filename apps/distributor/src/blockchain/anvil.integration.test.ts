@@ -11,7 +11,7 @@ interface JsonRpcResponse {
 }
 
 function createAnvilProvider(): InjectedProvider {
-  // Writes must go to the same node the reads use, never to a hard-coded local port.
+  // As escritas precisam ir ao mesmo nó usado nas leituras, nunca a uma porta local fixa no código.
   const rpcUrl = import.meta.env.VITE_ANVIL_RPC_URL ?? "http://127.0.0.1:8545";
   return {
     request: async <TResult>({ method, params }: {
@@ -34,8 +34,8 @@ function createAnvilProvider(): InjectedProvider {
 }
 
 
-describe("Anvil distributor integration", () => {
-  it("reads seeded state, creates a bill and reports rejected admin writes", async () => {
+describe("integração do Distributor com o Anvil", () => {
+  it("lê o estado do Seed, cria uma fatura e informa escritas administrativas rejeitadas", async () => {
     const config = resolveBlockchainConfig(
       import.meta.env.VITE_ANVIL_RPC_URL,
       import.meta.env.VITE_ENERGY_REGISTRY_ADDRESS

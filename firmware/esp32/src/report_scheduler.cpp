@@ -82,7 +82,7 @@ void ReportScheduler::service(uint32_t nowMs, uint64_t epoch, bool localTamper, 
 
     const uint64_t energyWh = energyWhToReport();
     const bool tamper = tamperToReport(localTamper);
-    // The persisted counter must never be below a value already sent, or a reboot would make the next one regress.
+    // O contador persistido nunca pode ficar abaixo de um valor já enviado, senão um reinício faria o próximo regredir.
     if (!persistEnergy() || !sender.prepare(epoch, energyWh, tamper)) {
         nextAttemptAtMs_ = nowMs + config_.transientRetryMs;
         return;
@@ -99,7 +99,7 @@ double ReportScheduler::energyWh() const {
 }
 
 uint64_t ReportScheduler::energyWhToReport() const {
-    // floor is monotonic: a growing counter can never be reported lower because of rounding.
+    // floor é monotônico: um contador crescente nunca é reportado menor por causa de arredondamento.
     return static_cast<uint64_t>(std::floor(energy_.energyWh()));
 }
 
@@ -121,7 +121,7 @@ const ReportState &ReportScheduler::state() const {
 
 void ReportScheduler::observeTamper(bool localTamper) {
     if (!ReportTiming::isTamperRisingEdge(localTamper, state_.tamperPending, state_.tamperConfirmed)) return;
-    // Persisted before any network attempt; kept in RAM even if the write fails so it is still reported.
+    // Persistido antes de qualquer tentativa de rede; mantido em RAM mesmo se a gravação falhar, para ainda ser reportado.
     state_.tamperPending = true;
     storage_.saveTamper(true, state_.tamperConfirmed);
 }
@@ -160,7 +160,7 @@ void ReportScheduler::onSendResult(SendOutcome outcome, uint32_t nowMs) {
 
     pending_ = false;
     if (outcome == SendOutcome::Rejected) {
-        // Drop this payload; a fresh one (new sequence and data) is built after the back-off.
+        // Descarta este payload; um novo (nova sequence e dados) é montado após a espera.
         nextAttemptAtMs_ = nowMs + config_.rejectedRetryMs;
         return;
     }
@@ -171,9 +171,9 @@ void ReportScheduler::onSendResult(SendOutcome outcome, uint32_t nowMs) {
         state_.tamperPending = false;
         storage_.saveTamper(false, true);
     }
-    // A tamper report is an extra reading: it does not move the scheduled cadence.
+    // Um envio de tamper é uma leitura extra: não desloca a cadência programada.
     if (pendingReason_ == ReportReason::Scheduled) {
-        // RAM advances even if the write fails, so this boot never reports the same period twice.
+        // A RAM avança mesmo se a gravação falhar, então este boot nunca reporta o mesmo período duas vezes.
         state_.lastReportAtEpoch = pendingEpoch_;
         storage_.saveLastReportAt(pendingEpoch_);
     }

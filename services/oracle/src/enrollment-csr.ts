@@ -5,6 +5,11 @@ import { join } from "node:path";
 import type { ValidatedEnrollment } from "./types.js";
 import { ValidationError } from "./validation.js";
 
+/**
+ * Verifica a autoassinatura do CSR com `openssl req -verify` e exige exatamente um URI SAN
+ * `urn:tcc:device:<deviceId>`. O certificado é emitido offline por `scripts/sign-client-csr.sh`.
+ * @throws ValidationError se o CSR for inválido ou identificar outro dispositivo.
+ */
 export function verifyEnrollmentCsr(enrollment: ValidatedEnrollment): void {
     let details: string;
     try {
@@ -23,6 +28,10 @@ export function verifyEnrollmentCsr(enrollment: ValidatedEnrollment): void {
     }
 }
 
+/**
+ * Grava o CSR em `<directory>/meter-<id>.csr` com permissão 0600, via arquivo temporário + rename atômico.
+ * @returns Caminho do arquivo gravado.
+ */
 export function storeEnrollmentCsr(directory: string, enrollment: ValidatedEnrollment): string {
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     chmodSync(directory, 0o700);

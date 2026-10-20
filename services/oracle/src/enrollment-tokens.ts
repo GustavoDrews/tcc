@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
+// Só o SHA-256 do token é persistido; o token em claro é exibido uma única vez pela CLI.
 interface StoredEnrollmentToken {
     tokenHash: string;
     meterId: string;
@@ -13,11 +14,18 @@ export interface EnrollmentToken {
     expiresAt: number;
 }
 
+/**
+ * Armazena tokens de enrollment de uso único em um arquivo JSON (permissão 0600).
+ *
+ * Cada operação relê o arquivo, então a CLI e o servidor enxergam o mesmo estado; escritas concorrentes dos
+ * dois processos não são coordenadas (a última vence).
+ */
 export class EnrollmentTokenStore {
     constructor(private readonly path: string) {
         this.load();
     }
 
+/** Cria um token para o medidor, substituindo o anterior dele e descartando os expirados. */
     create(meterId: bigint, ttlSeconds: number, now = Date.now()): string {
         if (meterId <= 0n) throw new Error("meterId must be positive");
         if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 1) {
@@ -38,6 +46,7 @@ export class EnrollmentTokenStore {
         return token;
     }
 
+/** Procura um token válido (comparação em tempo constante); `undefined` se não existir ou estiver expirado. */
     find(token: string, now = Date.now()): EnrollmentToken | undefined {
         const tokenHash = Buffer.from(hashToken(token), "hex");
         const nowSeconds = Math.floor(now / 1000);
@@ -49,6 +58,7 @@ export class EnrollmentTokenStore {
         return { meterId: BigInt(record.meterId), expiresAt: record.expiresAt };
     }
 
+/** Remove o token após um enrollment bem-sucedido. */
     consume(token: string): void {
         const tokenHash = Buffer.from(hashToken(token), "hex");
         const records = this.load().filter((record) => {

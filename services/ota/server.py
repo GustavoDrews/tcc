@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""OTA server: serves firmware binaries by version over HTTPS (stdlib only).
+"""Servidor OTA: distribui binários de firmware por versão via HTTPS (só biblioteca padrão).
 
-The device learns which version to install, and its SHA-256, from the EnergyRegistry contract
-(through the Oracle); this server only distributes bytes and is not trusted for integrity.
+O dispositivo descobre qual versão instalar, e o SHA-256 dela, pelo contrato EnergyRegistry
+(via Oracle); este servidor só entrega bytes e não é confiável para integridade: o ESP32 aborta
+a instalação se o SHA-256 do download não coincidir com o hash on-chain.
+
+Rota única: ``GET /firmware/<versão>.bin`` -> 200 com o binário ou 404 ``{"error": "firmware not found"}``.
+Variáveis de ambiente: ``OTA_FIRMWARE_DIR``, ``OTA_CERT_DIR``, ``OTA_BIND_HOST``, ``OTA_PORT``.
 """
 import json
 import os
@@ -15,14 +19,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 FIRMWARE_DIR = Path(os.environ.get("OTA_FIRMWARE_DIR", ROOT / "firmware")).resolve()
 CERT_DIR = Path(os.environ.get("OTA_CERT_DIR", ROOT / "certs")).resolve()
-CHUNK = 4096
-# On-chain version number (major * 10000 + minor * 100 + patch); digits only, so no path traversal.
+CHUNK = 4096  # bytes por escrita no socket durante o download
+# Número de versão on-chain (major * 10000 + minor * 100 + patch); só dígitos, então não há path traversal.
 FIRMWARE_PATH = re.compile(r"/firmware/(\d{1,9})\.bin")
 
 
 class Handler(BaseHTTPRequestHandler):
+    """Atende apenas ``GET /firmware/<versão>.bin``; qualquer outro caminho recebe 404."""
+
     def setup(self):
-        # Handshake runs in the connection thread so a stalled client cannot block accept.
+        # O handshake roda na thread da conexão, para que um cliente travado não bloqueie o accept.
         if isinstance(self.request, ssl.SSLSocket):
             self.request.settimeout(10)
             self.request.do_handshake()
@@ -55,10 +61,13 @@ class Handler(BaseHTTPRequestHandler):
             sys.stderr.write(f"[OTA] {self.address_string()} download failed: {error}\n")
 
     def log_message(self, fmt, *args):
+        # Substitui o log padrão para usar o prefixo [OTA]; ao contrário do original, não escapa caracteres de
+        # controle do caminho requisitado (ver docs/seguranca.md).
         sys.stderr.write(f"[OTA] {self.address_string()} {fmt % args}\n")
 
 
 def create_server(host, port, cert=None, key=None):
+    """Cria o servidor; com ``cert`` e ``key`` usa TLS >= 1.2, sem eles HTTP simples (usado só pelos testes)."""
     server = ThreadingHTTPServer((host, port), Handler)
     server.handle_error = lambda request, client: sys.stderr.write(
         f"[OTA] {client[0]} connection error: {sys.exc_info()[1]}\n")
@@ -71,6 +80,7 @@ def create_server(host, port, cert=None, key=None):
 
 
 def main():
+    """Ponto de entrada: exige ``server.crt``/``server.key`` em ``OTA_CERT_DIR`` e escuta em ``OTA_PORT`` (3443)."""
     host = os.environ.get("OTA_BIND_HOST", "0.0.0.0")
     port = int(os.environ.get("OTA_PORT", "3443"))
     cert, key = CERT_DIR / "server.crt", CERT_DIR / "server.key"

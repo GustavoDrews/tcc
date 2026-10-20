@@ -23,9 +23,11 @@ import { verifyEnrollmentProof } from "./enrollment.js";
 import type { DeviceConfigResponse, ErrorResponse, OracleConfig, ReadingResponse, ValidatedEnrollment } from "./types.js";
 import { validateDeviceConfigPayload, validateEnrollmentPayload, validateReadingPayload, ValidationError } from "./validation.js";
 
+// Limite do corpo das requisições; o maior payload legítimo é o enrollment com CSR (até 8 KiB).
 const maxBodyBytes = 32 * 1024;
 const deviceLocks = new Map<string, Promise<void>>();
 
+/** Erro do enrollment com código HTTP próprio (400 sem HTTPS, 401 token inválido, 409 já provisionado). */
 class EnrollmentError extends Error {
     constructor(message: string, public readonly statusCode: number) {
         super(message);
@@ -33,6 +35,16 @@ class EnrollmentError extends Error {
     }
 }
 
+/**
+ * Cria o handler HTTP de um dos listeners do Oracle.
+ *
+ * - `readings`: `POST /readings` e `POST /device-config`, apenas sobre mTLS. A identidade vem do URI SAN do
+ *   certificado e precisa coincidir com `deviceId`/`meterId` do corpo e com o registro on-chain.
+ * - `enrollment`: `POST /enrollment` sobre HTTPS sem certificado de cliente (bootstrap com token).
+ *
+ * Mapeamento de erros: `ValidationError` → 422, `EnrollmentError`/`BlockchainError` → código próprio, demais → 400.
+ * A mensagem do erro volta no corpo (ver `docs/seguranca.md` sobre exposição de detalhes do RPC).
+ */
 export function createOracleHandler(config: OracleConfig, route: "readings" | "enrollment" = "readings"): RequestListener {
     const blockchain = createBlockchain(config);
     const tokenStore = new EnrollmentTokenStore(config.enrollmentTokenPath);
@@ -124,8 +136,11 @@ export function createOracleHandler(config: OracleConfig, route: "readings" | "e
 }
 
 /**
- * Remote configuration poll over the mTLS listener: returns the firmware and report period the distributor set
- * on-chain, and records the firmware version the device declares to be running. The certificate is the identity.
+ * Consulta de configuração remota pelo listener mTLS: devolve o firmware e o período de envio definidos on-chain
+ * pela distribuidora e registra a versão de firmware que o dispositivo declara executar. O certificado é a identidade.
+ *
+ * O lock do dispositivo continua retido enquanto `syncRunningFirmware` aguarda o recibo, o que pode atrasar uma
+ * leitura do mesmo dispositivo (ver `docs/seguranca.md`).
  */
 async function serveDeviceConfig(
     blockchain: ReturnType<typeof createBlockchain>,
@@ -140,7 +155,7 @@ async function serveDeviceConfig(
     await withDeviceLock(deviceId, async () => {
         const config = await getDeviceConfig(blockchain, meter);
         const target = config.targetFirmware;
-        // The device stores versions in 32 bits; anything larger cannot be a firmware it is able to install.
+        // O dispositivo armazena versões em 32 bits; qualquer valor maior não pode ser um firmware que ele consiga instalar.
         const fits = (value: bigint) => value <= 0xffffffffn;
         const body: DeviceConfigResponse = {
             success: true,
@@ -150,8 +165,8 @@ async function serveDeviceConfig(
                 : null,
             reportIntervalSeconds: fits(config.reportIntervalSeconds) ? Number(config.reportIntervalSeconds) : 0,
         };
-        // Answer before waiting for a receipt: the device has a short HTTP timeout and a new image is only
-        // confirmed (rollback cancelled) after this response.
+        // Responde antes de esperar o recibo: o dispositivo tem timeout HTTP curto e uma imagem nova só é
+        // confirmada (rollback cancelado) depois desta resposta.
         sendJson(response, 200, body);
 
         try {
@@ -161,12 +176,18 @@ async function serveDeviceConfig(
                 console.log(`[Oracle] Running firmware recorded: meter=${meter.id} version=${runningFirmwareVersion}`);
             }
         } catch (error) {
-            // Best effort: the device reports the version again on the next poll.
+            // Melhor esforço: o dispositivo relata a versão de novo na próxima consulta.
             console.error(`[Oracle] Running firmware report failed: ${error instanceof Error ? error.message : String(error)}`);
         }
     });
 }
 
+/**
+ * Executa o enrollment: token de uso único, vínculo `meterId`↔`deviceId`, prova Ed25519, CSR e `provisionDevice`.
+ *
+ * Reenviar a mesma chave para um medidor já provisionado é aceito (renovação do CSR TLS); uma chave diferente
+ * resulta em 409. O token só é consumido depois que tudo deu certo.
+ */
 async function enrollDevice(
     blockchain: ReturnType<typeof createBlockchain>,
     tokenStore: EnrollmentTokenStore,
@@ -197,12 +218,14 @@ async function enrollDevice(
     console.log(`[Oracle] Enrollment CSR stored: meter=${enrollment.meterId} device=${enrollment.deviceId}`);
 }
 
+/** Servidor HTTP sem TLS, usado apenas pelos testes (o handler de enrollment rejeita conexões sem TLS). */
 export function createOracleHttpServer(config: OracleConfig) {
     return createHttpServer(createOracleHandler(config, "enrollment"));
 }
 
+/** Listener de leituras e configuração: HTTPS com certificado de cliente obrigatório (mTLS), sem fallback. */
 export function createOracleServer(config: OracleConfig) {
-    // Reading requests require a trusted client certificate; enrollment uses a separate HTTPS listener below.
+    // Leituras exigem certificado de cliente confiável; o enrollment usa um listener HTTPS separado (abaixo).
     return createHttpsServer({
         cert: readFileSync(config.tlsCertPath),
         key: readFileSync(config.tlsKeyPath),
@@ -212,6 +235,7 @@ export function createOracleServer(config: OracleConfig) {
     }, createOracleHandler(config, "readings"));
 }
 
+/** Listener de enrollment: HTTPS autenticado só pelo servidor; o dispositivo prova identidade pelo token + Ed25519. */
 export function createOracleEnrollmentServer(config: OracleConfig) {
     return createHttpsServer({
         cert: readFileSync(config.tlsCertPath),
@@ -219,8 +243,10 @@ export function createOracleEnrollmentServer(config: OracleConfig) {
     }, createOracleHandler(config, "enrollment"));
 }
 
+/** Executa `operation` em fila por chave (dispositivo ou medidor), dentro deste processo. */
 async function withDeviceLock(deviceId: string, operation: () => Promise<void>): Promise<void> {
-    // Serialize identity/sequence checks and transaction submission for one device to prevent concurrent replay races.
+    // Serializa as verificações de identidade/sequence e o envio da transação de um dispositivo para evitar
+    // condições de corrida de replay concorrente.
     const previous = deviceLocks.get(deviceId) ?? Promise.resolve();
     let release!: () => void;
     const current = new Promise<void>((resolve) => { release = resolve; });
@@ -235,6 +261,7 @@ async function withDeviceLock(deviceId: string, operation: () => Promise<void>):
     }
 }
 
+/** Lê e decodifica o corpo JSON respeitando `maxBodyBytes`. @throws ValidationError */
 async function readJson(request: IncomingMessage): Promise<unknown> {
     const chunks: Buffer[] = [];
     let size = 0;
@@ -262,6 +289,7 @@ function sendJson(response: ServerResponse, statusCode: number, body: ReadingRes
     response.end(content);
 }
 
+/** Ponto de entrada: valida a configuração, confirma o contrato no RPC e abre os dois listeners. */
 export async function startServer() {
     const config = loadConfig();
     const blockchain = createBlockchain(config);
@@ -280,6 +308,11 @@ export async function startServer() {
     return { server, enrollmentServer };
 }
 
+/**
+ * Extrai o `deviceId` do único URI SAN `urn:tcc:device:<id>` do certificado de cliente já validado pelo TLS.
+ * O formato aceito aqui é mais restrito que o de `encodeDeviceId` (ver `docs/seguranca.md`).
+ * @throws ValidationError se não houver mTLS autorizado ou o SAN for inválido.
+ */
 function getAuthenticatedDeviceId(request: IncomingMessage): string {
     if (!(request.socket instanceof TLSSocket) || !request.socket.encrypted || !request.socket.authorized) {
         throw new ValidationError("mutual TLS client certificate is required");

@@ -624,7 +624,7 @@ describe("Oracle Anvil integration", () => {
         });
 
         const response = await postReading(`${serverUrl}/readings`, payload);
-        // A contract revert is a definitive rejection of this payload (422), not a transient error to retry.
+        // Um revert do contrato é rejeição definitiva deste payload (422), não um erro transitório a reenviar.
         expect(response.status).toBe(422);
         expect((await response.json<ReadingBody>()).error).toContain("TamperAlreadyDetected");
 
@@ -672,7 +672,7 @@ describe("Oracle Anvil integration", () => {
             expect((await readContract<{ lastEnergyWh: bigint }>("getMeter", [periodicMeterId])).lastEnergyWh).toBe(BigInt(energyWh));
         }
 
-        // Exactly one Oracle transaction per accepted period.
+        // Exatamente uma transação do Oracle por período aceito.
         expect(await oracleNonce() - nonceBefore).toBe(energies.length);
 
         const summaries = await periodicSummaries();
@@ -740,7 +740,7 @@ describe("Oracle Anvil integration", () => {
 
             const retry = await postReading(`${serverUrl}/readings`, payload, periodicDeviceId);
             expect(retry.status).toBe(504);
-            // One transaction in the mempool, despite two requests.
+            // Uma transação no mempool, apesar de duas requisições.
             expect(await oracleNonce("pending") - minedBefore).toBe(1);
 
             await testClient.mine({ blocks: 1 });
@@ -808,22 +808,22 @@ describe("Oracle Anvil integration", () => {
             targetFirmware: { version: 1, sha256: stringToHex("firmware-1", { size: 32 }).slice(2), securityVersion: 1 },
             reportIntervalSeconds: 0,
         });
-        // The report transaction is sent after the response (the device has a short HTTP timeout).
+        // A transação do relato é enviada depois da resposta (o dispositivo tem timeout HTTP curto).
         await expect.poll(() => readContract<bigint>("runningFirmwareVersion", [1n]), { timeout: 5000 }).toBe(1n);
 
-        // Same version again: configuration is served without a new transaction.
+        // Mesma versão de novo: a configuração é servida sem nova transação.
         const nonceBefore = await oracleNonce();
         await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "setMeterReportInterval", args: [1n, 300n] });
         const second = await postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 1 });
         expect((await second.json<ConfigBody>()).reportIntervalSeconds).toBe(300);
         expect(await oracleNonce()).toBe(nonceBefore);
 
-        // An unregistered build is not recorded, but the device still receives its configuration.
+        // Um build não registrado não é gravado, mas o dispositivo ainda recebe a configuração.
         const unknownBuild = await postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 42 });
         expect(unknownBuild.status).toBe(200);
         expect(await readContract<bigint>("runningFirmwareVersion", [1n])).toBe(1n);
 
-        // A revoked target is never offered for installation.
+        // Um alvo revogado nunca é oferecido para instalação.
         await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "revokeFirmware", args: [1n] });
         try {
             const revoked = await postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 1 });
@@ -832,7 +832,7 @@ describe("Oracle Anvil integration", () => {
             await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "authorizeFirmware", args: [1n] });
         }
 
-        // A version the device cannot represent (32 bits) is never offered.
+        // Uma versão que o dispositivo não consegue representar (32 bits) nunca é oferecida.
         const huge = 2n ** 32n;
         await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "registerFirmware", args: [huge, stringToHex("firmware-huge", { size: 32 }), 1n, "Notas de teste"] });
         await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "authorizeFirmware", args: [huge] });
@@ -850,10 +850,10 @@ describe("Oracle Anvil integration", () => {
     });
 
     it("accepts a reading after the chain was idle longer than the timestamp skew (no block mined meanwhile)", async () => {
-        // Idle Anvil: the clock advances but no block is mined, so the latest block timestamp is stale.
+        // Anvil ocioso: o relógio avança, mas nenhum bloco é minerado, então o timestamp do último bloco fica defasado.
         await testClient.increaseTime({ seconds: 3_600 });
         const latest = Number((await publicClient.getBlock()).timestamp);
-        // ESP-004 already latched tamper in an earlier test, so tamperDetected stays true.
+        // O ESP-004 já acionou o latch de tamper num teste anterior, então tamperDetected continua true.
         const payload = periodicPayload(10, latest + 3_600, 2600, true);
         const response = await postReading(`${serverUrl}/readings`, payload, periodicDeviceId);
         expect(response.status).toBe(201);
@@ -866,7 +866,7 @@ describe("Oracle Anvil integration", () => {
             const started = Date.now();
             const response = await postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 2 });
             expect(response.status).toBe(200);
-            // With automine off the receipt never arrives: a 200 here proves the reply does not wait for it.
+            // Com automine desligado o recibo nunca chega: um 200 aqui prova que a resposta não espera por ele.
             expect(Date.now() - started).toBeLessThan(3000);
             expect(await readContract<bigint>("runningFirmwareVersion", [1n])).toBe(1n);
             await expect.poll(async () => (await publicClient.getBlock({ blockTag: "pending", includeTransactions: false })).transactions.length, { timeout: 5000 }).toBeGreaterThan(0);
@@ -895,7 +895,7 @@ describe("Oracle Anvil integration", () => {
 
     it("delivers a proposed firmware only after the customer approves it", async () => {
         type ConfigBody = { targetFirmware: { version: number } | null };
-        // ESP-004 has a customer since the billing test (account #1, which is also the Oracle key here).
+        // O ESP-004 tem cliente desde o teste de cobrança (conta #1, que aqui também é a chave do Oracle).
         await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "registerFirmware", args: [3n, stringToHex("firmware-3", { size: 32 }), 1n, "Notas de teste"] });
         await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "authorizeFirmware", args: [3n] });
         await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "proposeMeterFirmware", args: [periodicMeterId, 3n] });

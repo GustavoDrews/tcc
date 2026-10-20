@@ -1,6 +1,6 @@
 # Resumo do projeto — Medição de energia com ESP32, Oracle e blockchain
 
-> Material de estudo. Resume o que está implementado no repositório (`v0.19.0`) e aponta o que ainda é etapa futura. Detalhes completos: [`README.md`](../README.md), [`firmware/esp32/README.md`](../firmware/esp32/README.md), [`services/ota/README.md`](../services/ota/README.md), [protocolo ESP32–Oracle](protocol/esp32-oracle.md) e [leitura consolidada periódica](leitura-consolidada.md).
+> Material de estudo. Resume o que está implementado no repositório (`v0.20.0`) e aponta o que ainda é etapa futura. Detalhes completos: [`README.md`](../README.md), [`firmware/esp32/README.md`](../firmware/esp32/README.md), [`services/ota/README.md`](../services/ota/README.md), [protocolo ESP32–Oracle](protocol/esp32-oracle.md) e [leitura consolidada periódica](leitura-consolidada.md).
 
 ## 1. A ideia em uma frase
 
@@ -190,6 +190,6 @@ Com uma leitura por período, cada entrada do histórico on-chain é um snapshot
 | Replay básico (`sequence` persistente e crescente) | Extração física das chaves (NVS não é *secure element*) |
 | Vínculo on-chain `deviceId` ↔ `meterId` ↔ chave pública | **Secure Boot** (preparado, não ativo) |
 | Enrollment com token temporário e prova de posse | **Flash Encryption** |
-| Regras de leitura e tamper *latched* aplicadas pelo contrato | OTA assinado, anti-rollback e registro do hash do firmware em uso |
+| Regras de leitura e tamper *latched* aplicadas pelo contrato | OTA com binário assinado, anti-rollback em eFuse e atestação da versão em execução (hoje: hash on-chain via Oracle, piso na NVS e versão autodeclarada) |
 | Contador cumulativo persistido (NVS) e não decrescente (firmware e contrato) | Perda de até 5 min de energia num reset inesperado (checkpoint) |
 | Reenvio idempotente: timeout não gera transação duplicada | Partição NVS dedicada para o contador |

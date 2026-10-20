@@ -2,24 +2,24 @@
 
 #include <stdint.h>
 
-// Opens the "ota" NVS namespace. When the running image is already valid, raises the anti-rollback floor and
-// records as failed a previously attempted version that is not the one running (it was rolled back).
+// Abre o namespace NVS "ota". Quando a imagem em execução já é válida, eleva o piso anti-rollback e
+// registra como falha uma versão tentada antes que não é a que está rodando (ela sofreu rollback).
 bool beginOtaState(uint32_t runningVersion);
-// Last version that was rolled back or whose binary did not match the on-chain hash; 0 when none.
+// Última versão que sofreu rollback ou cujo binário não coincidiu com o hash on-chain; 0 se nenhuma.
 uint32_t failedFirmwareVersion();
-// Lowest securityVersion this device still accepts for installation (persisted, never decreases).
+// Menor securityVersion que este dispositivo ainda aceita instalar (persistido, nunca diminui).
 uint32_t otaSecurityFloor();
-// Report period (s) last received from the distributor; 0 = compiled default.
+// Período de envio (s) recebido por último da distribuidora; 0 = padrão compilado.
 uint32_t storedReportIntervalSeconds();
 bool storeReportIntervalSeconds(uint32_t seconds);
 
-// True while a freshly installed image has not yet proven it reaches the Oracle (bootloader rollback still armed).
+// Verdadeiro enquanto uma imagem recém-instalada ainda não provou que alcança o Oracle (rollback do bootloader armado).
 bool firmwarePendingVerification();
-// Marks the running image valid, cancels the rollback and raises the anti-rollback floor.
+// Marca a imagem em execução como válida, cancela o rollback e eleva o piso anti-rollback.
 void confirmRunningFirmware();
-// Marks the running image invalid and reboots into the previous one.
+// Marca a imagem em execução como inválida e reinicia na anterior.
 void rollbackRunningFirmware();
 
-// Downloads /firmware/<version>.bin, checks its SHA-256 against expectedSha256Hex (the on-chain firmwareHash),
-// installs it and restarts. Returns false (keeping the current firmware) on any failure.
+// Baixa /firmware/<versão>.bin, confere o SHA-256 com expectedSha256Hex (o firmwareHash on-chain),
+// instala e reinicia. Retorna false (mantendo o firmware atual) em qualquer falha.
 bool installFirmware(uint32_t version, const char *expectedSha256Hex);

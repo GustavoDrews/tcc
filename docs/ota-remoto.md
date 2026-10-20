@@ -1,6 +1,6 @@
 # Atualização remota de firmware controlada on-chain
 
-> Estado implementado no branch `feat/ota-remoto`. Muda a interface pública do `EnergyRegistry` (ver §7).
+> Implementado na `v0.20.0` (branch `feat/ota-remoto`, integrado à `main` em 2026-10-20). Muda a interface pública do `EnergyRegistry` em relação à `v0.19.0` (ver §7).
 
 ## 1. Objetivo
 
@@ -115,6 +115,8 @@ Os testes automatizados estão na §8. O resultado em hardware está na §9.
 
 A interface pública muda (funções, eventos e erro novos). Pela regra de `vps-decide.sh`, um merge para `main` **não** reimplanta o contrato: Oracle e dApps novos passariam a chamar funções inexistentes no contrato antigo. Siga o roteiro de [`leitura-consolidada.md` §7](leitura-consolidada.md#7-migração-deliberada-só-com-autorização-explícita) (`vps-up.sh --fresh`, com autorização) **antes ou junto** do merge. Também é preciso regravar o ESP32 da VPS com um firmware desta versão, porque o firmware antigo consulta `/api/firmware/latest`, que não existe mais.
 
+> **Situação após o merge (2026-10-20):** não há registro neste repositório de que a migração da VPS e a regravação do ESP32 tenham sido executadas. Confirme o estado da VPS antes de usá-la; ver [`seguranca.md` §4](seguranca.md#4-risco-operacional-atual).
+
 ## 8. Testes
 
 | Camada | Teste |
@@ -147,15 +149,15 @@ A interface pública muda (funções, eventos e erro novos). Pela regra de `vps-
 
 **Defeitos encontrados no hardware e corrigidos** (todos com teste automatizado):
 
-1. **Timeout de leitura de 1 s no ESP32** (anterior a este branch). No Arduino-ESP32 2.0.17, `WiFiClientSecure::setTimeout()` grava um `_timeout` próprio que esconde o do `Stream`, então `readStringUntil` usava 1 s, não os 5 s de `httpTimeoutMs`. Toda resposta que esperava a confirmação da transação (~1–3 s) virava `-1003`, e a leitura só era confirmada no reenvio idempotente. Correção: `static_cast<Stream &>(client).setTimeout(...)` em `transport.cpp` e `ota.cpp`. Depois dela, `201` na primeira tentativa.
+1. **Timeout de leitura de 1 s no ESP32** (anterior à `feat/ota-remoto`). No Arduino-ESP32 2.0.17, `WiFiClientSecure::setTimeout()` grava um `_timeout` próprio que esconde o do `Stream`, então `readStringUntil` usava 1 s, não os 5 s de `httpTimeoutMs`. Toda resposta que esperava a confirmação da transação (~1–3 s) virava `-1003`, e a leitura só era confirmada no reenvio idempotente. Correção: `static_cast<Stream &>(client).setTimeout(...)` em `transport.cpp` e `ota.cpp`. Depois dela, `201` na primeira tentativa.
 2. **`/device-config` esperava a transação antes de responder.** Isso estourava o timeout e impediria a confirmação de uma imagem nova (rollback indevido). O Oracle agora responde primeiro e registra a versão depois (teste de integração com automine desligado).
 3. **Reboot do OTA perdia energia** acumulada desde o último checkpoint (até 5 min). Correção: `checkpointNow()` antes de instalar (teste nativo).
 4. **Hash divergente seria baixado e gravado a cada 5 min** para sempre. Agora marca a versão como falha.
-5. **Leitura rejeitada com o Anvil ocioso** (anterior a este branch, também afeta a VPS). O Anvil não minera blocos sem transações, e `eth_call` em `latest` usa o timestamp do último bloco (medido: igual ao do último bloco, não ao relógio). O Oracle simulava `recordReading` em `latest`, então, com mais de 5 min sem blocos (`MAX_FUTURE_TIMESTAMP_SKEW`), uma leitura atual parecia "no futuro" e era rejeitada com `TimestampInvalid` antes de ser enviada. Com o período padrão de 24 h, isso acontece em praticamente toda leitura. Correção: simular com `blockTag: "pending"`, cujo timestamp é o relógio atual, o mesmo do bloco que será minerado. Teste de integração novo: `accepts a reading after the chain was idle longer than the timestamp skew`.
+5. **Leitura rejeitada com o Anvil ocioso** (anterior à `feat/ota-remoto`, também afeta a VPS). O Anvil não minera blocos sem transações, e `eth_call` em `latest` usa o timestamp do último bloco (medido: igual ao do último bloco, não ao relógio). O Oracle simulava `recordReading` em `latest`, então, com mais de 5 min sem blocos (`MAX_FUTURE_TIMESTAMP_SKEW`), uma leitura atual parecia "no futuro" e era rejeitada com `TimestampInvalid` antes de ser enviada. Com o período padrão de 24 h, isso acontece em praticamente toda leitura. Correção: simular com `blockTag: "pending"`, cujo timestamp é o relógio atual, o mesmo do bloco que será minerado. Teste de integração novo: `accepts a reading after the chain was idle longer than the timestamp skew`.
 
 **Observação de migração.** O firmware antigo (`1.0.1`) não persistia o contador cumulativo. Ao trocar por este firmware, o contador recomeça em 0 e o contrato rejeita (`409 energy counter decreased`) até ele superar o último valor on-chain, o que aqui levou poucos minutos com a carga simulada. Em migração real, isso reforça o roteiro da `leitura-consolidada.md` §7 (contrato novo ou NVS limpa).
 
-**Estado final do dispositivo:** firmware `1.2.3` (deste branch) na partição OTA ativa, NVS original preservada (identidades Ed25519/TLS, sequence) mais o namespace `ota` (piso 1, intervalo 0, versão com falha `10400`). Para voltar exatamente ao estado anterior, grave o backup (`esptool write_flash 0x0 <backup>`), que fica fora do repositório porque contém as chaves privadas.
+**Estado final do dispositivo:** firmware `1.2.3` (da `feat/ota-remoto`) na partição OTA ativa, NVS original preservada (identidades Ed25519/TLS, sequence) mais o namespace `ota` (piso 1, intervalo 0, versão com falha `10400`). Para voltar exatamente ao estado anterior, grave o backup (`esptool write_flash 0x0 <backup>`), que fica fora do repositório porque contém as chaves privadas.
 
 **Não testado em hardware:** anti-rollback acima do piso local (exigiria subir o piso na NVS do dispositivo; coberto por testes nativos e do contrato) e o env `esp32dev_secureboot`.
 

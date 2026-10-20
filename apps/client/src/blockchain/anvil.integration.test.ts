@@ -48,8 +48,8 @@ const T1 = 81_000_000_000n;
 const T2 = 86_000_000_000n;
 const BILL_14 = 184_000n * T2;
 
-describe("Anvil client integration (seed scenario)", () => {
-  it("resolves meters, bills and consumption per wallet from the contract", async () => {
+describe("integração do Client com o Anvil (cenário do Seed)", () => {
+  it("resolve medidores, faturas e consumo por carteira a partir do contrato", async () => {
     const { config, publicClient } = setup();
     const a = await loadCustomerContext(publicClient, config, CLIENT_A);
     const b = await loadCustomerContext(publicClient, config, CLIENT_B);
@@ -77,7 +77,7 @@ describe("Anvil client integration (seed scenario)", () => {
     expect(stranger.bills).toEqual([]);
   });
 
-  it("pays Bill #13 with exact ETH and reports it as paid", async () => {
+  it("paga a fatura #13 com o ETH exato e a mostra como paga", async () => {
     const { config, publicClient } = setup();
     const before = await loadCustomerContext(publicClient, config, CLIENT_A);
     const bill = before.bills.find((entry) => entry.id === 13n);
@@ -124,7 +124,7 @@ describe("Anvil client integration (seed scenario)", () => {
     });
   }
 
-  it("contract rejects wrong payer, wrong amount and double payment", async () => {
+  it("o contrato rejeita pagador errado, valor errado e pagamento duplo", async () => {
     await expect(simulatePay(14n, CLIENT_B, BILL_14)).rejects.toThrow(/NotBillCustomer/);
     await expect(simulatePay(14n, CLIENT_A, BILL_14 - 1n)).rejects.toThrow(/IncorrectPaymentAmount/);
     await expect(simulatePay(14n, CLIENT_A, BILL_14 + 1n)).rejects.toThrow(/IncorrectPaymentAmount/);
@@ -134,7 +134,7 @@ describe("Anvil client integration (seed scenario)", () => {
     expect(a.bills.find((bill) => bill.id === 14n)?.paid).toBe(false);
   });
 
-  it("exposes full readings, historical tariffs and exact bigint amounts", async () => {
+  it("expõe leituras completas, tarifas históricas e valores bigint exatos", async () => {
     const { config, publicClient } = setup();
     const a = await loadCustomerContext(publicClient, config, CLIENT_A);
     const b = await loadCustomerContext(publicClient, config, CLIENT_B);
@@ -154,7 +154,7 @@ describe("Anvil client integration (seed scenario)", () => {
     }
   });
 
-  it("reports a missing registry and a wrong network", async () => {
+  it("informa registry ausente e rede errada", async () => {
     const { config, publicClient } = setup();
     await expect(assertRegistryDeployed(publicClient, { ...config, registryAddress: NO_METER }))
       .rejects.toThrow("Registro não encontrado");

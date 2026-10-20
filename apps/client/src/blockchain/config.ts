@@ -7,6 +7,11 @@ export interface BlockchainConfig {
   registryAddress: Address;
 }
 
+/**
+ * Valida a configuração de build (`VITE_ANVIL_RPC_URL`, `VITE_ENERGY_REGISTRY_ADDRESS`).
+ * Sem RPC informado, usa `networks.anvil.rpcUrl` de `@tcc/config`; a rede é sempre a do Anvil (31337).
+ * @throws Error com mensagem para o operador se o endereço ou a URL forem inválidos.
+ */
 export function resolveBlockchainConfig(
   rpcUrl: string | undefined,
   registryAddress: string | undefined
@@ -34,6 +39,10 @@ export function resolveBlockchainConfig(
   };
 }
 
+/**
+ * Consumo entre duas leituras do contador cumulativo (`fim − início`), a mesma regra de `EnergyRegistry`.
+ * @throws Error se o contador diminuiu (o contrato também rejeitaria a cobrança).
+ */
 export function getConsumptionWh(startEnergyWh: bigint, endEnergyWh: bigint): bigint {
   if (endEnergyWh < startEnergyWh) {
     throw new Error("O contador de energia diminuiu neste período; não é possível gerar cobrança.");

@@ -82,7 +82,7 @@ async function handleRpc(upstreamUrl, parsed) {
       else results[index] = rpcError(item?.id, -32601, "method not allowed");
     });
     if (allowedIndexes.length > 0) {
-      // Forward only permitted items, then restore input order even if the upstream returns a different order.
+      // Encaminha só os itens permitidos e depois restaura a ordem de entrada, mesmo que o upstream responda em outra ordem.
       const upstream = await forward(upstreamUrl, allowedIndexes.map((index) => parsed[index]));
       const byId = new Map((Array.isArray(upstream) ? upstream : [upstream]).map((entry) => [entry?.id, entry]));
       for (const index of allowedIndexes) {

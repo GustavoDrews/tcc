@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Copy the esp32dev build to firmware/<version>.bin and print what to register in the Distributor dApp."""
+"""Copia o build esp32dev para firmware/<versão>.bin e imprime o que registrar no dApp Distributor.
+
+Uso: ``publish-firmware.py <major.minor.patch> [firmware.bin]``. O SHA-256 impresso é o ``firmwareHash``
+a registrar on-chain; o ESP32 só instala um binário que reproduza esse hash.
+"""
 import hashlib
 import json
 import re
@@ -12,7 +16,10 @@ DEFAULT_BIN = ROOT.parents[1] / "firmware/esp32/.pio/build/esp32dev/firmware.bin
 
 
 def encode_version(text):
-    """major.minor.patch -> major * 10000 + minor * 100 + patch (same encoding as the firmware and the dApp)."""
+    """major.minor.patch -> major * 10000 + minor * 100 + patch (a mesma codificação do firmware e do dApp).
+
+    Retorna ``None`` para texto inválido, minor/patch >= 100 ou 0.0.0.
+    """
     match = re.fullmatch(r"(\d{1,5})\.(\d{1,2})\.(\d{1,2})", text)
     if not match:
         return None

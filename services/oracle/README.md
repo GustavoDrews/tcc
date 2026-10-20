@@ -1,4 +1,4 @@
-# Oracle MVP
+# Oracle
 
 Serviço backend que recebe leituras via mTLS obrigatório e as publica no contrato `EnergyRegistry` existente. O enrollment inicial usa um listener HTTPS de bootstrap separado.
 
@@ -50,6 +50,23 @@ ORACLE_ENROLLMENT_CSR_DIR=./data/client-csrs
 # Opcional: quanto tempo a requisição espera pelo recibo antes de responder 504 (a transação é mantida).
 ORACLE_TRANSACTION_TIMEOUT_MS=30000
 ```
+
+| Variável | Obrigatória | Padrão | Uso |
+|---|---|---|---|
+| `ORACLE_RPC_URL` | sim | — | JSON-RPC do nó (Anvil) |
+| `ORACLE_PRIVATE_KEY` | sim | — | Chave da carteira do Oracle (32 bytes hex com `0x`); precisa estar em `authorizedOracles` |
+| `ENERGY_REGISTRY_ADDRESS` | sim | — | Endereço do contrato |
+| `ORACLE_PORT` | não | `3001` | Listener mTLS (`/readings`, `/device-config`) |
+| `ORACLE_ENROLLMENT_PORT` | não | `3002` | Listener HTTPS de enrollment; precisa diferir de `ORACLE_PORT` |
+| `ORACLE_BIND_HOST` | não | `0.0.0.0` | Interface de bind dos dois listeners |
+| `TLS_CERT_PATH` / `TLS_KEY_PATH` | sim | — | Certificado e chave do servidor (Server CA) |
+| `TLS_CLIENT_CA_PATH` | sim | — | Client CA pública usada para validar o mTLS |
+| `ORACLE_ENROLLMENT_TOKEN_PATH` | não | `./data/enrollment-tokens.json` | Arquivo de hashes de tokens |
+| `ORACLE_ENROLLMENT_TOKEN_TTL_SECONDS` | não | `900` | Validade dos tokens |
+| `ORACLE_ENROLLMENT_CSR_DIR` | não | `./data/client-csrs` | Onde os CSRs recebidos são gravados |
+| `ORACLE_TRANSACTION_TIMEOUT_MS` | não | `30000` | Espera pelo recibo antes de responder 504 |
+
+A validação está em `loadConfig` (`src/blockchain.ts`); um valor inválido aborta a inicialização com o nome da variável.
 
 `ORACLE_PRIVATE_KEY` nunca é logada ou retornada. O endereço da wallet é impresso na inicialização.
 
@@ -119,19 +136,24 @@ cast send "$ENERGY_REGISTRY_ADDRESS" \
   "$(cast format-bytes32-string ESP-001)" "$(cast format-bytes32-string identity-001)" \
   --private-key "$ANVIL_OWNER_KEY" --rpc-url http://127.0.0.1:8545
 
+# Versão 10000 = 1.0.0 (major * 10000 + minor * 100 + patch), o FIRMWARE_VERSION padrão do ESP32.
+# O hash precisa ser o SHA-256 do .bin para que o OTA aceite a imagem; para só publicar leituras,
+# qualquer valor não nulo serve, porque o dispositivo já está na versão alvo e não baixa nada.
+FIRMWARE_SHA256=0x$(sha256sum ../../firmware/esp32/.pio/build/esp32dev/firmware.bin | cut -d' ' -f1)
 cast send "$ENERGY_REGISTRY_ADDRESS" \
-  "registerFirmware(uint256,bytes32,uint256)" 1 \
-  "$(cast format-bytes32-string firmware-1)" 1 \
+  "registerFirmware(uint256,bytes32,uint256,string)" 10000 "$FIRMWARE_SHA256" 1 "Versao inicial" \
   --private-key "$ANVIL_OWNER_KEY" --rpc-url http://127.0.0.1:8545
 
 cast send "$ENERGY_REGISTRY_ADDRESS" \
-  "authorizeFirmware(uint256)" 1 \
+  "authorizeFirmware(uint256)" 10000 \
   --private-key "$ANVIL_OWNER_KEY" --rpc-url http://127.0.0.1:8545
 
 cast send "$ENERGY_REGISTRY_ADDRESS" \
-  "setMeterFirmware(uint256,uint256)" 1 1 \
+  "setMeterFirmware(uint256,uint256)" 1 10000 \
   --private-key "$ANVIL_OWNER_KEY" --rpc-url http://127.0.0.1:8545
 ```
+
+Na stack Docker (`./docker/scripts/up.sh`) esse cadastro já é feito por `Deploy.s.sol` + `Seed.s.sol`; os comandos acima servem para um contrato vazio.
 
 Depois inicie o serviço:
 
@@ -169,7 +191,7 @@ npm run enrollment:create -- --meter-id 1 --tls-only
 
 Envie `e:<token>` novamente. O Oracle exige a mesma chave pública Ed25519 on-chain e uma nova prova de CSR válida; nenhuma segunda transação `provisionDevice` ocorre. O certificado de cliente nunca é usado no bootstrap de enrollment.
 
-Use um contrato de desenvolvimento recém-implantado e a NVS do ESP32 deliberadamente apagada para resetar um prototype. Os dois lados precisam ser resetados juntos; limpar a chave do dispositivo mantendo seu registro on-chain faz o enrollment com a nova chave falhar corretamente. Não existe operação de reset de identidade em produção.
+Use um contrato de desenvolvimento recém-implantado e a NVS do ESP32 deliberadamente apagada para resetar um protótipo. Os dois lados precisam ser resetados juntos; limpar a chave do dispositivo mantendo seu registro on-chain faz o enrollment com a nova chave falhar corretamente. Não existe operação de reset de identidade em produção.
 
 ## Enviar leitura
 
@@ -218,6 +240,18 @@ Reenviar exatamente a leitura que já é a última confirmada (mesmo medidor, `s
 | 409 | Leitura diferente com a mesma `sequence`, `sequence` atrás do estado confirmado, timestamp não crescente, `energyWh` decrescente | descartar o payload |
 | 422 | Erro de identidade/assinatura/validação ou revert do contrato (nome do erro em `error`) | descartar o payload |
 
+> **Limitação conhecida:** uma falha de RPC ao ler o medidor (`getMeter`/`meterForDeviceId`) também resulta em 422, embora seja transitória; o ESP32 descarta aquele payload e só tenta de novo após 5 min, com nova `sequence` (nada se perde: o período e a notificação de tamper continuam pendentes). Correção proposta (responder 502) em [`docs/seguranca.md`](../../docs/seguranca.md).
+
+### Códigos por rota
+
+| Rota (listener) | Sucesso | Erros |
+|---|---|---|
+| `POST /readings` (mTLS, `ORACLE_PORT`) | 201 `recorded`, 200 `already-recorded` | 409, 422, 502, 504 (tabela acima); 400 para erro não classificado |
+| `POST /device-config` (mTLS, `ORACLE_PORT`) | 200 com `targetFirmware` e `reportIntervalSeconds` | 422 (corpo inválido, dispositivo desconhecido ou não provisionado, e também falha de RPC ao resolver o medidor); 502 se a leitura da configuração (`reportIntervalSeconds`/`getFirmware`) falhar |
+| `POST /enrollment` (HTTPS, `ORACLE_ENROLLMENT_PORT`) | 201 `provisioned: true` | 400 sem TLS, 401 token inválido/expirado/usado, 409 chave diferente já provisionada, 422 validação |
+| Qualquer outra rota ou método | — | 404 |
+
+Toda resposta de erro tem o formato `{"success": false, "error": "<mensagem>"}`; as mensagens ficam em inglês porque são asseridas pelos testes e citadas neste guia.
 Enquanto uma transação enviada ainda está pendente, um reenvio da mesma leitura espera por essa transação em vez de transmitir outra (por processo, melhor esforço; a correção vem da releitura on-chain). Protocolo completo: [`docs/protocol/esp32-oracle.md`](../../docs/protocol/esp32-oracle.md#respostas-do-oracle-e-reenvio).
 
 O timestamp precisa ser maior que o timestamp anterior do medidor e no máximo cinco minutos adiante do timestamp da chain. `powerFactor` precisa estar entre 0 e 1000.
@@ -234,7 +268,7 @@ cast logs --rpc-url http://127.0.0.1:8545 \
   'ReadingRecorded(uint256,uint256,uint256,bytes32,bool)'
 ```
 
-A leitura retornada precisa conter os valores enviados. `ReadingRecorded` contém o ID do medidor, sequence, timestamp, hash canônico dos dados e estado de tamper.
+A leitura retornada precisa conter os valores enviados. `ReadingRecorded` contém o ID do medidor, sequence, timestamp, `dataHash` (`keccak256(abi.encode(...))` dos campos, distinto do SHA-256 do texto canônico assinado pelo dispositivo) e estado de tamper.
 
 ## Testes
 
@@ -277,4 +311,6 @@ Configuração remota (`/device-config`): configuração servida a partir do con
 
 O TLS autentica o servidor Oracle e protege confidencialidade/integridade de transporte. O mTLS adicionalmente autentica a chave TLS do ESP32 contra a Client CA. O URI SAN do certificado mapeia para `deviceId`; o Oracle resolve esse ID em `EnergyRegistry`, exige um medidor ativo/provisionado, confere a identidade do payload e então verifica independentemente o Ed25519 contra a chave pública de aplicação on-chain. As verificações de sequence e tamper permanecem inalteradas.
 
-Server CA e Client CA são domínios de confiança separados. O runtime do Oracle recebe apenas o certificado público da Client CA; sua private key fica com o assinador administrativo. A private key TLS é distinta da Ed25519 e persiste na NVS do ESP32. A NVS não é protegida por hardware: extração física de qualquer private key do dispositivo, firmware malicioso, Secure Boot, Flash Encryption, OTA/anti-rollback, secure element, rotação automatizada e PKI industrial permanecem fora do escopo. O mTLS não protege chaves em repouso.
+Server CA e Client CA são domínios de confiança separados. O runtime do Oracle recebe apenas o certificado público da Client CA; sua private key fica com o assinador administrativo. A private key TLS é distinta da Ed25519 e persiste na NVS do ESP32. A NVS não é protegida por hardware: extração física de qualquer private key do dispositivo, firmware malicioso, Secure Boot ativo, Flash Encryption, assinatura do binário OTA e anti-rollback em eFuse, secure element, revogação de certificados de cliente (não há CRL), rotação automatizada e PKI industrial permanecem fora do escopo. O mTLS não protege chaves em repouso.
+
+Outras limitações conhecidas desta implementação (detalhes em [`docs/seguranca.md`](../../docs/seguranca.md)): mensagens de erro, inclusive do viem, voltam ao cliente; `/device-config` mantém o lock do dispositivo enquanto aguarda o recibo de `reportRunningFirmware`; o enrollment aceita `deviceId` UTF-8 de até 32 bytes, mas o listener de leituras só aceita `[A-Za-z0-9._-]`; o lock por dispositivo vale apenas dentro de um processo (uma única instância do Oracle).

@@ -56,7 +56,7 @@ O Oracle não distribui firmware. O contrato registra hash e metadados de firmwa
 | Componente | Responsabilidade |
 | --- | --- |
 | ESP32 | Ler sensores, calcular grandezas e produzir payload autenticado |
-| OTA Server | Distribuir firmware assinado via HTTPS |
+| OTA Server | Distribuir o binário de firmware via HTTPS (sem assinatura; integridade pelo SHA-256 on-chain) |
 | Oracle | Receber payload, validar assinatura e publicar transação |
 | `EnergyRegistry` | Aplicar regras e registrar estado auditável |
 | Blockchain | Preservar histórico e eventos |
@@ -112,16 +112,20 @@ struct Meter {
     uint256 id;
     bytes32 deviceId;
     bytes32 deviceIdentity;
+    bytes32 publicKey;       // Ed25519; zero até o Oracle provisionar o dispositivo
     bool active;
     uint256 registeredAt;
-    uint256 firmwareVersion;
+    uint256 firmwareVersion; // firmware alvo atribuído pela distribuidora
     bool tamperDetected;
     uint256 lastSequence;
     uint256 lastTimestamp;
+    uint256 lastEnergyWh;    // contador cumulativo da última leitura aceita
 }
 ```
 
-Cadastro começa com o medidor ativo, mas sem firmware associado. Uma leitura só é aceita quando o medidor está ativo e possui firmware autorizado.
+Cadastro começa com o medidor ativo, mas sem chave pública, firmware ou cliente. A chave pública é gravada uma única vez pelo Oracle em `provisionDevice(meterId, publicKey)` durante o enrollment; `meterForDeviceId` e `meterForPublicKey` resolvem o medidor a partir do `deviceId` e da chave.
+
+O cadastro começa sem firmware associado. Uma leitura só é aceita quando o medidor está ativo e possui firmware autorizado.
 
 Funções principais:
 
@@ -130,8 +134,11 @@ registerMeter(bytes32 deviceId, bytes32 deviceIdentity)
 activateMeter(uint256 meterId)
 deactivateMeter(uint256 meterId)
 setDeviceIdentity(uint256 meterId, bytes32 deviceIdentity)
+provisionDevice(uint256 meterId, bytes32 publicKey) // Oracle, uma vez por medidor
 getMeter(uint256 meterId)
 customerForMeter(uint256 meterId)
+meterForDeviceId(bytes32 deviceId)
+meterForPublicKey(bytes32 publicKey)
 ```
 
 ### Firmware
@@ -145,6 +152,7 @@ struct Firmware {
     uint256 securityVersion;
     uint256 registeredAt;
     bool authorized;
+    string description; // notas da versão (1 a 160 bytes), exibidas ao cliente
 }
 ```
 
@@ -161,7 +169,7 @@ O consentimento do cliente é imposto pelo contrato: com cliente associado, as f
 
 O `foundry.toml` liga o otimizador padrão do solc (`optimizer_runs = 200`). Ele não altera o código-fonte e mantém o bytecode (~15 KB) longe do limite EIP-170 de 24.576 bytes.
 
-Uma versão revogada não pode ser usada para novas leituras. O histórico fica preservado em `getFirmwareVersions()`.
+Uma versão revogada não pode ser usada para novas leituras: medidores que a têm como alvo passam a receber `FirmwareNotAuthorized` em `recordReading`. O histórico fica preservado em `getFirmwareVersions()`.
 
 `securityVersion` não pode diminuir para um medidor. Isso representa a proteção de anti-rollback no registro on-chain; o ESP32 aplica o mesmo piso localmente antes de instalar.
 
@@ -231,9 +239,12 @@ Não são usados `float` ou valores decimais no contrato.
 - timestamp é zero, está muito no futuro ou não é crescente;
 - `powerFactor` é maior que `1000`;
 - tamper anteriormente detectado tenta voltar para `false`;
+- o contador `energyWh` é menor que o da última leitura aceita (`EnergyCounterDecreased`);
 - `dataHash` não corresponde ao payload.
 
-O limite de timestamp futuro é `MAX_FUTURE_TIMESTAMP_SKEW`, atualmente cinco minutos. A validação de idade absoluta deve ser feita também pelo Oracle, pois o contrato não conhece o relógio real do dispositivo.
+O limite de timestamp futuro é `MAX_FUTURE_TIMESTAMP_SKEW`, atualmente cinco minutos. Não há limite de idade absoluta (leitura antiga): nem o contrato nem o Oracle o impõem hoje; a ordem é garantida apenas pelo `timestamp` estritamente crescente por medidor.
+
+Toda leitura aceita emite `ReadingRecorded` e `EnergySummaryRecorded` (com `previousEnergyWh`, `energyWh` e o consumo do período).
 
 ## Hash canônico
 
@@ -270,7 +281,7 @@ Cada medidor mantém `lastSequence`:
 novo sequence > lastSequence
 ```
 
-Mensagem repetida ou retrocedida é rejeitada. O Oracle também deve manter controle de mensagens recebidas, mas essa camada não substitui a validação do contrato.
+Mensagem repetida ou retrocedida é rejeitada. O Oracle não mantém registro off-chain: ele consulta `lastSequence` no contrato para responder de forma idempotente a um reenvio (`already-recorded`), mas a regra é imposta aqui.
 
 ## Tamper
 
@@ -286,25 +297,37 @@ Depois disso, leituras com `tamperDetected = false` são rejeitadas. O sensor f�
 
 `setMeterCustomer(meterId, customer)` associa a carteira do cliente pelo administrador. `setTariff(weiPerWh)` define uma tarifa global inteira em wei/Wh. Cada cobrança registra o cliente e congela a tarifa vigente, além dos índices/timestamps das leituras, consumo Wh, valor wei, vencimento e estado/timestamps de pagamento.
 
-`createBill(meterId, startReadingIndex, endReadingIndex, dueDate)` calcula consumo diretamente das leituras existentes (`energia final - energia inicial`). O índice final deve ser posterior ao inicial, o consumo precisa ser positivo e cada par de índices pode ser faturado uma vez por medidor. Períodos com contador decrescente são rejeitados; o acumulador atual da ESP32 pode reiniciar após reboot, então períodos atravessando esse reset não são faturáveis nesta etapa.
+`createBill(meterId, startReadingIndex, endReadingIndex, dueDate)` calcula consumo diretamente das leituras existentes (`energia final - energia inicial`). O índice final deve ser posterior ao inicial, o consumo precisa ser positivo e cada par exato de índices pode ser faturado uma vez por medidor. O contador é persistido na NVS do ESP32 e `recordReading` rejeita decréscimo, então o histórico on-chain é sempre não decrescente.
+
+> **Limitação conhecida:** a deduplicação usa apenas o par exato `(início, fim)`. Intervalos sobrepostos, por exemplo `(0, 2)` e `(1, 3)`, não são rejeitados pelo contrato. O faturamento em lote do dApp Distributor parte do fim da última cobrança (`billing/batch.ts`), mas isso é verificação de UI, não regra on-chain. Análise e correção proposta em [`docs/seguranca.md`](../docs/seguranca.md).
 
 `getBill`, `getBillIdsForMeter` e `getBillIdsForCustomer` consultam cobranças. `payBill(billId)` exige a carteira associada e o valor exato; marca como paga e transfere ETH diretamente ao `owner` (distribuidora). Uma falha na transferência reverte a operação. Eventos `CustomerAssigned`, `TariffUpdated`, `BillCreated` e `BillPaid` registram as mudanças.
 
 ### Seed local
 
-`script/Seed.s.sol` é exclusivo para Anvil local. Em uma implantação vazia, autoriza temporariamente a carteira administrativa como Oracle, registra firmware e 3 medidores, associa as contas Anvil 1–3 (clientes A, B, C), publica leituras acumulativas e cria 3 cobranças pendentes. Consumo mensal residencial (~130–220 kWh) e tarifas de 81×10⁹ e depois 86×10⁹ wei/Wh, que equivalem a ~R$ 0,98 e ~R$ 1,04/kWh com o ETH a ~R$ 12.100 (out/2026). A referência em R$ é só de demonstração: o contrato guarda wei/Wh, e o equivalente varia com a cotação. `test/DemoScenario.t.sol` valida o cenário. Não usar em rede pública.
+`script/Seed.s.sol` é exclusivo para Anvil local. Em uma implantação vazia, autoriza a carteira administrativa como Oracle (a autorização permanece após o Seed), registra o firmware `10000` (1.0.0) e 3 medidores, associa as contas Anvil 1–3 (clientes A, B, C) e publica leituras acumulativas mensais. Cria 12 cobranças históricas pagas (ids 1–12) e 3 pendentes (ids 13–15); o medidor 3 fica com o último período sem cobrança, para o faturamento em lote. Por fim registra `10100` (1.1.0, comum) e `10200` (1.2.0, segurança) e deixa propostas pendentes: firmware 1.1.0 para o cliente A, 1.2.0 para o cliente B e período de envio de 12 h para o cliente A. Consumo mensal residencial (~130–220 kWh) e tarifas de 81×10⁹ e depois 86×10⁹ wei/Wh, que equivalem a ~R$ 0,98 e ~R$ 1,04/kWh com o ETH a ~R$ 12.100 (out/2026). A referência em R$ é só de demonstração: o contrato guarda wei/Wh, e o equivalente varia com a cotação. `test/DemoScenario.t.sol` valida o cenário. Não usar em rede pública.
 
 ## Eventos
 
-O contrato emite eventos para cadastro, ativação e desativação de medidores; alteração de identidade; autorização e revogação de Oracle; registro, autorização e revogação de firmware; associação firmware-medidor; leituras; tamper; associação de cliente; atualização de tarifa; criação e pagamento de cobranças; pause e unpause.
+O contrato emite eventos para:
+
+- medidores: `MeterRegistered`, `MeterActivated`, `MeterDeactivated`, `DeviceIdentityUpdated`, `DeviceProvisioned`, `CustomerAssigned`;
+- Oracles: `OracleAuthorized`, `OracleRevoked`;
+- firmware: `FirmwareRegistered`, `FirmwareAuthorized`, `FirmwareRevoked`, `MeterFirmwareUpdated`, `RunningFirmwareReported`;
+- propostas e consentimento: `FirmwareUpdateProposed`, `FirmwareUpdateApproved`, `FirmwareUpdateRejected`, `FirmwareUpdateEnforced`, `ReportIntervalProposed`, `ReportIntervalApproved`, `ReportIntervalRejected`, `MeterProposalsCancelled`, `MeterReportIntervalUpdated`;
+- leituras: `ReadingRecorded`, `EnergySummaryRecorded`, `TamperDetected`;
+- cobranças: `TariffUpdated`, `BillCreated`, `BillPaid`;
+- pausa: `Paused`, `Unpaused`.
+
+Cada evento, erro e função pública está documentado com NatSpec em [`src/EnergyRegistry.sol`](src/EnergyRegistry.sol).
 
 Esses eventos são a base para indexação, monitoramento e auditoria externa.
 
 ## Testes
 
-Arquivo: [test/EnergyRegistry.t.sol](test/EnergyRegistry.t.sol)
+Arquivos: [test/EnergyRegistry.t.sol](test/EnergyRegistry.t.sol) (regras do contrato, testes positivos e negativos, incluindo um fuzz) e [test/DemoScenario.t.sol](test/DemoScenario.t.sol) (valida o cenário de `Seed.s.sol`).
 
-A suíte testa:
+`EnergyRegistry.t.sol` testa:
 
 - cadastro e consulta de medidor;
 - firmware autorizado e associado;
@@ -319,7 +342,9 @@ A suíte testa:
 - tamper latched;
 - regressão de `securityVersion`;
 - pausa e retomada do contrato;
-- associação cliente-medidor, tarifa, criação/duplicidade de cobranças e pagamentos ETH.
+- associação cliente-medidor, tarifa, criação/duplicidade de cobranças e pagamentos ETH;
+- contador de energia não decrescente e resumo de consumo por leitura;
+- período de envio, firmware em execução e consentimento do cliente (propostas, aprovação, recusa, atualização de segurança após o aviso).
 
 ## Comandos
 
@@ -333,6 +358,8 @@ forge test
 forge test -vvv
 forge fmt
 ```
+
+O CI executa `forge fmt --check`, `forge build --sizes` e `forge test -vvv` (Foundry `v1.8.5`).
 
 ### Blockchain local
 

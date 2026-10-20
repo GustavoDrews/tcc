@@ -75,12 +75,18 @@ function isNetworkFailure(error: unknown): boolean {
   return error instanceof TypeError && /fetch/i.test(error.message);
 }
 
+/** Nome do erro customizado do contrato em um revert (por exemplo `NotOwner`), se houver. */
 export function contractErrorName(error: unknown): string | undefined {
   if (!(error instanceof BaseError)) return undefined;
   const reverted = error.walk((cause) => cause instanceof ContractFunctionRevertedError);
   return reverted instanceof ContractFunctionRevertedError ? reverted.data?.errorName : undefined;
 }
 
+/**
+ * Classifica a falha de uma escrita para a interface decidir se pode repetir.
+ * Erros do contrato e receipts revertidos são definitivos; recusa na carteira, falha de rede e resultado
+ * desconhecido (enviada sem receipt) são recuperáveis, este último só depois de conferir o hash.
+ */
 export function classifyFailure(error: unknown): ClassifiedFailure {
   if (error instanceof TransactionRevertedError) {
     return { kind: "reverted", recoverable: false, message: error.message, hash: error.hash };

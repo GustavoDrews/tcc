@@ -25,7 +25,7 @@ bool SequenceStore::reserveNext(uint64_t &sequence) {
     if (!ready) return false;
     uint64_t next;
     if (!nextSequenceAfter(preferences.getULong64(sequenceKey, 0), next)) return false;
-    // Reserved before use: a reboot after sending can never reuse this sequence.
+    // Reservada antes do uso: um reinício após o envio nunca reutiliza esta sequence.
     if (preferences.putULong64(sequenceKey, next) != sizeof(next)) return false;
     sequence = next;
     return true;
@@ -50,6 +50,6 @@ bool SequenceStore::saveLastReportAt(uint64_t epoch) {
 
 bool SequenceStore::saveTamper(bool pending, bool confirmed) {
     if (!ready) return false;
-    // `confirmed` first: losing power between the two writes can only leave a redundant pending notification.
+    // `confirmed` primeiro: perder energia entre as duas gravações só pode deixar uma notificação pendente redundante.
     return putBool(tamperConfirmedKey, confirmed) && putBool(tamperPendingKey, pending);
 }

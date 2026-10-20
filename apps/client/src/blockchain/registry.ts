@@ -41,6 +41,7 @@ export interface PaymentResult {
   billPaidEventFound: boolean;
 }
 
+/** Confere a rede (chain ID) e a existência de bytecode no endereço configurado antes de ler o contrato. */
 export async function assertRegistryDeployed(publicClient: PublicClient, config: BlockchainConfig): Promise<void> {
   const chainId = await publicClient.getChainId();
   if (chainId !== config.chainId) {

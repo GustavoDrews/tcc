@@ -71,7 +71,7 @@ function fakeBlockchain() {
         knownTransactions: new Set(),
         receipt: async () => ({ status: "success" }),
     };
-    // A distinct registry per test keeps the module-level pending map isolated.
+    // Um registry distinto por teste mantém isolado o mapa de pendências do módulo.
     registryCounter += 1;
     const registryAddress = `0x${registryCounter.toString(16).padStart(40, "0")}` as Hex;
 
@@ -109,7 +109,7 @@ function fakeBlockchain() {
         },
     } as unknown as Blockchain;
 
-    // Simulates the transaction being mined: the contract state now reflects the reading.
+    // Simula a mineração da transação: o estado do contrato passa a refletir a leitura.
     const confirm = (confirmed: ValidatedReading) => {
         state.meter.lastSequence = confirmed.sequence;
         state.meter.lastTimestamp = confirmed.timestamp;
@@ -154,7 +154,7 @@ describe("recordReading reconciliation", () => {
         await expectStatus(recordReading(blockchain, reading()), 504, /retry the same reading/);
         expect(calls.write).toBe(1);
 
-        // Retry while the transaction is still pending: no second broadcast.
+        // Reenvio enquanto a transação ainda está pendente: nenhuma segunda transmissão.
         await expectStatus(recordReading(blockchain, reading()), 504);
         expect(calls.write).toBe(1);
         expect(calls.wait).toBe(2);

@@ -34,6 +34,7 @@ export function selectBillsForCustomer(bills: readonly Bill[], wallet: Address):
   return bills.filter((bill) => sameAddress(bill.customer, wallet));
 }
 
+/** Consumo entre leituras consecutivas; um segmento com contador decrescente fica com `consumptionWh = null`. */
 export function consumptionSegments(readings: readonly EnergyReading[]): ConsumptionSegment[] {
   const segments: ConsumptionSegment[] = [];
   for (let index = 1; index < readings.length; index += 1) {

@@ -413,7 +413,7 @@ contract EnergyRegistryTest is Test {
         registry.setMeterCustomer(meterId, customer);
         registry.setTariff(TARIFF_WEI_PER_WH);
         _recordReading(160, block.timestamp + 1);
-        // A decreasing counter is now rejected when recorded, so it can never reach billing.
+        // Um contador decrescente é rejeitado já no registro da leitura, então nunca chega ao faturamento.
         uint256 sequence = 2;
         uint256 timestamp = block.timestamp + 2;
         bytes32 hash = registry.computeDataHash(meterId, timestamp, 220000, 1000, 220000000, 100, 1000, sequence, false);
@@ -481,7 +481,7 @@ contract EnergyRegistryTest is Test {
         vm.expectRevert(EnergyRegistry.EnergyCounterDecreased.selector);
         registry.recordReading(meterId, timestamp, 220000, 1000, 220000000, 99, 1000, 2, false, hash);
 
-        // An equal counter is a valid period without consumption.
+        // Contador igual é um período válido sem consumo.
         _recordReading(100, block.timestamp + 3);
         assertEq(registry.getReadingCount(meterId), 2);
         assertEq(registry.getMeter(meterId).lastEnergyWh, 100);
@@ -511,7 +511,7 @@ contract EnergyRegistryTest is Test {
 
         vm.warp(start + 1 days);
         _recordReading(1000, start + 1 days);
-        // Tamper is reported immediately, mid-period, as one extra reading.
+        // O tamper é reportado imediatamente, no meio do período, como uma leitura extra.
         vm.warp(start + 1 days + 6 hours);
         vm.expectEmit(true, false, false, true);
         emit TamperDetected(meterId, start + 1 days + 6 hours);
@@ -521,14 +521,14 @@ contract EnergyRegistryTest is Test {
         vm.warp(start + 2 days);
         _recordReadingWithTamper(1500, start + 2 days, true);
 
-        // The latch survives the next scheduled snapshot.
+        // O latch persiste na próxima leitura periódica.
         uint256 timestamp = start + 2 days + 1;
         bytes32 hash = registry.computeDataHash(meterId, timestamp, 220000, 1000, 220000000, 1600, 1000, 4, false);
         vm.prank(oracle);
         vm.expectRevert(EnergyRegistry.TamperAlreadyDetected.selector);
         registry.recordReading(meterId, timestamp, 220000, 1000, 220000000, 1600, 1000, 4, false, hash);
 
-        // Sum of per-reading deltas equals the cumulative difference: nothing lost or counted twice.
+        // A soma dos deltas por leitura é igual à diferença cumulativa: nada se perde nem é contado duas vezes.
         uint256 count = registry.getReadingCount(meterId);
         assertEq(count, 3);
         uint256 summed;
@@ -559,7 +559,7 @@ contract EnergyRegistryTest is Test {
         registry.setMeterReportInterval(meterId, registry.MIN_REPORT_INTERVAL());
         registry.setMeterReportInterval(meterId, registry.MAX_REPORT_INTERVAL());
 
-        // Zero restores the period compiled into the firmware.
+        // Zero restaura o período compilado no firmware.
         registry.setMeterReportInterval(meterId, 0);
         assertEq(registry.reportIntervalSeconds(meterId), 0);
     }
@@ -591,7 +591,7 @@ contract EnergyRegistryTest is Test {
         registry.reportRunningFirmware(meterId, 1);
         assertEq(registry.runningFirmwareVersion(meterId), 1);
 
-        // A revoked version can still be reported: recording that it runs is the auditable fact.
+        // Uma versão revogada ainda pode ser relatada: registrar que ela está em execução é o fato auditável.
         registry.revokeFirmware(1);
         vm.prank(oracle);
         registry.reportRunningFirmware(meterId, 1);
@@ -669,7 +669,7 @@ contract EnergyRegistryTest is Test {
         vm.expectEmit(true, true, false, true);
         emit FirmwareUpdateProposed(meterId, 2, 0);
         registry.proposeMeterFirmware(meterId, 2);
-        // Proposal alone changes nothing the device receives.
+        // A proposta sozinha não altera nada do que o dispositivo recebe.
         assertEq(registry.getMeter(meterId).firmwareVersion, 1);
         assertEq(registry.getFirmwareProposal(meterId).version, 2);
 
@@ -694,7 +694,7 @@ contract EnergyRegistryTest is Test {
         registry.setMeterCustomer(meterId, customer);
         registry.proposeMeterFirmware(meterId, 2);
 
-        // Neither the distributor nor a third party can decide for the customer.
+        // Nem a distribuidora nem terceiros podem decidir pelo cliente.
         vm.expectRevert(EnergyRegistry.NotMeterCustomer.selector);
         registry.rejectMeterFirmware(meterId);
 
@@ -705,7 +705,7 @@ contract EnergyRegistryTest is Test {
         assertEq(registry.getMeter(meterId).firmwareVersion, 1);
         assertEq(registry.getFirmwareProposal(meterId).version, 0);
 
-        // An ordinary proposal never becomes enforceable.
+        // Uma proposta comum nunca se torna aplicável sem aprovação.
         registry.proposeMeterFirmware(meterId, 2);
         vm.warp(block.timestamp + 365 days);
         vm.expectRevert(EnergyRegistry.NoticePeriodNotElapsed.selector);
@@ -760,7 +760,7 @@ contract EnergyRegistryTest is Test {
         vm.expectRevert(EnergyRegistry.NotOwner.selector);
         registry.proposeMeterFirmware(meterId, 2);
 
-        // Revoked between proposal and approval: the approval re-checks and fails.
+        // Revogada entre a proposta e a aprovação: a aprovação revalida e falha.
         registry.authorizeFirmware(2);
         registry.proposeMeterFirmware(meterId, 2);
         registry.revokeFirmware(2);
@@ -791,7 +791,7 @@ contract EnergyRegistryTest is Test {
         registry.approveMeterReportInterval(meterId);
         assertEq(registry.reportIntervalSeconds(meterId), 300);
 
-        // Proposing 0 (back to the firmware default) also needs approval; the owner can withdraw it.
+        // Propor 0 (voltar ao padrão do firmware) também exige aprovação; o owner pode retirar a proposta.
         registry.proposeMeterReportInterval(meterId, 0);
         _registerAuthorized(2, 1);
         registry.proposeMeterFirmware(meterId, 2);

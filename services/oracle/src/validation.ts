@@ -1,6 +1,7 @@
 import { stringToHex } from "viem";
 import type { ValidatedEnrollment, ValidatedReading } from "./types.js";
 
+/** Payload ou identidade inválidos; o handler HTTP responde 422 (rejeição definitiva). */
 export class ValidationError extends Error {
     constructor(message: string) {
         super(message);
@@ -8,6 +9,7 @@ export class ValidationError extends Error {
     }
 }
 
+// Campos obrigatórios de POST /readings; os nomes fazem parte do protocolo com o firmware (docs/protocol).
 const requiredFields = [
     "meterId",
     "deviceId",
@@ -22,6 +24,10 @@ const requiredFields = [
     "signature",
 ] as const;
 
+/**
+ * Converte um inteiro não negativo recebido como número seguro ou texto decimal em `bigint`.
+ * Texto é o formato preferido para valores que podem exceder `Number.MAX_SAFE_INTEGER`.
+ */
 function parseUnsignedInteger(value: unknown, field: string, options: { positive?: boolean } = {}): bigint {
     if (typeof value === "number") {
         if (!Number.isSafeInteger(value) || value < 0) {
@@ -40,6 +46,7 @@ function parseUnsignedInteger(value: unknown, field: string, options: { positive
     return parsed;
 }
 
+/** Valida `deviceId` (1 a 32 bytes UTF-8) e o codifica como `bytes32`, igual ao registro on-chain. */
 function encodeDeviceId(value: unknown): { text: string; bytes32: `0x${string}` } {
     if (typeof value !== "string" || value.length === 0 || value.length > 32) {
         throw new ValidationError("deviceId must contain 1 to 32 UTF-8 characters");
@@ -53,6 +60,12 @@ function encodeDeviceId(value: unknown): { text: string; bytes32: `0x${string}` 
     return { text: value, bytes32: stringToHex(value, { size: 32 }) };
 }
 
+/**
+ * Valida o corpo de `POST /readings` e normaliza os campos numéricos para `bigint`.
+ *
+ * Não verifica a assinatura nem o estado on-chain: isso é feito depois, sob o lock do dispositivo.
+ * @throws ValidationError se algum campo estiver ausente, fora do formato ou do intervalo.
+ */
 export function validateReadingPayload(payload: unknown): ValidatedReading {
     if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
         throw new ValidationError("payload must be a JSON object");
@@ -92,6 +105,12 @@ export function validateReadingPayload(payload: unknown): ValidatedReading {
     };
 }
 
+/**
+ * Valida o corpo de `POST /enrollment`.
+ *
+ * Rejeita explicitamente qualquer campo `privateKey` e CSRs que contenham material de chave privada.
+ * @throws ValidationError se algum campo estiver ausente ou fora do formato.
+ */
 export function validateEnrollmentPayload(payload: unknown): ValidatedEnrollment {
     if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
         throw new ValidationError("payload must be a JSON object");
@@ -133,7 +152,12 @@ export function validateEnrollmentPayload(payload: unknown): ValidatedEnrollment
     };
 }
 
-// The device identity comes from the mTLS certificate; the body only carries what the device declares about itself.
+/**
+ * Valida o corpo de `POST /device-config`.
+ *
+ * A identidade do dispositivo vem do certificado mTLS; o corpo só traz o que o dispositivo declara sobre si.
+ * @throws ValidationError se `runningFirmwareVersion` estiver ausente ou não for inteiro positivo.
+ */
 export function validateDeviceConfigPayload(payload: unknown): { runningFirmwareVersion: bigint } {
     if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
         throw new ValidationError("payload must be a JSON object");

@@ -55,9 +55,9 @@ struct Payload {
     bool tamper;
 };
 
-// Stands in for sequence reservation + Ed25519 signing + mTLS POST. 2xx models a reading accepted on-chain.
+// Substitui reserva de sequence + assinatura Ed25519 + POST mTLS. 2xx modela uma leitura aceita on-chain.
 struct FakeSender final : ReadingSender {
-    uint64_t sequence = 0;  // survives reboots, like the NVS sequence
+    uint64_t sequence = 0;  // sobrevive a reinícios, como a sequence na NVS
     uint64_t epoch = 0;
     uint64_t outageFrom = 0;
     uint64_t outageUntil = 0;
@@ -105,13 +105,13 @@ struct Bench {
         reboot(0);
     }
 
-    // RAM is lost; only what FakeStorage holds (the NVS) survives.
+    // A RAM se perde; só o que está no FakeStorage (a NVS) sobrevive.
     void reboot(uint32_t nowMs) {
         scheduler.reset(new ReportScheduler(storage, config));
         TEST_ASSERT_TRUE(scheduler->begin(nowMs));
     }
 
-    // One measurement cycle followed by the communication step, as main.cpp does.
+    // Um ciclo de medição seguido da etapa de comunicação, como faz o main.cpp.
     void tick(uint64_t step, bool localTamper, bool clockValid = true) {
         ++measurements;
         scheduler->addEnergy(simulatedActivePowerW, stepHours);
@@ -178,7 +178,7 @@ void test_simulated_measurement_power_matches_voltage_and_current() {
 
 void test_simulation_produces_growing_cumulative_energy() {
     Bench bench;
-    bench.storage.state.lastReportAtEpoch = baseEpoch;  // no report in this test
+    bench.storage.state.lastReportAtEpoch = baseEpoch;  // nenhum envio neste teste
     bench.reboot(0);
     uint64_t previous = 0;
     for (uint64_t step = 1; step <= 360; ++step) {
@@ -186,7 +186,7 @@ void test_simulation_produces_growing_cumulative_energy() {
         TEST_ASSERT_TRUE(bench.scheduler->energyWhToReport() >= previous);
         previous = bench.scheduler->energyWhToReport();
     }
-    // 1 hour at 220 W.
+    // 1 hora a 220 W.
     TEST_ASSERT_UINT64_WITHIN(1, 220, previous);
 
     const double before = bench.scheduler->energyWh();
@@ -209,7 +209,7 @@ void test_no_report_before_the_period_and_exactly_one_when_due() {
 
 void test_report_interval_is_configurable_for_demos() {
     Bench bench({ 300000, 30, 10000, 300000 });
-    for (uint64_t step = 0; step < 60; ++step) bench.tick(step, false);  // 10 minutes
+    for (uint64_t step = 0; step < 60; ++step) bench.tick(step, false);  // 10 minutos
     TEST_ASSERT_EQUAL_UINT64(20, bench.sender.accepted.size());
     TEST_ASSERT_EQUAL_UINT64(60, bench.measurements);
 }
@@ -218,7 +218,7 @@ void test_remote_interval_change_applies_without_reboot() {
     Bench bench;
     bench.storage.state.lastReportAtEpoch = baseEpoch;
     bench.reboot(0);
-    // stepMs is 10 s: 30 steps = 5 minutes, far below the daily default.
+    // stepMs é 10 s: 30 passos = 5 minutos, bem abaixo do padrão diário.
     for (uint64_t step = 1; step <= 30; ++step) bench.tick(step, false);
     TEST_ASSERT_EQUAL_UINT64(0, bench.sender.accepted.size());
 
@@ -229,11 +229,11 @@ void test_remote_interval_change_applies_without_reboot() {
 
 void test_checkpoint_before_a_planned_restart_keeps_the_energy() {
     Bench bench;
-    // A few minutes of consumption, below the periodic checkpoint interval.
+    // Alguns minutos de consumo, abaixo do intervalo de checkpoint periódico.
     for (uint64_t step = 1; step <= 10; ++step) bench.tick(step, false);
     const double before = bench.scheduler->energyWh();
     TEST_ASSERT_TRUE(before > 0.0);
-    // Without the explicit checkpoint, a restart now would lose what was accumulated since the last persist.
+    // Sem o checkpoint explícito, um reinício agora perderia o acumulado desde a última persistência.
     TEST_ASSERT_TRUE(bench.storage.state.energyMilliWh < static_cast<uint64_t>(before * 1000.0));
     TEST_ASSERT_TRUE(bench.scheduler->checkpointNow());
     bench.reboot(0);
@@ -251,11 +251,11 @@ void test_remote_interval_outside_the_contract_bounds_keeps_the_default() {
 void test_thirty_days_count_measurements_reports_and_tamper_separately() {
     Bench bench;
     const uint64_t days = 30;
-    const uint64_t tamperOn = stepsPerDay * 15 / 2;   // day 7.5
-    const uint64_t tamperOff = stepsPerDay * 8;       // simulator reset
-    const uint64_t tamperAgain = stepsPerDay * 20;    // second local transition
+    const uint64_t tamperOn = stepsPerDay * 15 / 2;   // dia 7,5
+    const uint64_t tamperOff = stepsPerDay * 8;       // reset do simulador
+    const uint64_t tamperAgain = stepsPerDay * 20;    // segunda transição local
     bench.sender.outageFrom = baseEpoch + tamperOn * 10;
-    bench.sender.outageUntil = bench.sender.outageFrom + 30;  // Oracle unavailable for 3 attempts
+    bench.sender.outageUntil = bench.sender.outageFrom + 30;  // Oracle indisponível por 3 tentativas
 
     for (uint64_t step = 0; step < days * stepsPerDay; ++step) {
         const bool localTamper = (step >= tamperOn && step < tamperOff) || step >= tamperAgain;
@@ -267,18 +267,18 @@ void test_thirty_days_count_measurements_reports_and_tamper_separately() {
     const uint64_t immediate = bench.sender.accepted.size() - scheduled;
     TEST_ASSERT_EQUAL_UINT64(259200, bench.measurements);
     TEST_ASSERT_EQUAL_UINT64(30, scheduled);
-    // Two local tamper transitions, one immediate report: the second is absorbed by the latch.
+    // Duas transições locais de tamper, um envio imediato: a segunda é absorvida pelo latch.
     TEST_ASSERT_EQUAL_UINT64(1, immediate);
     TEST_ASSERT_EQUAL_UINT64(31, bench.sender.accepted.size());
     TEST_ASSERT_EQUAL_UINT64(31, bench.sender.prepared.size());
     TEST_ASSERT_EQUAL_UINT64(34, bench.sender.attempts.size());
 
-    // The tamper notification is one extra reading, retried with the same sequence through the outage.
+    // A notificação de tamper é uma leitura extra, reenviada com a mesma sequence durante a indisponibilidade.
     const Payload &tamperReport = bench.sender.prepared[8];
     TEST_ASSERT_TRUE(tamperReport.tamper);
     TEST_ASSERT_EQUAL_UINT64(baseEpoch + tamperOn * 10, tamperReport.epoch);
     TEST_ASSERT_EQUAL_UINT64(4, bench.sender.attemptsFor(tamperReport.sequence));
-    // Every accepted reading after the notification carries the latched flag, even while the simulator says normal.
+    // Toda leitura aceita após a notificação carrega o flag travado, mesmo com o simulador indicando normal.
     TEST_ASSERT_EQUAL_UINT64(23, countAccepted(bench.sender, true));
     for (size_t index = 0; index < bench.sender.accepted.size(); ++index) {
         const Payload &payload = bench.sender.accepted[index];
@@ -288,7 +288,7 @@ void test_thirty_days_count_measurements_reports_and_tamper_separately() {
     TEST_ASSERT_FALSE(bench.storage.state.tamperPending);
     TEST_ASSERT_EQUAL_INT(2, bench.storage.tamperWrites);
 
-    // Strictly increasing sequences, non-decreasing counter, and deltas that add up exactly (no loss, no double count).
+    // Sequences estritamente crescentes, contador não decrescente e deltas que somam exatamente (sem perda nem contagem dupla).
     uint64_t consumed = 0;
     for (size_t index = 1; index < bench.sender.accepted.size(); ++index) {
         const Payload &previous = bench.sender.accepted[index - 1];
@@ -304,7 +304,7 @@ void test_thirty_days_count_measurements_reports_and_tamper_separately() {
     const double expectedLastWh = simulatedActivePowerW * static_cast<double>((last.epoch - baseEpoch) + 10) / 3600.0;
     TEST_ASSERT_UINT64_WITHIN(1, static_cast<uint64_t>(expectedLastWh), last.energyWh);
 
-    // NVS: one checkpoint every 5 minutes (reports coincide with checkpoint ticks here), never one per measurement.
+    // NVS: um checkpoint a cada 5 minutos (aqui os envios coincidem com os checkpoints), nunca um por medição.
     TEST_ASSERT_EQUAL_INT(8640, bench.storage.energyWrites);
     TEST_ASSERT_EQUAL_INT(30, bench.storage.lastReportWrites);
 }
@@ -316,7 +316,7 @@ void test_checkpoint_cadence_fits_the_flash_erase_budget() {
     for (uint64_t step = 1; step <= stepsPerDay; ++step) bench.tick(step, false);
     TEST_ASSERT_EQUAL_INT(288, bench.storage.energyWrites);
 
-    // Espressif's NVS estimate: about one page erase per 126 entry writes; NOR flash is rated ~100k erases (10k conservative).
+    // Estimativa da Espressif para a NVS: cerca de um apagamento de página a cada 126 gravações; a flash NOR suporta ~100 mil apagamentos (10 mil, conservador).
     const uint64_t writesInTenYears = static_cast<uint64_t>(bench.storage.energyWrites) * 365 * 10;
     const uint64_t erasesInTenYears = writesInTenYears / 126;
     TEST_ASSERT_TRUE(erasesInTenYears < 10000);
@@ -324,9 +324,9 @@ void test_checkpoint_cadence_fits_the_flash_erase_budget() {
 
 void test_reboot_before_checkpoint_never_regresses_below_a_reported_value() {
     Bench bench;
-    bench.storage.state.lastReportAtEpoch = baseEpoch + 150 - 86400;  // the report falls between two checkpoints
+    bench.storage.state.lastReportAtEpoch = baseEpoch + 150 - 86400;  // o envio cai entre dois checkpoints
     bench.reboot(0);
-    for (uint64_t step = 1; step <= 29; ++step) bench.tick(step, false);  // up to 290 s, before the 300 s checkpoint
+    for (uint64_t step = 1; step <= 29; ++step) bench.tick(step, false);  // até 290 s, antes do checkpoint de 300 s
     TEST_ASSERT_EQUAL_UINT64(1, bench.sender.accepted.size());
     const uint64_t reported = bench.sender.accepted.back().energyWh;
     const double beforeReboot = bench.scheduler->energyWh();
@@ -335,7 +335,7 @@ void test_reboot_before_checkpoint_never_regresses_below_a_reported_value() {
     const double restored = bench.scheduler->energyWh();
     TEST_ASSERT_TRUE(static_cast<uint64_t>(restored) >= reported);
     TEST_ASSERT_TRUE(restored <= beforeReboot);
-    // Loss is bounded by one checkpoint interval at the simulated power.
+    // A perda é limitada a um intervalo de checkpoint na potência simulada.
     TEST_ASSERT_TRUE(beforeReboot - restored <= simulatedActivePowerW * 300.0 / 3600.0);
 
     bench.storage.state.lastReportAtEpoch = 0;
@@ -350,12 +350,12 @@ void test_tamper_pending_survives_reboots_and_ambiguous_replies() {
     bench.storage.state.lastReportAtEpoch = baseEpoch;
     bench.reboot(0);
 
-    // Detected while the clock is not valid yet: persisted before any network attempt.
+    // Detectado enquanto o relógio ainda não é válido: persistido antes de qualquer tentativa de rede.
     bench.tick(1, true, false);
     TEST_ASSERT_TRUE(bench.storage.state.tamperPending);
     TEST_ASSERT_EQUAL_UINT64(0, bench.sender.attempts.size());
 
-    // Reboot: the simulator (RAM) is back to normal, the pending notification is not.
+    // Reinício: o simulador (RAM) volta ao normal, a notificação pendente não.
     bench.reboot(1 * stepMs);
     bench.sender.scripted = { 504, -1003 };
     bench.tick(2, false);
@@ -366,13 +366,13 @@ void test_tamper_pending_survives_reboots_and_ambiguous_replies() {
     TEST_ASSERT_EQUAL_UINT64(2, bench.sender.attemptsFor(firstSequence));
     TEST_ASSERT_TRUE(bench.storage.state.tamperPending);
 
-    // A definitive rejection drops the payload but never the notification.
+    // Uma rejeição definitiva descarta o payload, mas nunca a notificação.
     bench.sender.scripted = { 409 };
     bench.tick(4, false);
     TEST_ASSERT_FALSE(bench.scheduler->hasPendingPayload());
     TEST_ASSERT_TRUE(bench.storage.state.tamperPending);
     TEST_ASSERT_FALSE(bench.storage.state.tamperConfirmed);
-    for (uint64_t step = 5; step < 34; ++step) bench.tick(step, false);  // rejected back-off: 300 s
+    for (uint64_t step = 5; step < 34; ++step) bench.tick(step, false);  // espera após rejeição: 300 s
     TEST_ASSERT_EQUAL_UINT64(3, bench.sender.attempts.size());
 
     bench.reboot(34 * stepMs);
@@ -383,7 +383,7 @@ void test_tamper_pending_survives_reboots_and_ambiguous_replies() {
     TEST_ASSERT_TRUE(bench.storage.state.tamperConfirmed);
     TEST_ASSERT_FALSE(bench.storage.state.tamperPending);
 
-    // Latched: later scheduled reports keep reporting tamper even though the local simulator says normal.
+    // Travado: os envios programados seguintes continuam reportando tamper, mesmo com o simulador local indicando normal.
     for (uint64_t step = 35; step <= stepsPerDay + 1; ++step) bench.tick(step, step % 2 == 0);
     TEST_ASSERT_EQUAL_UINT64(2, bench.sender.accepted.size());
     TEST_ASSERT_EQUAL_UINT64(3, bench.sender.prepared.size());

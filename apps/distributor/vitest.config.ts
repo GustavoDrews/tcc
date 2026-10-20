@@ -1,8 +1,8 @@
 import { configDefaults, defineConfig } from "vitest/config";
 import { dedupe } from "./vite.config";
 
-// `npm test` runs unit tests only; `npm run test:integration` (--mode integration) runs only the Anvil suites
-// and fails when no node is reachable, so it can never be reported as silently skipped.
+// `npm test` roda só os testes unitários; `npm run test:integration` (--mode integration) roda só as suítes do
+// Anvil e falha quando nenhum nó responde, então nunca aparece como silenciosamente pulada.
 const anvilSuite = "src/**/*.integration.test.{ts,tsx}";
 
 export default defineConfig(({ mode }) => {

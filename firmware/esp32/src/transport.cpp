@@ -60,8 +60,8 @@ int postPayload(const char *path, uint16_t port, const String &payload, const Tl
     WiFiClientSecure client;
     client.setCACert(ORACLE_CA_CERT);
     client.setTimeout(Config::httpTimeoutMs / 1000);
-    // WiFiClientSecure::setTimeout only sets the connect/socket timeout (its own _timeout shadows Stream's):
-    // without this, readStringUntil gives up after Stream's default 1 s while the Oracle waits for the receipt.
+    // WiFiClientSecure::setTimeout só define o timeout de conexão/socket (o _timeout dele sombreia o do Stream):
+    // sem isto, readStringUntil desiste após o padrão de 1 s do Stream enquanto o Oracle aguarda o recibo.
     static_cast<Stream &>(client).setTimeout(Config::httpTimeoutMs);
     if (tlsIdentity != nullptr) {
         client.setCertificate(tlsIdentity->certificatePem().c_str());

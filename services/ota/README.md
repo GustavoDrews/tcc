@@ -38,7 +38,7 @@ PLATFORMIO_BUILD_FLAGS='-DFIRMWARE_VERSION=\"1.1.0\"' pio run -e esp32dev
 ../../services/ota/scripts/publish-firmware.py 1.1.0
 ```
 
-O script copia `.pio/build/esp32dev/firmware.bin` para `firmware/10100.bin` (versão on-chain = `major*10000 + minor*100 + patch`) e imprime versão, tamanho e `sha256`. Em seguida, no dApp Distributor: **Firmware → Registrar versão** (mesma versão, mesmo hash e mesmo nível de segurança) → **Autorizar** → **Configurar** o medidor.
+O script copia `.pio/build/esp32dev/firmware.bin` para `firmware/10100.bin` (versão on-chain = `major*10000 + minor*100 + patch`) e imprime versão, tamanho e `sha256`. Em seguida, no dApp Distributor: **Firmware → Registrar versão** (mesma versão, mesmo hash e mesmo nível de segurança) → **Autorizar** → atribuir ao medidor: direto se ele ainda não tem cliente; senão, como proposta que o cliente aprova no dApp Client (atualização de segurança: aplicável após 7 dias de aviso).
 
 ## Endpoint
 
@@ -55,4 +55,5 @@ cd firmware/esp32 && pio test -e native
 
 - Imagem não assinada e sem verificação de assinatura no dispositivo; Secure Boot não ativo; sem Flash Encryption.
 - O hash chega ao ESP32 via Oracle: um Oracle comprometido poderia indicar outro hash (ver [`docs/ota-remoto.md`](../../docs/ota-remoto.md#6-limitações-honestidade-acadêmica)).
-- Servidor de desenvolvimento (`http.server`).
+- Servidor de desenvolvimento (`http.server`): uma thread por conexão, sem limite, e o log não escapa caracteres de controle do caminho requisitado (ver [`docs/seguranca.md`](../../docs/seguranca.md)).
+- O caminho TLS não é coberto por `test_server.py` (os testes usam HTTP simples).

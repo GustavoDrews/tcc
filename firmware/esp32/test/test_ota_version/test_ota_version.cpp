@@ -23,21 +23,21 @@ void test_malformed_or_out_of_range_versions_encode_to_zero() {
 
 void test_installs_upgrade_and_commanded_downgrade() {
     TEST_ASSERT_TRUE(shouldInstallFirmware(10000, 10100, 1, 1, 0));
-    // Rollback commanded by the distributor: older build, same security version.
+    // Rollback comandado pela distribuidora: build mais antigo, mesmo nível de segurança.
     TEST_ASSERT_TRUE(shouldInstallFirmware(10100, 10000, 1, 1, 0));
 }
 
 void test_never_reinstalls_or_goes_below_the_security_floor() {
     TEST_ASSERT_FALSE(shouldInstallFirmware(10100, 10100, 2, 1, 0));
     TEST_ASSERT_FALSE(shouldInstallFirmware(10100, 0, 2, 1, 0));
-    // Anti-rollback: the device refuses it even if the Oracle offers it.
+    // Anti-rollback: o dispositivo recusa mesmo que o Oracle a ofereça.
     TEST_ASSERT_FALSE(shouldInstallFirmware(10200, 10000, 1, 2, 0));
     TEST_ASSERT_FALSE(shouldInstallFirmware(10000, 10300, 1, 2, 0));
 }
 
 void test_never_retries_a_version_that_was_rolled_back() {
     TEST_ASSERT_FALSE(shouldInstallFirmware(10000, 10100, 1, 1, 10100));
-    // A newer fix published by the distributor is installed normally.
+    // Uma correção mais nova publicada pela distribuidora é instalada normalmente.
     TEST_ASSERT_TRUE(shouldInstallFirmware(10000, 10101, 1, 1, 10100));
 }
 

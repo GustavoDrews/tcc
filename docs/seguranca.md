@@ -1,0 +1,129 @@
+# Segurança: postura atual, achados e pendências
+
+Revisão estática e documental feita em 2026-10-20 sobre a `v0.20.0`. Este documento **não** declara o sistema seguro ou pronto para produção: ele registra o que está protegido, o que não está e os defeitos encontrados, com a correção proposta. Nenhum dos defeitos abaixo foi corrigido nesta revisão. Cada correção muda comportamento, e algumas mudam a interface ou exigem reimplantar o contrato, então dependem de aprovação explícita.
+
+## 1. Postura atual
+
+| Protegido hoje | Pendente (roadmap) |
+|---|---|
+| mTLS (P-256) + assinatura Ed25519 por leitura | Calibração dos sensores (modo `REAL` bloqueado) |
+| Anti-replay (`sequence` persistente e estritamente crescente, imposta on-chain) | Sensor físico de tamper |
+| Vínculo on-chain `deviceId` ↔ `meterId` ↔ chave pública; o URI SAN do certificado precisa coincidir | Secure Boot ativo (hoje só preparado) e Flash Encryption |
+| Enrollment com token de uso único (só o hash é gravado) + prova de posse + CSR | OTA assinado (binário sem assinatura; hash entregue via Oracle) e anti-rollback em eFuse |
+| OTA só instala binário com SHA-256 igual ao hash on-chain; rollback automático; piso de `securityVersion` | Atestação da versão em execução (hoje autodeclarada) |
+| Regras, consentimento do cliente e latch de tamper impostos pelo contrato | Proteção contra extração física das chaves (NVS não é secure element) |
+| Reenvio idempotente (timeout não duplica transação) | RPC Gateway sem autenticação nem rate limit |
+
+Pontos verificados no código e considerados adequados:
+
+- **Firmware:** nenhum uso de `setInsecure()`; CAs fixadas para Oracle e OTA; exemplos de CA vazios fazem a conexão falhar em vez de cair para modo inseguro. Nenhuma chave privada é impressa.
+- **Oracle:**
+  - O listener de leituras usa `requestCert: true` e `rejectUnauthorized: true` (`services/oracle/src/server.ts`).
+  - Tokens são comparados com `timingSafeEqual` e gravados com permissão `0600`.
+  - O corpo das requisições é limitado a 32 KiB, e a chave privada do Oracle nunca é logada.
+- **OTA:** o caminho é restrito a `/firmware/<dígitos>.bin` (sem path traversal; há teste) e o mínimo é TLS 1.2.
+- **Contrato:** `payBill` segue checks-effects-interactions, e um revert na transferência desfaz o estado "pago". Não há `assembly`.
+- **RPC Gateway:** a allowlist exclui métodos de conta desbloqueada e administrativos; há limites de corpo, lote e timeout.
+- **Repositório:** o CI verifica arquivos sensíveis versionados e valores com cara de segredo; `.gitignore` cobre `.env`, chaves, certificados e `secrets.h`.
+
+## 2. Achados da auditoria
+
+Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de dados ou disponibilidade em condição realista; **Baixa** = defesa em profundidade ou cenário improvável; **Info** = observação.
+
+### B1 — Cobranças sobrepostas (Alta)
+
+- **Onde:** `contracts/src/EnergyRegistry.sol`, `_createBill`.
+- **Problema:** a deduplicação usa a chave `keccak256(meterId, início, fim)`. Intervalos diferentes que se sobrepõem, por exemplo `(0, 2)` e `(1, 3)` ou `(0, 1)` e `(0, 2)`, são aceitos, e o mesmo consumo pode ser cobrado duas vezes.
+- **Mitigação atual:** só a interface. O faturamento em lote do Distributor parte do fim da última cobrança, mas o contrato (a autoridade final) não impõe a regra.
+- **Correção proposta:** guardar por medidor o último índice faturado (`lastBilledReadingIndex[meterId]`) e exigir `startReadingIndex >= lastBilledReadingIndex[meterId]`; ou, se cobranças fora de ordem forem um requisito, verificar sobreposição contra os intervalos já cobrados.
+- **Testes necessários:** Foundry com intervalos sobrepostos (parcial, contido, idêntico) rejeitados e com intervalos consecutivos aceitos; ajuste do Seed e do `DemoScenario`; integração do Distributor.
+- **Compatibilidade:** muda comportamento e, se surgir erro novo, a ABI. Exige `npm run generate --prefix packages/abi`, ajuste das mensagens no Distributor e reimplantação do contrato na VPS (migração deliberada; ver `docs/leitura-consolidada.md` §7).
+
+### B2 — Falha transitória de RPC tratada como rejeição definitiva (Baixa)
+
+- **Onde:** `services/oracle/src/blockchain.ts`, `getDeviceIdentity` e `getDeviceIdentityByDeviceId`.
+- **Problema:** qualquer erro de RPC ao ler o medidor vira `BlockchainError(..., 422)`. Pelo contrato HTTP com o dispositivo, 422 significa "descartar o payload". A ESP32 descarta o payload e só tenta de novo após 5 min (`reportRejectedRetryIntervalMs`), com nova `sequence`, em vez de reenviar o mesmo payload a cada 10 s. Nada se perde: o período só avança com 2xx e a notificação de tamper continua pendente. O efeito é a classificação errada da falha, atraso e uma `sequence` consumida a cada tentativa enquanto o nó estiver fora.
+- **Correção proposta:** manter 422 só para "medidor não registrado" (`meterId == 0`) e usar 502 para falha de leitura.
+- **Testes necessários:** caso em `test/reconciliation.test.ts` que simule falha de `readContract` em `getMeter` e espere 502; teste de integração com o nó parado; conferir que `/device-config` e o enrollment mantêm os códigos esperados.
+- **Compatibilidade:** muda um código HTTP da API (o firmware já trata 502 como transitório, então o protocolo não muda). Atualizar a tabela em `services/oracle/README.md` e `docs/protocol/esp32-oracle.md`.
+
+### B3 — Lock do dispositivo retido enquanto aguarda recibo em `/device-config` (Baixa)
+
+- **Onde:** `services/oracle/src/server.ts`, `serveDeviceConfig`.
+- **Problema:** a resposta é enviada antes, mas `syncRunningFirmware` (que espera o recibo por até `ORACLE_TRANSACTION_TIMEOUT_MS`, 30 s por padrão) roda dentro de `withDeviceLock`. Uma leitura do mesmo dispositivo que chegue nesse intervalo espera o lock além do timeout HTTP de 5 s da ESP32. A requisição enfileirada ainda é processada e registra a leitura; a ESP32 trata o timeout como transitório e o reenvio recebe `already-recorded`. Nada se perde, mas há atraso, reenvio e consumo de rede.
+- **Correção proposta:** liberar o lock antes de aguardar o recibo (enviar a transação sob lock e esperar fora), ou usar uma chave de lock separada para o relato de firmware.
+- **Testes necessários:** integração com automine desligado: `/device-config` seguido de `/readings` do mesmo dispositivo deve responder dentro do timeout.
+- **Compatibilidade:** só comportamento interno do Oracle.
+
+### B4 — Propostas pendentes sobrevivem à troca de cliente (Baixa)
+
+- **Onde:** `EnergyRegistry.setMeterCustomer`.
+- **Problema:** ao trocar o cliente de um medidor, as propostas de firmware e de período pendentes continuam valendo, e o novo cliente pode aprovar uma proposta feita no contexto do anterior.
+- **Correção proposta:** apagar `firmwareProposals` e `intervalProposals` (e emitir `MeterProposalsCancelled`) quando o cliente muda.
+- **Testes necessários:** Foundry: proposta → troca de cliente → `NoPendingProposal`.
+- **Compatibilidade:** muda comportamento on-chain; exige reimplantação na VPS.
+
+### B5 — Mensagens internas devolvidas ao cliente HTTP (Baixa)
+
+- **Onde:** `services/oracle/src/server.ts` (bloco `catch` de `createOracleHandler`).
+- **Problema:** `error.message` volta no corpo da resposta, inclusive o texto do viem, que pode conter a URL do RPC (e uma chave de API embutida nela) e detalhes de arquivos.
+- **Correção proposta:** devolver mensagens fixas por classe de erro e manter o detalhe só no log do servidor.
+- **Testes necessários:** testes que hoje assertam o texto das mensagens (`"sequence conflict"`, `"behind"` etc.) precisariam passar a checar o log ou um código de erro estável.
+- **Compatibilidade:** o ESP32 decide pelo status HTTP, não pelo texto; testes e o troubleshooting do README do Oracle citam as mensagens.
+
+### B6 — `deviceId` aceito no enrollment, mas recusado nas leituras (Baixa)
+
+- **Onde:** `validation.ts` (`encodeDeviceId`, aceita até 32 bytes UTF-8) e `server.ts` (`getAuthenticatedDeviceId`, aceita só `[A-Za-z0-9._-]`).
+- **Problema:** um medidor registrado com um `deviceId` fora do segundo formato conclui o enrollment e depois nunca consegue enviar leituras.
+- **Correção proposta:** aplicar o mesmo formato restrito no enrollment (e no dApp, no cadastro do medidor).
+- **Testes necessários:** caso unitário de validação e caso no assistente de cadastro do Distributor.
+- **Compatibilidade:** só rejeita mais cedo; nenhum dispositivo existente usa caracteres fora do formato (o Seed usa `DEMO-00x`, o firmware `ESP32-001`).
+
+### B7 — Novo download a cada consulta após falha de rede ou de gravação (Baixa)
+
+- **Onde:** `firmware/esp32/src/ota.cpp`, `downloadAndInstall`.
+- **Problema:** só o hash divergente e o rollback marcam a versão como falha. Uma falha de `Update.end` ou de rede não marca nada, então o firmware tenta baixar e gravar de novo a cada consulta de 5 min, desgastando a flash enquanto a falha persistir. Além disso, só uma versão com falha é lembrada.
+- **Correção proposta:** contador de tentativas por versão com espera crescente, persistido na NVS `ota`.
+- **Testes necessários:** a lógica de decisão deveria ir para `ota_version.cpp` (testável em `native`); validação em bancada.
+- **Compatibilidade:** novas chaves NVS (não altera as existentes).
+
+### B8 — Caminho local da chave de Secure Boot versionado (Baixa)
+
+- **Onde:** `firmware/esp32/sdkconfig.defaults` (`CONFIG_SECURE_BOOT_SIGNING_KEY`).
+- **Problema:** o arquivo versionado contém o caminho absoluto da chave na máquina do autor (o que expõe o nome de usuário e a estrutura de diretórios). A chave em si não está no repositório. O README do firmware pede para não publicar esse caminho.
+- **Correção proposta:** caminho relativo ou variável de ambiente resolvida por um script de build.
+- **Testes necessários:** `pio run -e esp32dev_secureboot` em máquina com a chave; o CI não compila esse env.
+- **Compatibilidade:** afeta só o build com Secure Boot; o caminho continua no histórico do Git.
+
+### B9 — Log do OTA sem escape de caracteres de controle (Info)
+
+- **Onde:** `services/ota/server.py`, `log_message`.
+- **Problema:** a sobrescrita substitui o `log_message` da biblioteca padrão, que escapa caracteres de controle. Um cliente pode injetar sequências de terminal no log pelo caminho requisitado.
+- **Correção proposta:** chamar `self.log_message` com o texto escapado (por exemplo `fmt % args` passado por `.encode("unicode_escape")`) ou delegar ao comportamento padrão mantendo o prefixo.
+- **Testes necessários:** caso em `test_server.py` com caminho contendo `\x1b`.
+- **Compatibilidade:** nenhuma.
+
+## 3. Outras observações (sem defeito funcional confirmado)
+
+- **Oracle:**
+  - `provisionDevice` aguarda o recibo sem timeout explícito (usa o padrão do viem) e com o lock do medidor retido.
+  - `execFileSync("openssl")` bloqueia o event loop durante a verificação do CSR; só ocorre após token válido.
+  - A verificação do SAN do CSR usa expressão regular sobre a saída `-text` do OpenSSL. O certificado final é emitido por `sign-client-csr.sh`, que fixa o SAN.
+  - Escritas concorrentes do arquivo de tokens pela CLI e pelo servidor não são coordenadas (a última vence).
+  - O lock por dispositivo vale dentro de um processo; o desenho pressupõe uma única instância do Oracle.
+  - Não há revogação (CRL) de certificados de cliente.
+- **OTA:** `ThreadingHTTPServer` cria uma thread por conexão, sem limite (servidor de desenvolvimento), e o caminho TLS não é coberto pelos testes.
+- **Contrato:** `revokeOracle` emite evento mesmo para endereço não autorizado; `getReading` com índice inválido reverte com panic `0x32`; `getLatestReading` sem leituras reverte com `InvalidMeter`; `deactivateMeter` não bloqueia `enforceMeterFirmware`.
+- **Tipos:** `powerFactor` é `number` em `@tcc/types`, contrariando a regra de `bigint` para valores on-chain (o valor cabe com folga em `number`, de 0 a 1000).
+- **Lint do Foundry:** `forge build` emite avisos `block-timestamp` e `missing-events-access-control`. Os de timestamp são esperados (prazos e tolerância de relógio dependem do bloco). Os de controle de acesso são falso-positivos: as funções emitem `OracleAuthorized`/`OracleRevoked`/`CustomerAssigned`.
+
+## 4. Risco operacional atual
+
+A `v0.20.0` mudou a interface pública do `EnergyRegistry` e foi integrada à `main` em 2026-10-20. Como `vps-decide.sh` não reimplanta um contrato que já tem bytecode, o deploy automático pode ter colocado Oracle e dApps novos apontando para o contrato antigo, que não tem as funções de OTA e consentimento. Não há registro no repositório de que a migração deliberada (`vps-up.sh --fresh`, com autorização) e a regravação do ESP32 da VPS tenham sido feitas. Confirme o estado da VPS antes de qualquer demonstração; a migração apaga o estado da chain e só deve ser feita com autorização.
+
+## 5. Ordem sugerida de correção
+
+1. **B3 e B2** (só Oracle, sem impacto em contrato ou ABI; exigem testes novos).
+2. **B6 e B9** (validação e log; triviais).
+3. **B1 e B4** (contrato) juntos, numa versão planejada com migração da VPS.
+4. **B7** (firmware, com validação em bancada) e **B8** (build Secure Boot).

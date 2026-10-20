@@ -37,7 +37,7 @@ uint32_t lastMeasurementAt = 0;
 uint32_t nextEnrollmentAttemptAt = 0;
 uint32_t nextConfigSyncAt = 0;
 bool configSyncRequested = false;
-// On-chain encoding of FIRMWARE_VERSION; 0 when malformed (remote configuration is then disabled).
+// Codificação on-chain de FIRMWARE_VERSION; 0 se malformada (a configuração remota fica desabilitada).
 const uint32_t runningFirmwareVersion = encodeVersion(Config::firmwareVersion);
 String serialLine;
 String pendingEnrollmentToken;
@@ -48,7 +48,7 @@ void printTamperState() {
     Serial.printf("[TAMPER] State: %s\n", tamperSource.read() ? "DETECTED" : "NORMAL");
 }
 
-// Builds and sends the consolidated reading; the payload is kept for retries until the outcome is known.
+// Monta e envia a leitura consolidada; o payload é mantido para reenvios até o resultado ser conhecido.
 class OracleReadingSender final : public ReadingSender {
 public:
     bool prepare(uint64_t epoch, uint64_t energyWh, bool tamperDetected) override {
@@ -86,7 +86,7 @@ private:
 
 OracleReadingSender readingSender;
 
-// 0 (or out of the contract bounds) restores REPORT_INTERVAL_MS.
+// 0 (ou fora dos limites do contrato) restaura REPORT_INTERVAL_MS.
 void applyReportInterval(uint32_t remoteSeconds) {
     const uint64_t effective = ReportTiming::effectiveIntervalSeconds(remoteSeconds, Config::reportIntervalMs / 1000);
     if (effective == reportScheduler.reportIntervalSeconds()) return;
@@ -98,8 +98,8 @@ void applyReportInterval(uint32_t remoteSeconds) {
                   effective == remoteSeconds ? "set by distributor" : "firmware default");
 }
 
-// Remote configuration poll over mTLS: reports the running version, applies the on-chain report period and installs
-// the on-chain target firmware. Returns true when the Oracle answered 200.
+// Consulta de configuração remota via mTLS: relata a versão em execução, aplica o período de envio on-chain e instala
+// o firmware alvo on-chain. Retorna true quando o Oracle respondeu 200.
 bool syncDeviceConfig() {
     if (runningFirmwareVersion == 0) {
         Serial.println("[CONFIG] FIRMWARE_VERSION is not major.minor.patch; remote configuration disabled");
@@ -116,7 +116,7 @@ bool syncDeviceConfig() {
         Serial.printf("[CONFIG] Sync failed: %d\n", status);
         return false;
     }
-    // The new image reached the Oracle over mTLS: it is healthy enough to keep.
+    // A imagem nova alcançou o Oracle via mTLS: está saudável o bastante para ser mantida.
     if (firmwarePendingVerification()) confirmRunningFirmware();
 
     JsonDocument config;
@@ -145,7 +145,7 @@ bool syncDeviceConfig() {
                       targetVersion, targetSecurity, otaSecurityFloor());
         return true;
     }
-    // The install ends in a restart: keep the energy accumulated since the last periodic checkpoint.
+    // A instalação termina em reinício: preserva a energia acumulada desde o último checkpoint periódico.
     if (!reportScheduler.checkpointNow()) Serial.println("[ENERGY] Checkpoint before update failed");
     installFirmware(targetVersion, target["sha256"] | "");
     return true;
@@ -156,7 +156,7 @@ bool measurementAllowed() {
         || calibrationAllowsRealTransmission(Config::calibration);
 }
 
-// Local acquisition: runs every measurementIntervalMs regardless of network, enrollment or report period.
+// Aquisição local: roda a cada measurementIntervalMs, independentemente de rede, enrollment ou período de envio.
 void measureIfDue() {
     const uint32_t nowMs = millis();
     if (static_cast<int32_t>(nowMs - nextMeasurementAt) < 0) return;
@@ -326,7 +326,7 @@ void setup() {
     Serial.printf("[TAMPER] Pending notification: %s, confirmed on-chain: %s\n",
                   restored.tamperPending ? "yes" : "no", restored.tamperConfirmed ? "yes" : "no");
 
-    // Keep SENSOR_TEST on the diagnostics path; it must never reach enrollment or reading transport.
+    // SENSOR_TEST fica no caminho de diagnóstico; nunca pode chegar ao enrollment nem ao envio de leituras.
     if (Config::firmwareMode == Config::FirmwareMode::SENSOR_TEST) {
         beginSensorTest();
     } else if (Config::firmwareMode == Config::FirmwareMode::REAL) {
@@ -348,7 +348,7 @@ void setup() {
     nextMeasurementAt = millis();
     lastMeasurementAt = millis();
     nextEnrollmentAttemptAt = millis();
-    // Soon after boot (time for NTP), so a freshly installed image is verified well before the rollback timeout.
+    // Logo após o boot (tempo para o NTP), para que uma imagem recém-instalada seja verificada bem antes do timeout de rollback.
     nextConfigSyncAt = millis() + 30000;
 }
 
@@ -363,7 +363,7 @@ void loop() {
     if (measurementAllowed()) measureIfDue();
 
     if (!identity.isTlsProvisioned() || !tlsIdentity.hasCertificate()) {
-        // epoch 0: persist tamper notifications and energy checkpoints, but never report before provisioning.
+        // epoch 0: persiste notificações de tamper e checkpoints de energia, mas nunca envia antes do provisionamento.
         if (measurementAllowed()) reportScheduler.service(millis(), 0, tamperSource.read(), readingSender);
         if (WiFi.status() != WL_CONNECTED) {
             connectWiFi();
@@ -377,21 +377,21 @@ void loop() {
 
     if (firmwarePendingVerification() && millis() >= Config::firmwareVerifyTimeoutMs) rollbackRunningFirmware();
 
-    // Runs before the calibration gate so a device in REAL mode can still receive a corrected firmware.
+    // Roda antes do bloqueio de calibração, para que um dispositivo em modo REAL ainda possa receber um firmware corrigido.
     if (configSyncRequested || static_cast<int32_t>(millis() - nextConfigSyncAt) >= 0) {
         configSyncRequested = false;
         const bool synced = syncDeviceConfig();
-        // While the new image is unverified, retry sooner so the rollback only happens when the Oracle is truly unreachable.
+        // Enquanto a imagem nova não foi verificada, tenta mais cedo, para que o rollback só ocorra se o Oracle estiver mesmo inacessível.
         nextConfigSyncAt = millis() + (synced || !firmwarePendingVerification() ? Config::configSyncIntervalMs : 30000);
     }
 
-    // Block REAL reading submission until physical calibration has been explicitly validated.
+    // Bloqueia o envio de leituras REAL até a calibração física ser validada explicitamente.
     if (!measurementAllowed()) {
         delay(1000);
         return;
     }
 
-    // Communication: a report only when the period is due, a tamper notification is pending, or a retry is due.
+    // Comunicação: só envia quando o período venceu, há notificação de tamper pendente ou um reenvio está programado.
     reportScheduler.service(millis(), validEpoch(), tamperSource.read(), readingSender);
     delay(10);
 }

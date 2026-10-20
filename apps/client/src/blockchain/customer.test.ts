@@ -28,8 +28,8 @@ function bill(id: bigint, customer: `0x${string}`, amountWei: bigint, paid = fal
   };
 }
 
-describe("customer context", () => {
-  it("filters meters and bills by connected wallet, case-insensitively", () => {
+describe("contexto do cliente", () => {
+  it("filtra medidores e faturas pela carteira conectada, sem diferenciar maiúsculas", () => {
     const assignments = [{ meterId: 1n, customer: A }, { meterId: 2n, customer: B }];
     expect(selectMeterIdsForCustomer(assignments, A)).toEqual([1n]);
     expect(selectMeterIdsForCustomer(assignments, OWNER)).toEqual([]);
@@ -38,7 +38,7 @@ describe("customer context", () => {
     expect(selectBillsForCustomer(bills, OWNER)).toEqual([]);
   });
 
-  it("derives consumption between readings and flags a decreased counter", () => {
+  it("calcula o consumo entre leituras e sinaliza contador decrescente", () => {
     const segments = consumptionSegments([reading(100n, 1n), reading(230n, 2n), reading(500n, 3n)]);
     expect(segments.map((s) => s.consumptionWh)).toEqual([130n, 270n]);
     expect(totalConsumptionWh(segments)).toBe(400n);
@@ -48,14 +48,14 @@ describe("customer context", () => {
     expect(consumptionSegments([reading(1n, 1n)])).toEqual([]);
   });
 
-  it("summarizes bills with bigint totals and formats wei/ETH without precision loss", () => {
+  it("resume faturas com totais bigint e formata wei/ETH sem perda de precisão", () => {
     const summary = summarizeBills([bill(1n, A, 13000n), bill(2n, A, 40500n), bill(3n, A, 70n, true)]);
     expect(summary).toEqual({ pendingCount: 2, paidCount: 1, pendingTotalWei: 53500n, paidTotalWei: 70n });
     expect(formatWei(13000n)).toContain("wei");
     expect(formatEth(13000n)).toBe("0.000000000000013 ETH");
   });
 
-  it("offers payment only for pending bills of the connected wallet on Anvil", () => {
+  it("oferece pagamento só para faturas pendentes da carteira conectada no Anvil", () => {
     const pending = bill(1n, A, 100n);
     expect(canOfferPayment(pending, { address: A, chainId: 31337 }, 31337)).toBe(true);
     expect(canOfferPayment(pending, { address: B, chainId: 31337 }, 31337)).toBe(false);

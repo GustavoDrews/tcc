@@ -43,7 +43,7 @@ contract DemoScenarioTest is Test, SeedScript {
     }
 
     function test_SeedLeavesUpdatesWaitingForCustomers() public {
-        // Active firmware is still the seeded 1.0.0: proposals change nothing until a decision.
+        // O firmware ativo continua o 1.0.0 do Seed: propostas não alteram nada até a decisão do cliente.
         assertEq(registry.getMeter(1).firmwareVersion, 10_000);
         assertEq(registry.getFirmwareProposal(1).version, 10_100);
         assertEq(registry.getFirmwareProposal(1).enforceableAt, 0);

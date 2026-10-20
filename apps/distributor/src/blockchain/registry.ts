@@ -51,6 +51,7 @@ export type RegistryWrite =
       args: readonly [bigint, bigint, bigint, bigint];
     };
 
+/** Lê o estado administrativo do contrato (owner, tarifa, medidores com propostas, cobranças, catálogo de firmware e horário do último bloco) para o painel. */
 export async function loadRegistrySnapshot(
   publicClient: PublicClient,
   config: BlockchainConfig
@@ -279,6 +280,7 @@ export async function findReceipt(publicClient: PublicClient, hash: Hash): Promi
   }
 }
 
+/** Extrai o `meterId` do evento `MeterRegistered` no receipt de `registerMeter`. */
 export function registeredMeterId(receipt: TransactionReceipt): bigint {
   const [event] = parseEventLogs({ abi: energyRegistryAbi, eventName: "MeterRegistered", logs: receipt.logs });
   const meterId = (event?.args as { meterId?: bigint } | undefined)?.meterId;
@@ -286,6 +288,7 @@ export function registeredMeterId(receipt: TransactionReceipt): bigint {
   return meterId;
 }
 
+/** Extrai o `billId` do evento `BillCreated` no receipt de `createBill`. */
 export function createdBillId(receipt: TransactionReceipt): bigint {
   const [event] = parseEventLogs({ abi: energyRegistryAbi, eventName: "BillCreated", logs: receipt.logs });
   const billId = (event?.args as { billId?: bigint } | undefined)?.billId;

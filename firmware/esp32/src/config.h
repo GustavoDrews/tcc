@@ -23,7 +23,7 @@
 #define FIRMWARE_VERSION "1.0.0"
 #endif
 
-// Anti-rollback level of this build; must match the securityVersion registered on-chain for it.
+// Nível anti-rollback deste build; precisa coincidir com o securityVersion registrado on-chain para ele.
 #ifndef FIRMWARE_SECURITY_VERSION
 #define FIRMWARE_SECURITY_VERSION 1
 #endif
@@ -64,8 +64,8 @@
 #define ORACLE_TLS_SERVER_NAME ORACLE_HOST
 #endif
 
-// Period of the consolidated report sent to the Oracle (one on-chain transaction per meter per period).
-// Production: 24 h. For demos/tests build with e.g. -D REPORT_INTERVAL_MS=30000.
+// Período da leitura consolidada enviada ao Oracle (uma transação on-chain por medidor por período).
+// Produção: 24 h. Para demonstração/testes, compile com, por exemplo, -D REPORT_INTERVAL_MS=30000.
 #ifndef REPORT_INTERVAL_MS
 #define REPORT_INTERVAL_MS 86400000UL
 #endif
@@ -74,7 +74,11 @@
 #define ENERGY_CHECKPOINT_INTERVAL_MS 300000UL
 #endif
 
+/// Configuração de compilação do dispositivo. Valores marcados com #ifndef acima podem ser sobrescritos em
+/// src/secrets.h ou por -D no build; os demais são constantes do protótipo.
 namespace Config {
+/// Modos de operação: SENSOR_TEST só diagnostica (nunca assina/envia); SIMULATION exercita o protocolo completo
+/// com carga simulada; REAL usa os sensores e só envia com calibrationValid == true.
 enum class FirmwareMode {
 	SENSOR_TEST,
 	SIMULATION,
@@ -83,14 +87,14 @@ enum class FirmwareMode {
 
 constexpr char deviceId[] = "ESP32-001";
 constexpr uint64_t meterId = 1;
-// Local acquisition: energy is accumulated every measurement, independently of the report period.
+// Aquisição local: a energia é acumulada a cada medição, independentemente do período de envio.
 constexpr uint32_t measurementIntervalMs = 10000;
 constexpr uint32_t reportIntervalMs = REPORT_INTERVAL_MS;
-// NVS checkpoint of the cumulative counter; bounds the energy lost on an unexpected reset.
+// Checkpoint do contador cumulativo na NVS; limita a energia perdida num reset inesperado.
 constexpr uint32_t energyCheckpointIntervalMs = ENERGY_CHECKPOINT_INTERVAL_MS;
-// Resend of the same payload after an unknown outcome (timeout, 5xx, network).
+// Reenvio do mesmo payload após resultado desconhecido (timeout, 5xx, rede).
 constexpr uint32_t reportRetryIntervalMs = measurementIntervalMs;
-// Back-off before building a fresh payload after a definitive 4xx rejection.
+// Espera antes de montar um payload novo após uma rejeição 4xx definitiva.
 constexpr uint32_t reportRejectedRetryIntervalMs = 300000;
 static_assert(reportIntervalMs >= 1000, "REPORT_INTERVAL_MS must be at least one second");
 static_assert(energyCheckpointIntervalMs >= 60000, "checkpoints more often than once a minute wear the NVS flash");
@@ -99,9 +103,9 @@ constexpr char firmwareVersion[] = FIRMWARE_VERSION;
 constexpr uint16_t otaPort = OTA_PORT;
 constexpr uint32_t otaTimeoutMs = 15000;
 constexpr uint32_t firmwareSecurityVersion = FIRMWARE_SECURITY_VERSION;
-// Remote configuration poll (target firmware and report period set on-chain by the distributor).
+// Consulta de configuração remota (firmware alvo e período de envio definidos on-chain pela distribuidora).
 constexpr uint32_t configSyncIntervalMs = 300000;
-// A new image that cannot reach the Oracle within this time is rolled back.
+// Uma imagem nova que não alcança o Oracle dentro deste tempo sofre rollback.
 constexpr uint32_t firmwareVerifyTimeoutMs = 600000;
 constexpr uint16_t oraclePort = ORACLE_PORT;
 constexpr uint16_t enrollmentPort = ORACLE_ENROLLMENT_PORT;

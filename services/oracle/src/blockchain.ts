@@ -24,10 +24,12 @@ import { anvil } from "viem/chains";
 import type { OracleConfig, ValidatedReading } from "./types.js";
 
 const energyRegistryAbi = energyRegistryAbiJson as Abi;
+// Mesma ordem e tipos de EnergyRegistry.computeDataHash (dataHash on-chain, distinto do hash canônico assinado).
 const dataHashParameters = parseAbiParameters(
     "uint256, uint256, uint256, uint256, uint256, uint256, uint16, uint256, bool",
 );
 
+/** Subconjunto de `EnergyRegistry.Meter` usado pelo Oracle. */
 interface MeterState {
     id: bigint;
     deviceId: Hex;
@@ -47,6 +49,7 @@ interface FirmwareState {
     authorized: boolean;
 }
 
+/** Configuração remota vigente on-chain; `targetFirmware` é null sem firmware atribuído ou se ele foi revogado. */
 export interface DeviceConfig {
     targetFirmware: { version: bigint; firmwareHash: Hex; securityVersion: bigint } | null;
     reportIntervalSeconds: bigint;
@@ -59,7 +62,7 @@ interface LatestReading {
 
 export interface RecordedReading {
     status: "recorded" | "already-recorded";
-    // Null when the reading was confirmed by an earlier request whose transaction hash this process does not know.
+    // Null quando a leitura foi confirmada por uma requisição anterior cujo hash de transação este processo não conhece.
     transactionHash: Hash | null;
     dataHash: Hex;
 }
@@ -72,10 +75,11 @@ interface PendingSubmission {
     transactionHash: Hash;
 }
 
-// Best-effort, per process: avoids broadcasting a second transaction for a reading that is still in flight.
-// Correctness after a restart does not depend on it, because every request re-reads the confirmed state on-chain.
+// Melhor esforço, por processo: evita transmitir uma segunda transação para uma leitura ainda em andamento.
+// A correção após um reinício não depende disso, porque toda requisição relê o estado confirmado on-chain.
 const pendingSubmissions = new Map<string, PendingSubmission>();
 
+/** Falha ligada ao RPC ou ao contrato, com o código HTTP que o handler deve devolver (padrão 502 = transitória). */
 export class BlockchainError extends Error {
     constructor(message: string, public readonly statusCode = 502) {
         super(message);
@@ -83,6 +87,10 @@ export class BlockchainError extends Error {
     }
 }
 
+/**
+ * Lê e valida a configuração das variáveis de ambiente (ver tabela em `services/oracle/README.md`).
+ * @throws Error com o nome da variável inválida ou ausente.
+ */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): OracleConfig {
     const rpcUrl = env.ORACLE_RPC_URL?.trim();
     const privateKey = env.ORACLE_PRIVATE_KEY?.trim();
@@ -143,11 +151,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): OracleConfig {
     };
 }
 
+/** Cria os clientes viem (leitura e escrita) com a conta do Oracle. */
 export function createBlockchain(config: OracleConfig) {
     const account = privateKeyToAccount(config.privateKey);
     const transport = http(config.rpcUrl);
-    // Anvil >= 1.8 mines after eth_sendRawTransaction returns, so the receipt usually needs a second poll; viem's
-    // default 4 s interval would leave little room under the ESP32's 5 s HTTP timeout.
+    // O Anvil >= 1.8 minera depois que eth_sendRawTransaction retorna, então o recibo costuma exigir uma segunda
+    // consulta; o intervalo padrão de 4 s do viem deixaria pouca margem sob o timeout HTTP de 5 s do ESP32.
     const publicClient = createPublicClient({ chain: anvil, transport, pollingInterval: 1_000 });
     const walletClient = createWalletClient({ account, chain: anvil, transport }).extend(publicActions);
 
@@ -160,6 +169,7 @@ export function createBlockchain(config: OracleConfig) {
     };
 }
 
+/** Confirma que há bytecode no endereço configurado. @throws BlockchainError 500 sem bytecode, 502 sem RPC. */
 export async function assertRegistryAvailable(blockchain: ReturnType<typeof createBlockchain>) {
     try {
         const bytecode = await blockchain.publicClient.getBytecode({ address: blockchain.registryAddress });
@@ -172,6 +182,7 @@ export async function assertRegistryAvailable(blockchain: ReturnType<typeof crea
     }
 }
 
+/** Confirma que a carteira do Oracle está em `authorizedOracles`. @throws BlockchainError 502 */
 export async function assertOracleAuthorized(blockchain: ReturnType<typeof createBlockchain>) {
     try {
         const authorized = await blockchain.publicClient.readContract({
@@ -190,12 +201,12 @@ export async function assertOracleAuthorized(blockchain: ReturnType<typeof creat
 }
 
 /**
- * Records a reading idempotently.
+ * Registra uma leitura de forma idempotente.
  *
- * HTTP status contract with the device: 201/200 = confirmed on-chain (stop retrying); 502/504 = transient,
- * resend the same payload; 409/422 = definitive rejection of this payload.
- * A receipt timeout is never treated as failure: the transaction may still be mined, and the next request for the
- * same reading reconciles against the confirmed on-chain state before broadcasting anything.
+ * Contrato de status HTTP com o dispositivo: 201/200 = confirmada on-chain (parar de reenviar); 502/504 = transitório,
+ * reenviar o mesmo payload; 409/422 = rejeição definitiva deste payload.
+ * Um timeout de recibo nunca é tratado como falha: a transação ainda pode ser minerada, e a próxima requisição da
+ * mesma leitura se reconcilia com o estado confirmado on-chain antes de transmitir qualquer coisa.
  */
 export async function recordReading(blockchain: Blockchain, reading: ValidatedReading): Promise<RecordedReading> {
     const dataHash = computeReadingHash(reading);
@@ -223,7 +234,7 @@ export async function recordReading(blockchain: Blockchain, reading: ValidatedRe
         if (await isTransactionKnown(blockchain, pending.transactionHash)) {
             return awaitSubmission(blockchain, reading, dataHash, pending.transactionHash);
         }
-        // The node no longer knows the earlier transaction (for example after a node restart): submit again.
+        // O nó não conhece mais a transação anterior (por exemplo, após reiniciar): envia de novo.
         pendingSubmissions.delete(key);
     }
 
@@ -234,9 +245,9 @@ export async function recordReading(blockchain: Blockchain, reading: ValidatedRe
             abi: energyRegistryAbi,
             functionName: "recordReading",
             account: blockchain.account,
-            // An idle Anvil mines no blocks, so "latest" keeps the last block's timestamp (hours old with a 24 h
-            // report period) and the timestamp-skew check would reject a current reading. The mined block uses
-            // the current time, which "pending" reflects.
+            // Um Anvil ocioso não minera blocos, então "latest" mantém o timestamp do último bloco (horas atrás com
+            // período de 24 h) e a checagem de timestamp futuro rejeitaria uma leitura atual. O bloco minerado usa
+            // o horário atual, que "pending" reflete.
             blockTag: "pending",
             args: [
                 reading.meterId,
@@ -257,7 +268,7 @@ export async function recordReading(blockchain: Blockchain, reading: ValidatedRe
         if (reason === undefined) {
             throw new BlockchainError(`Unable to submit reading: ${formatError(error)}`, 502);
         }
-        // The state may have advanced between the reconciliation and the simulation (a concurrent identical submission).
+        // O estado pode ter avançado entre a reconciliação e a simulação (um envio idêntico concorrente).
         const raced = await reconcileConfirmedReading(blockchain, reading, await getDeviceIdentity(blockchain, reading.meterId), dataHash);
         if (raced) return raced;
         throw new BlockchainError(`EnergyRegistry rejected reading: ${reason}`, 422);
@@ -267,6 +278,7 @@ export async function recordReading(blockchain: Blockchain, reading: ValidatedRe
     return awaitSubmission(blockchain, reading, dataHash, transactionHash);
 }
 
+/** Aguarda o recibo; timeout → 504 (reenviar), revert → reconcilia e, se não confirmada, 502. */
 async function awaitSubmission(
     blockchain: Blockchain,
     reading: ValidatedReading,
@@ -282,7 +294,7 @@ async function awaitSubmission(
         });
         status = receipt.status;
     } catch (error) {
-        // Keep the pending entry: the transaction was broadcast and may still be mined.
+        // Mantém a entrada pendente: a transação foi transmitida e ainda pode ser minerada.
         if (error instanceof WaitForTransactionReceiptTimeoutError) {
             throw new BlockchainError(`transaction confirmation timed out, retry the same reading: ${transactionHash}`, 504);
         }
@@ -298,8 +310,8 @@ async function awaitSubmission(
 }
 
 /**
- * Returns a result when this exact reading (meter, sequence and dataHash) is already the latest confirmed reading.
- * Returns null when the sequence is still unused. Throws 409 for any other conflict.
+ * Retorna um resultado quando esta leitura exata (medidor, sequence e dataHash) já é a última confirmada.
+ * Retorna null quando a sequence ainda não foi usada. Lança 409 em qualquer outro conflito.
  */
 async function reconcileConfirmedReading(
     blockchain: Blockchain,
@@ -320,6 +332,7 @@ async function reconcileConfirmedReading(
     return { status: "already-recorded", transactionHash: null, dataHash };
 }
 
+/** Calcula o `dataHash` on-chain (`keccak256(abi.encode(...))`), idêntico a `EnergyRegistry.computeDataHash`. */
 export function computeReadingHash(reading: ValidatedReading): Hex {
     return keccak256(
         encodeAbiParameters(dataHashParameters, [
@@ -359,6 +372,7 @@ async function readContract<T>(blockchain: Blockchain, functionName: string, arg
     }
 }
 
+/** Nome do erro customizado de um revert do contrato; `undefined` quando a falha não é revert (RPC, rede). */
 function revertReason(error: unknown): string | undefined {
     if (!(error instanceof BaseError)) return undefined;
     const revert = error.walk((cause) => cause instanceof ContractFunctionRevertedError);
@@ -366,10 +380,16 @@ function revertReason(error: unknown): string | undefined {
     return revert.data?.errorName ?? revert.reason ?? "reverted";
 }
 
+// A chave inclui o endereço do contrato para não misturar implantações diferentes no mesmo processo.
 function pendingKey(blockchain: Blockchain, meterId: bigint): string {
     return `${blockchain.registryAddress.toLowerCase()}:${meterId}`;
 }
 
+/**
+ * Lê o medidor on-chain.
+ * @throws BlockchainError 422, inclusive em falha de RPC (ver `docs/seguranca.md`: uma falha transitória
+ *         deveria ser 502 para o ESP32 reenviar).
+ */
 export async function getDeviceIdentity(
     blockchain: ReturnType<typeof createBlockchain>,
     meterId: bigint,
@@ -387,6 +407,7 @@ export async function getDeviceIdentity(
     }
 }
 
+/** Resolve o medidor pelo `deviceId` do certificado. @throws BlockchainError 422 se não registrado ou em falha de RPC. */
 export async function getDeviceIdentityByDeviceId(
     blockchain: ReturnType<typeof createBlockchain>,
     deviceId: string,
@@ -407,12 +428,12 @@ export async function getDeviceIdentityByDeviceId(
     }
 }
 
-/** Reads the remote configuration the distributor set on-chain for one meter. */
+/** Lê a configuração remota que a distribuidora definiu on-chain para um medidor. */
 export async function getDeviceConfig(blockchain: Blockchain, meter: MeterState): Promise<DeviceConfig> {
     const reportIntervalSeconds = await readContract<bigint>(blockchain, "reportIntervalSeconds", [meter.id]);
     if (meter.firmwareVersion === 0n) return { targetFirmware: null, reportIntervalSeconds };
     const firmware = await readContract<FirmwareState>(blockchain, "getFirmware", [meter.firmwareVersion]);
-    // A revoked target is never offered for installation (readings are also rejected until it is replaced).
+    // Um alvo revogado nunca é oferecido para instalação (as leituras também são rejeitadas até ele ser substituído).
     if (!firmware.authorized) return { targetFirmware: null, reportIntervalSeconds };
     return {
         targetFirmware: { version: firmware.version, firmwareHash: firmware.firmwareHash, securityVersion: firmware.securityVersion },
@@ -421,8 +442,8 @@ export async function getDeviceConfig(blockchain: Blockchain, meter: MeterState)
 }
 
 /**
- * Records on-chain the firmware version the device declared, only when it differs from the last recorded one,
- * so the periodic configuration poll does not create one transaction per request.
+ * Registra on-chain a versão de firmware declarada pelo dispositivo, só quando difere da última registrada,
+ * para que a consulta periódica de configuração não gere uma transação por requisição.
  */
 export async function syncRunningFirmware(
     blockchain: Blockchain,
@@ -444,7 +465,7 @@ export async function syncRunningFirmware(
     } catch (error) {
         const reason = revertReason(error);
         if (reason === undefined) throw new BlockchainError(`Unable to report running firmware: ${formatError(error)}`, 502);
-        // For example FirmwareNotFound: a build that was never registered. Logged, not fatal for the configuration poll.
+        // Por exemplo FirmwareNotFound: um build nunca registrado. Vai para o log; não é fatal para a consulta de configuração.
         console.warn(`[Oracle] Running firmware not recorded: meter=${meterId} version=${version} reason=${reason}`);
         return "rejected";
     }
@@ -458,6 +479,10 @@ export async function syncRunningFirmware(
     return "recorded";
 }
 
+/**
+ * Envia `provisionDevice` e aguarda o recibo (sem timeout explícito: usa o padrão do viem).
+ * @throws BlockchainError 502 em revert ou falha de RPC.
+ */
 export async function provisionDevice(
     blockchain: ReturnType<typeof createBlockchain>,
     meterId: bigint,

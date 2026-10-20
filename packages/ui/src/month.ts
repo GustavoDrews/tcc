@@ -29,6 +29,7 @@ export interface MonthKey {
   month: number; // 1–12
 }
 
+/** Mês civil do timestamp no fuso America/Sao_Paulo. */
 export function monthOf(timestamp: bigint): MonthKey {
   const { year, month } = zonedParts(Number(timestamp) * 1000);
   return { year, month };

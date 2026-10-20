@@ -3,6 +3,10 @@
 #include <stdint.h>
 #include "provisioning_state.h"
 
+/// Identidade Ed25519 do dispositivo, persistida no namespace NVS "identity".
+///
+/// begin() gera o par de chaves na primeira execução; se o estado já é PROVISIONED e a chave sumiu, falha em vez
+/// de gerar outra (a chave pública on-chain não pode mudar). A chave privada nunca é impressa nem transmitida.
 class Identity : private ProvisioningStateStorage {
 public:
     bool begin();
@@ -12,6 +16,7 @@ public:
     bool isTlsProvisioned() const;
     bool markProvisioned();
     bool markTlsProvisioned();
+    /// Imprime deviceId, meterId e a chave pública (nunca a privada).
     void printPublicIdentity() const;
 
 private:

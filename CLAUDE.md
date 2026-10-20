@@ -12,7 +12,7 @@ Protótipo acadêmico (TCC): um medidor de energia ESP32 assina leituras com Ed2
 
 **Objetivo geral.** Desenvolver um protótipo de monitoramento de consumo de energia elétrica residencial com ESP32, sensores de tensão e corrente, atualização segura de firmware, Oracle e Smart Contract, possibilitando o registro auditável das medições e da identidade do software executado no dispositivo.
 
-**Objetivos específicos e estado (branch `feat/ota-remoto` sobre a `v0.19.0`; a interface do contrato muda nesta branch, ver `docs/ota-remoto.md` §7):**
+**Objetivos específicos e estado (`v0.20.0`, OTA remoto integrado à `main`; a interface do contrato mudou em relação à `v0.19.0`, ver `docs/ota-remoto.md` §7):**
 
 | # | Objetivo | Estado |
 |---|---|---|
@@ -82,7 +82,7 @@ Execute a partir do diretório de cada componente. `contracts/lib/forge-std` é 
 | Integração Oracle | Anvil efêmero, ex.: `anvil --port 18545` | `ORACLE_RPC_URL=http://127.0.0.1:18545 npm run test:integration` | `... -- -t "publishes normal reading"` |
 | Client / Distributor (`apps/*`) | `npm run build` (executa `tsc --noEmit`) | `npm test` | `npx vitest run src/blockchain/config.test.ts` |
 | RPC Gateway (`docker/rpc-gateway`) | — | `npm test` (`node --test`) | `node --test server.test.js` |
-| OTA (`services/ota`) | — | `python3 test_server.py` | `python3 -m unittest test_server.OtaServerTest.test_manifest_and_download_match` |
+| OTA (`services/ota`) | — | `python3 test_server.py` | `python3 -m unittest test_server.OtaServerTest.test_download_by_version` |
 | Firmware (`firmware/esp32`) | `pio run -e esp32dev` (Secure Boot: `-e esp32dev_secureboot`) | `pio test -e native` | `pio test -e native -f test_sensor_math` |
 | Compose | `docker compose -f compose.yaml config -q`; VPS: adicione `-f compose.vps.yaml` | — | — |
 
@@ -138,6 +138,9 @@ Nunca commite `.env`, `.docker/vps.env`, diretórios de cert/chave, dados de tok
 | Documento | Quando consultar |
 |---|---|
 | `README.md` | Visão geral, execução local, CI/CD, troubleshooting |
+| `CONTRIBUTING.md` | Guia de desenvolvimento: padrões, comandos e checklist para componentes críticos |
+| `docs/arquitetura.md` | Fluxos implementados com diagramas Mermaid (enrollment, leitura, OTA, cobrança) e máquinas de estados |
+| `docs/seguranca.md` | Postura de segurança, achados da auditoria (B1–B9) e pendências |
 | `docs/resumo-projeto.md` | Material de estudo: eletricidade, medição, segurança, OTA, faturamento |
 | `docs/tcc/arquitetura_foundry.md` | Concepção original e especificação funcional do contrato (proposta, não estado) |
 | `docs/protocol/esp32-oracle.md` | Protocolo e serialização canônica ESP32 ↔ Oracle |
@@ -145,7 +148,7 @@ Nunca commite `.env`, `.docker/vps.env`, diretórios de cert/chave, dados de tok
 | `docs/ota-remoto.md` | OTA controlado on-chain pelo dApp, rollback, anti-rollback, demonstração e limitações |
 | `contracts/README.md`, `services/oracle/README.md`, `firmware/esp32/README.md`, `services/ota/README.md` | Detalhes por componente |
 | `apps/client/README.md`, `apps/distributor/README.md`, `packages/*/README.md` | dApps e pacotes compartilhados |
-| `docker/README.md` | Compose, certificados, VPS, Cloudflare Tunnel |
+| `docker/README.md`, `docker/rpc-gateway/README.md` | Compose, certificados, VPS, Cloudflare Tunnel, RPC Gateway |
 
 ## Diretrizes de Arquitetura (Projeto Acadêmico/TCC)
 - O código do smart contract deve ser extremamente legível, simples e bem documentado utilizando o padrão NatSpec.

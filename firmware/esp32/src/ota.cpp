@@ -9,7 +9,7 @@
 #include <esp_ota_ops.h>
 #include <time.h>
 
-// Arduino core hook: keep a new image in PENDING_VERIFY until the firmware itself confirms it (see main.cpp).
+// Hook do core Arduino: mantém uma imagem nova em PENDING_VERIFY até o próprio firmware confirmá-la (ver main.cpp).
 extern "C" bool verifyRollbackLater() {
     return true;
 }
@@ -18,7 +18,7 @@ namespace {
 constexpr uint32_t ioTimeoutMs = 15000;
 Preferences preferences;
 bool stateReady = false;
-// Read once at boot: the image state only changes through confirmRunningFirmware or a reboot.
+// Lido uma vez no boot: o estado da imagem só muda por confirmRunningFirmware ou por um reinício.
 bool pendingVerification = false;
 constexpr char securityFloorKey[] = "secFloor";
 constexpr char reportIntervalKey[] = "reportIntv";
@@ -28,7 +28,7 @@ constexpr char failedKey[] = "failed";
 bool openConnection(WiFiClientSecure &client) {
     client.setCACert(OTA_CA_CERT);
     client.setTimeout(Config::otaTimeoutMs / 1000);
-    // Same shadowing as in transport.cpp: the Stream read timeout must be set separately.
+    // Mesmo sombreamento de transport.cpp: o timeout de leitura do Stream precisa ser definido à parte.
     static_cast<Stream &>(client).setTimeout(Config::otaTimeoutMs);
     IPAddress address;
     const bool connected = address.fromString(OTA_HOST)
@@ -44,7 +44,7 @@ bool openConnection(WiFiClientSecure &client) {
     return true;
 }
 
-// Sends GET and consumes headers; returns HTTP status or -1. contentLength is -1 when absent.
+// Envia o GET e consome os cabeçalhos; retorna o status HTTP ou -1. contentLength é -1 quando ausente.
 int sendGet(WiFiClientSecure &client, const char *path, int32_t &contentLength) {
     client.print("GET ");
     client.print(path);
@@ -89,7 +89,7 @@ bool downloadAndInstall(uint32_t version, const char *path, const String &expect
         return false;
     }
     const uint32_t expectedSize = static_cast<uint32_t>(contentLength);
-    // Update.begin rejects an image larger than the OTA partition.
+    // Update.begin rejeita uma imagem maior que a partição OTA.
     if (!Update.begin(expectedSize)) {
         Serial.printf("[OTA] Update.begin failed: %s\n", Update.errorString());
         client.stop();
@@ -136,7 +136,7 @@ bool downloadAndInstall(uint32_t version, const char *path, const String &expect
     if (!toHex(digest, sizeof(digest)).equalsIgnoreCase(expectedSha256)) {
         Serial.println("[OTA] SHA-256 mismatch with the on-chain firmware hash; update aborted");
         Update.abort();
-        // The on-chain hash of a version never changes: retrying would rewrite the OTA partition every poll.
+        // O hash on-chain de uma versão nunca muda: tentar de novo regravaria a partição OTA a cada consulta.
         if (stateReady) preferences.putULong(failedKey, version);
         Serial.printf("[OTA] Version %u will not be retried; publish the correct binary under a new version\n", version);
         return false;
@@ -218,7 +218,7 @@ void rollbackRunningFirmware() {
     Serial.println("[OTA] Firmware not verified in time; rolling back to the previous image");
     Serial.flush();
     esp_ota_mark_app_invalid_rollback_and_reboot();
-    // Only reached when there is no previous valid image to return to: keep this one instead of retrying forever.
+    // Só chega aqui quando não há imagem válida anterior para onde voltar: mantém esta em vez de tentar para sempre.
     Serial.println("[OTA] Rollback unavailable; keeping current firmware");
     esp_ota_mark_app_valid_cancel_rollback();
     pendingVerification = false;
@@ -241,7 +241,7 @@ bool installFirmware(uint32_t version, const char *expectedSha256Hex) {
         Serial.println("[OTA] Update failed; keeping current firmware");
         return false;
     }
-    // Checked on the next boot of the previous image: if it is running again, this version was rolled back.
+    // Verificado no próximo boot da imagem anterior: se ela voltou a rodar, esta versão sofreu rollback.
     if (stateReady) preferences.putULong(attemptKey, version);
     Serial.println("[OTA] Update installed; restarting");
     Serial.flush();

@@ -19,15 +19,15 @@ function fakeProvider(selected: string, calls: string[]): InjectedProvider {
   } as unknown as InjectedProvider;
 }
 
-describe("wallet account selection", () => {
-  it("reopens the account picker and uses the chosen account", async () => {
+describe("seleção de conta da carteira", () => {
+  it("reabre o seletor de contas e usa a conta escolhida", async () => {
     const calls: string[] = [];
     const wallet = await connectWalletWithAccountPicker(fakeProvider(CLIENT_A, calls));
     expect(calls[0]).toBe("wallet_requestPermissions");
     expect(wallet).toEqual({ address: CLIENT_A, chainId: 31337 });
   });
 
-  it("follows accountsChanged between owner and customer", () => {
+  it("acompanha accountsChanged entre owner e cliente", () => {
     const owner = { address: OWNER as `0x${string}`, chainId: 31337 };
     const asClient = applyAccountsChanged(owner, [CLIENT_A.toLowerCase()]);
     expect(asClient?.address).toBe(CLIENT_A);

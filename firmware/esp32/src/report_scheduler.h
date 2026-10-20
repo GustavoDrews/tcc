@@ -4,28 +4,30 @@
 
 #include "sensor_math.h"
 
-// Pure scheduling logic (no Arduino dependency) so `pio test -e native` exercises the same code as the device.
+// Lógica de agendamento pura (sem dependência do Arduino), para que `pio test -e native` exercite o mesmo código do dispositivo.
 namespace ReportTiming {
-// Wrap-safe for millis(): true once intervalMs elapsed since lastAtMs.
+// Seguro contra o estouro de millis(): verdadeiro quando intervalMs passou desde lastAtMs.
 bool elapsedMs(uint32_t nowMs, uint32_t lastAtMs, uint32_t intervalMs);
-// Wall-clock (NTP epoch) period. The first report (lastAtEpoch == 0) is due at once; a clock that moved back is not due.
+// Período pelo relógio de parede (epoch NTP). O primeiro envio (lastAtEpoch == 0) é imediato; relógio que voltou não dispara.
 bool periodDue(uint64_t nowEpoch, uint64_t lastAtEpoch, uint64_t intervalSeconds);
-// A tamper notification is new only the first time; the on-chain flag is latched forever after that.
+// Uma notificação de tamper só é nova na primeira vez; depois disso o flag on-chain fica travado para sempre.
 bool isTamperRisingEdge(bool localTamper, bool tamperPending, bool tamperConfirmed);
-// Same bounds as EnergyRegistry.setMeterReportInterval; 0 or anything outside them keeps the compiled default.
+// Mesmos limites de EnergyRegistry.setMeterReportInterval; 0 ou qualquer valor fora deles mantém o padrão compilado.
 constexpr uint64_t minRemoteIntervalSeconds = 60;
 constexpr uint64_t maxRemoteIntervalSeconds = 7 * 86400;
 uint64_t effectiveIntervalSeconds(uint64_t remoteSeconds, uint64_t defaultSeconds);
 }
 
+/// Resultado de um envio ao Oracle, derivado do status HTTP por classifyOracleStatus.
 enum class SendOutcome { Confirmed, Transient, Rejected };
 
-// 2xx = confirmed on-chain (including "already recorded"); 4xx = definitive rejection of this payload;
-// anything else (5xx, timeout, TLS or network failure, unreadable reply) = unknown, resend the same payload.
+// 2xx = confirmado on-chain (inclusive "already recorded"); 4xx = rejeição definitiva deste payload;
+// qualquer outro (5xx, timeout, falha de TLS ou rede, resposta ilegível) = desconhecido, reenviar o mesmo payload.
 SendOutcome classifyOracleStatus(int httpStatus);
 
 enum class ReportReason { None, Scheduled, Tamper };
 
+/// Estado persistido entre reinícios: contador em mWh, último envio programado e notificação de tamper.
 struct ReportState {
     uint64_t energyMilliWh;
     uint64_t lastReportAtEpoch;
@@ -39,16 +41,16 @@ public:
     virtual bool loadReportState(ReportState &state) = 0;
     virtual bool saveEnergyMilliWh(uint64_t energyMilliWh) = 0;
     virtual bool saveLastReportAt(uint64_t epoch) = 0;
-    // Implementations write `confirmed` before `pending`, so a power loss in between can only cause a redundant report.
+    // Implementações gravam `confirmed` antes de `pending`, então uma queda de energia entre as duas só causa um envio redundante.
     virtual bool saveTamper(bool pending, bool confirmed) = 0;
 };
 
 class ReadingSender {
 public:
     virtual ~ReadingSender() = default;
-    // Reserves a new sequence, builds and signs a payload. It is kept until the outcome is not Transient.
+    // Reserva uma nova sequence, monta e assina o payload. Ele é mantido até o resultado deixar de ser Transient.
     virtual bool prepare(uint64_t epoch, uint64_t energyWh, bool tamperDetected) = 0;
-    // Sends the prepared payload (first attempt or retry) and returns the Oracle HTTP status or a negative error.
+    // Envia o payload preparado (primeira tentativa ou reenvio) e retorna o status HTTP do Oracle ou um erro negativo.
     virtual int send() = 0;
 };
 
@@ -59,20 +61,22 @@ struct ReportSchedulerConfig {
     uint32_t rejectedRetryMs;
 };
 
+/// Decide quando enviar a leitura consolidada (período, tamper, reenvio) e mantém o contador de energia.
+/// Não depende do Arduino; é exercitado pelos testes nativos de test_scheduler.
 class ReportScheduler {
 public:
     ReportScheduler(ReportStateStorage &storage, const ReportSchedulerConfig &config);
 
-    // Restores the persisted counter, schedule and tamper state.
+    // Restaura o contador, o agendamento e o estado de tamper persistidos.
     bool begin(uint32_t nowMs);
-    // Measurement side: only positive active power increases the cumulative counter.
+    // Lado da medição: só potência ativa positiva incrementa o contador cumulativo.
     void addEnergy(double powerW, double deltaTimeHours);
-    // Communication side. epoch == 0 means wall-clock time is not available yet (no report is attempted).
+    // Lado da comunicação. epoch == 0 significa que ainda não há hora de parede (nenhum envio é tentado).
     void service(uint32_t nowMs, uint64_t epoch, bool localTamper, ReadingSender &sender);
 
-    // Persists the counter now (before a planned restart such as an OTA install); false if the NVS write failed.
+    // Persiste o contador agora (antes de um reinício planejado, como a instalação OTA); false se a gravação na NVS falhar.
     bool checkpointNow();
-    // Report period set remotely by the distributor; takes effect on the next due check.
+    // Período de envio definido remotamente pela distribuidora; vale a partir da próxima verificação.
     void setReportIntervalSeconds(uint64_t seconds);
     uint64_t reportIntervalSeconds() const;
     double energyWh() const;

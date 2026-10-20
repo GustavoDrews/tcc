@@ -8,6 +8,12 @@ import {
 } from "./blockchain.js";
 import { EnrollmentTokenStore } from "./enrollment-tokens.js";
 
+/**
+ * CLI `npm run enrollment:create -- --meter-id <id> [--tls-only]`.
+ *
+ * Sem `--tls-only`, exige medidor ativo e ainda não provisionado; com `--tls-only`, exige medidor já
+ * provisionado (renovação do certificado TLS mantendo a chave Ed25519).
+ */
 async function main(): Promise<void> {
     const argumentsList = process.argv.slice(2);
     const meterFlagIndex = argumentsList.indexOf("--meter-id");
