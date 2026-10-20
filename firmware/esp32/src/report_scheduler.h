@@ -12,6 +12,10 @@ bool elapsedMs(uint32_t nowMs, uint32_t lastAtMs, uint32_t intervalMs);
 bool periodDue(uint64_t nowEpoch, uint64_t lastAtEpoch, uint64_t intervalSeconds);
 // A tamper notification is new only the first time; the on-chain flag is latched forever after that.
 bool isTamperRisingEdge(bool localTamper, bool tamperPending, bool tamperConfirmed);
+// Same bounds as EnergyRegistry.setMeterReportInterval; 0 or anything outside them keeps the compiled default.
+constexpr uint64_t minRemoteIntervalSeconds = 60;
+constexpr uint64_t maxRemoteIntervalSeconds = 7 * 86400;
+uint64_t effectiveIntervalSeconds(uint64_t remoteSeconds, uint64_t defaultSeconds);
 }
 
 enum class SendOutcome { Confirmed, Transient, Rejected };
@@ -66,6 +70,11 @@ public:
     // Communication side. epoch == 0 means wall-clock time is not available yet (no report is attempted).
     void service(uint32_t nowMs, uint64_t epoch, bool localTamper, ReadingSender &sender);
 
+    // Persists the counter now (before a planned restart such as an OTA install); false if the NVS write failed.
+    bool checkpointNow();
+    // Report period set remotely by the distributor; takes effect on the next due check.
+    void setReportIntervalSeconds(uint64_t seconds);
+    uint64_t reportIntervalSeconds() const;
     double energyWh() const;
     uint64_t energyWhToReport() const;
     uint64_t persistedEnergyMilliWh() const;

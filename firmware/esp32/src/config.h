@@ -23,6 +23,11 @@
 #define FIRMWARE_VERSION "1.0.0"
 #endif
 
+// Anti-rollback level of this build; must match the securityVersion registered on-chain for it.
+#ifndef FIRMWARE_SECURITY_VERSION
+#define FIRMWARE_SECURITY_VERSION 1
+#endif
+
 #ifndef OTA_HOST
 #define OTA_HOST "192.168.0.110"
 #endif
@@ -93,11 +98,16 @@ constexpr uint32_t httpTimeoutMs = 5000;
 constexpr char firmwareVersion[] = FIRMWARE_VERSION;
 constexpr uint16_t otaPort = OTA_PORT;
 constexpr uint32_t otaTimeoutMs = 15000;
-constexpr uint32_t otaCheckIntervalMs = 3600000;
+constexpr uint32_t firmwareSecurityVersion = FIRMWARE_SECURITY_VERSION;
+// Remote configuration poll (target firmware and report period set on-chain by the distributor).
+constexpr uint32_t configSyncIntervalMs = 300000;
+// A new image that cannot reach the Oracle within this time is rolled back.
+constexpr uint32_t firmwareVerifyTimeoutMs = 600000;
 constexpr uint16_t oraclePort = ORACLE_PORT;
 constexpr uint16_t enrollmentPort = ORACLE_ENROLLMENT_PORT;
 constexpr time_t minimumValidEpoch = 1700000000;
 constexpr char oraclePath[] = "/readings";
+constexpr char deviceConfigPath[] = "/device-config";
 constexpr char enrollmentPath[] = "/enrollment";
 
 constexpr FirmwareMode firmwareMode = FirmwareMode::SIMULATION;

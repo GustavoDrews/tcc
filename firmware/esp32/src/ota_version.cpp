@@ -19,11 +19,13 @@ bool parseVersion(const char *text, uint32_t out[3]) {
     return *text == '\0';
 }
 
-bool isNewerVersion(const char *current, const char *candidate) {
-    uint32_t a[3], b[3];
-    if (!parseVersion(current, a) || !parseVersion(candidate, b)) return false;
-    for (int i = 0; i < 3; ++i) {
-        if (b[i] != a[i]) return b[i] > a[i];
-    }
-    return false;
+uint32_t encodeVersion(const char *text) {
+    uint32_t parts[3];
+    if (!parseVersion(text, parts) || parts[1] > 99 || parts[2] > 99) return 0;
+    return parts[0] * 10000 + parts[1] * 100 + parts[2];
+}
+
+bool shouldInstallFirmware(uint32_t running, uint32_t target, uint32_t targetSecurityVersion, uint32_t securityFloor,
+                           uint32_t failedVersion) {
+    return target != 0 && target != running && target != failedVersion && targetSecurityVersion >= securityFloor;
 }

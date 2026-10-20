@@ -8,6 +8,7 @@
 #include "identity.h"
 #include "measurement.h"
 #include "ota.h"
+#include "ota_version.h"
 #include "protocol.h"
 #include "report_scheduler.h"
 #include "sequence_store.h"
@@ -15,6 +16,7 @@
 #include "tamper_simulator.h"
 #include "tls_identity.h"
 #include "transport.h"
+#include <ArduinoJson.h>
 #include <mbedtls/sha256.h>
 #include <string>
 
@@ -33,8 +35,10 @@ ReportScheduler reportScheduler(sequenceStore, {
 uint32_t nextMeasurementAt = 0;
 uint32_t lastMeasurementAt = 0;
 uint32_t nextEnrollmentAttemptAt = 0;
-uint32_t nextOtaCheckAt = 0;
-bool otaRequested = false;
+uint32_t nextConfigSyncAt = 0;
+bool configSyncRequested = false;
+// On-chain encoding of FIRMWARE_VERSION; 0 when malformed (remote configuration is then disabled).
+const uint32_t runningFirmwareVersion = encodeVersion(Config::firmwareVersion);
 String serialLine;
 String pendingEnrollmentToken;
 Measurement latestMeasurement = {};
@@ -81,6 +85,71 @@ private:
 };
 
 OracleReadingSender readingSender;
+
+// 0 (or out of the contract bounds) restores REPORT_INTERVAL_MS.
+void applyReportInterval(uint32_t remoteSeconds) {
+    const uint64_t effective = ReportTiming::effectiveIntervalSeconds(remoteSeconds, Config::reportIntervalMs / 1000);
+    if (effective == reportScheduler.reportIntervalSeconds()) return;
+    reportScheduler.setReportIntervalSeconds(effective);
+    if (!storeReportIntervalSeconds(effective == remoteSeconds ? remoteSeconds : 0)) {
+        Serial.println("[CONFIG] Unable to persist report interval");
+    }
+    Serial.printf("[REPORT] Interval: %llu s (%s)\n", effective,
+                  effective == remoteSeconds ? "set by distributor" : "firmware default");
+}
+
+// Remote configuration poll over mTLS: reports the running version, applies the on-chain report period and installs
+// the on-chain target firmware. Returns true when the Oracle answered 200.
+bool syncDeviceConfig() {
+    if (runningFirmwareVersion == 0) {
+        Serial.println("[CONFIG] FIRMWARE_VERSION is not major.minor.patch; remote configuration disabled");
+        return false;
+    }
+    if (!connectWiFi()) return false;
+    JsonDocument request;
+    request["runningFirmwareVersion"] = runningFirmwareVersion;
+    String payload;
+    serializeJson(request, payload);
+    String body;
+    const int status = postDeviceConfig(payload, tlsIdentity, body);
+    if (status != 200) {
+        Serial.printf("[CONFIG] Sync failed: %d\n", status);
+        return false;
+    }
+    // The new image reached the Oracle over mTLS: it is healthy enough to keep.
+    if (firmwarePendingVerification()) confirmRunningFirmware();
+
+    JsonDocument config;
+    if (deserializeJson(config, body) != DeserializationError::Ok) {
+        Serial.println("[CONFIG] Invalid configuration response");
+        return true;
+    }
+    applyReportInterval(config["reportIntervalSeconds"] | 0u);
+
+    JsonVariantConst target = config["targetFirmware"];
+    Serial.printf("[CONFIG] Synced: running %u, target %u, report interval %llu s\n", runningFirmwareVersion,
+                  target["version"] | 0u, reportScheduler.reportIntervalSeconds());
+    if (target.isNull()) {
+        Serial.println("[CONFIG] No authorized target firmware assigned");
+        return true;
+    }
+    const uint32_t targetVersion = target["version"] | 0u;
+    const uint32_t targetSecurity = target["securityVersion"] | 0u;
+    if (targetVersion == runningFirmwareVersion) return true;
+    if (targetVersion == failedFirmwareVersion()) {
+        Serial.printf("[OTA] Target %u failed before (rollback or hash mismatch); waiting for a different target\n", targetVersion);
+        return true;
+    }
+    if (!shouldInstallFirmware(runningFirmwareVersion, targetVersion, targetSecurity, otaSecurityFloor(), failedFirmwareVersion())) {
+        Serial.printf("[OTA] Target %u refused: securityVersion %u below anti-rollback floor %u\n",
+                      targetVersion, targetSecurity, otaSecurityFloor());
+        return true;
+    }
+    // The install ends in a restart: keep the energy accumulated since the last periodic checkpoint.
+    if (!reportScheduler.checkpointNow()) Serial.println("[ENERGY] Checkpoint before update failed");
+    installFirmware(targetVersion, target["sha256"] | "");
+    return true;
+}
 
 bool measurementAllowed() {
     return Config::firmwareMode == Config::FirmwareMode::SIMULATION
@@ -150,7 +219,7 @@ void processSerialCommands() {
             continue;
         }
         if (serialLine.length() == 0 && command == 'o') {
-            otaRequested = true;
+            configSyncRequested = true;
             continue;
         }
         if (serialLine.length() == 0 && (command == 't' || command == 'r')) {
@@ -216,7 +285,9 @@ void setup() {
     Serial.begin(115200);
     delay(500);
     Serial.println("[BOOT] ESP32 starting");
-    Serial.printf("[BOOT] Firmware version: %s\n", Config::firmwareVersion);
+    Serial.printf("[BOOT] Firmware version: %s (%u), securityVersion %u\n",
+                  Config::firmwareVersion, runningFirmwareVersion, Config::firmwareSecurityVersion);
+    if (!beginOtaState(runningFirmwareVersion)) Serial.println("[OTA] NVS state unavailable");
     printTamperState();
 
     if (!identity.begin()) {
@@ -247,10 +318,11 @@ void setup() {
         Serial.println("[ENERGY] Unable to restore persisted report state");
         return;
     }
+    applyReportInterval(storedReportIntervalSeconds());
     const ReportState &restored = reportScheduler.state();
     Serial.printf("[ENERGY] Restored counter: %.3f Wh\n", reportScheduler.energyWh());
-    Serial.printf("[REPORT] Interval: %lu s, last report epoch: %llu\n",
-                  static_cast<unsigned long>(Config::reportIntervalMs / 1000), restored.lastReportAtEpoch);
+    Serial.printf("[REPORT] Interval: %llu s, last report epoch: %llu\n",
+                  reportScheduler.reportIntervalSeconds(), restored.lastReportAtEpoch);
     Serial.printf("[TAMPER] Pending notification: %s, confirmed on-chain: %s\n",
                   restored.tamperPending ? "yes" : "no", restored.tamperConfirmed ? "yes" : "no");
 
@@ -276,7 +348,8 @@ void setup() {
     nextMeasurementAt = millis();
     lastMeasurementAt = millis();
     nextEnrollmentAttemptAt = millis();
-    nextOtaCheckAt = millis() + 60000;
+    // Soon after boot (time for NTP), so a freshly installed image is verified well before the rollback timeout.
+    nextConfigSyncAt = millis() + 30000;
 }
 
 void loop() {
@@ -302,17 +375,20 @@ void loop() {
         return;
     }
 
+    if (firmwarePendingVerification() && millis() >= Config::firmwareVerifyTimeoutMs) rollbackRunningFirmware();
+
+    // Runs before the calibration gate so a device in REAL mode can still receive a corrected firmware.
+    if (configSyncRequested || static_cast<int32_t>(millis() - nextConfigSyncAt) >= 0) {
+        configSyncRequested = false;
+        const bool synced = syncDeviceConfig();
+        // While the new image is unverified, retry sooner so the rollback only happens when the Oracle is truly unreachable.
+        nextConfigSyncAt = millis() + (synced || !firmwarePendingVerification() ? Config::configSyncIntervalMs : 30000);
+    }
+
     // Block REAL reading submission until physical calibration has been explicitly validated.
     if (!measurementAllowed()) {
         delay(1000);
         return;
-    }
-
-    if (WiFi.status() == WL_CONNECTED
-        && (otaRequested || static_cast<int32_t>(millis() - nextOtaCheckAt) >= 0)) {
-        otaRequested = false;
-        nextOtaCheckAt = millis() + Config::otaCheckIntervalMs;
-        checkAndApplyOta();
     }
 
     // Communication: a report only when the period is due, a tamper notification is pending, or a retry is due.

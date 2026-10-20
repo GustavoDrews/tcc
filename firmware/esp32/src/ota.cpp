@@ -1,22 +1,35 @@
 #include "ota.h"
 
 #include "config.h"
-#include "ota_version.h"
-#include <ArduinoJson.h>
+#include <Preferences.h>
 #include <Update.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <mbedtls/sha256.h>
+#include <esp_ota_ops.h>
 #include <time.h>
+
+// Arduino core hook: keep a new image in PENDING_VERIFY until the firmware itself confirms it (see main.cpp).
+extern "C" bool verifyRollbackLater() {
+    return true;
+}
 
 namespace {
 constexpr uint32_t ioTimeoutMs = 15000;
-constexpr size_t maxManifestBytes = 1024;
-constexpr char latestPath[] = "/api/firmware/latest";
+Preferences preferences;
+bool stateReady = false;
+// Read once at boot: the image state only changes through confirmRunningFirmware or a reboot.
+bool pendingVerification = false;
+constexpr char securityFloorKey[] = "secFloor";
+constexpr char reportIntervalKey[] = "reportIntv";
+constexpr char attemptKey[] = "attempt";
+constexpr char failedKey[] = "failed";
 
 bool openConnection(WiFiClientSecure &client) {
     client.setCACert(OTA_CA_CERT);
     client.setTimeout(Config::otaTimeoutMs / 1000);
+    // Same shadowing as in transport.cpp: the Stream read timeout must be set separately.
+    static_cast<Stream &>(client).setTimeout(Config::otaTimeoutMs);
     IPAddress address;
     const bool connected = address.fromString(OTA_HOST)
         ? client.connect(address, Config::otaPort, OTA_TLS_SERVER_NAME, OTA_CA_CERT, nullptr, nullptr)
@@ -65,21 +78,18 @@ String toHex(const uint8_t *bytes, size_t length) {
     return out;
 }
 
-bool downloadAndInstall(const char *path, uint32_t expectedSize, const String &expectedSha256) {
+bool downloadAndInstall(uint32_t version, const char *path, const String &expectedSha256) {
     WiFiClientSecure client;
     if (!openConnection(client)) return false;
     int32_t contentLength = -1;
     const int status = sendGet(client, path, contentLength);
-    if (status != 200) {
+    if (status != 200 || contentLength <= 0) {
         Serial.printf("[OTA] Download failed: HTTP %d\n", status);
         client.stop();
         return false;
     }
-    if (contentLength != static_cast<int32_t>(expectedSize)) {
-        Serial.println("[OTA] Download size does not match manifest");
-        client.stop();
-        return false;
-    }
+    const uint32_t expectedSize = static_cast<uint32_t>(contentLength);
+    // Update.begin rejects an image larger than the OTA partition.
     if (!Update.begin(expectedSize)) {
         Serial.printf("[OTA] Update.begin failed: %s\n", Update.errorString());
         client.stop();
@@ -124,74 +134,115 @@ bool downloadAndInstall(const char *path, uint32_t expectedSize, const String &e
         return false;
     }
     if (!toHex(digest, sizeof(digest)).equalsIgnoreCase(expectedSha256)) {
-        Serial.println("[OTA] SHA-256 mismatch; update aborted");
+        Serial.println("[OTA] SHA-256 mismatch with the on-chain firmware hash; update aborted");
         Update.abort();
+        // The on-chain hash of a version never changes: retrying would rewrite the OTA partition every poll.
+        if (stateReady) preferences.putULong(failedKey, version);
+        Serial.printf("[OTA] Version %u will not be retried; publish the correct binary under a new version\n", version);
         return false;
     }
-    Serial.println("[OTA] SHA-256 verified");
+    Serial.println("[OTA] SHA-256 matches the on-chain firmware hash");
     if (!Update.end(true)) {
         Serial.printf("[OTA] Update.end failed: %s\n", Update.errorString());
         return false;
     }
     return true;
 }
+
+bool runningImagePendingVerify() {
+    esp_ota_img_states_t state;
+    return esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK
+        && state == ESP_OTA_IMG_PENDING_VERIFY;
 }
 
-bool checkAndApplyOta() {
-    Serial.printf("[OTA] Current version: %s\n", Config::firmwareVersion);
-    if (WiFi.status() != WL_CONNECTED) {
-        Serial.println("[OTA] Wi-Fi not connected; check skipped");
-        return false;
-    }
-    if (time(nullptr) < Config::minimumValidEpoch) {
-        Serial.println("[OTA] Time is not synchronized; check skipped");
-        return false;
-    }
+void raiseSecurityFloor() {
+    if (!stateReady) return;
+    const uint32_t floor = preferences.getULong(securityFloorKey, 0);
+    if (Config::firmwareSecurityVersion <= floor) return;
+    preferences.putULong(securityFloorKey, Config::firmwareSecurityVersion);
+    Serial.printf("[OTA] Anti-rollback floor raised to securityVersion %u\n", Config::firmwareSecurityVersion);
+}
+}
 
-    String manifestBody;
-    {
-        WiFiClientSecure client;
-        if (!openConnection(client)) return false;
-        int32_t contentLength = -1;
-        const int status = sendGet(client, latestPath, contentLength);
-        if (status != 200 || contentLength <= 0 || contentLength > static_cast<int32_t>(maxManifestBytes)) {
-            Serial.printf("[OTA] Version check failed: HTTP %d\n", status);
-            client.stop();
-            return false;
-        }
-        const uint32_t start = millis();
-        while (manifestBody.length() < static_cast<size_t>(contentLength) && millis() - start < ioTimeoutMs) {
-            if (client.available()) manifestBody += static_cast<char>(client.read());
-            else if (!client.connected()) break;
-            else delay(1);
-        }
-        client.stop();
+bool beginOtaState(uint32_t runningVersion) {
+    pendingVerification = runningImagePendingVerify();
+    stateReady = preferences.begin("ota", false);
+    if (!stateReady) return false;
+    if (pendingVerification) {
+        Serial.println("[OTA] New firmware pending verification; rollback armed until the Oracle is reached");
+        return true;
     }
+    raiseSecurityFloor();
+    const uint32_t attempted = preferences.getULong(attemptKey, 0);
+    if (attempted != 0 && attempted != runningVersion) {
+        preferences.putULong(failedKey, attempted);
+        Serial.printf("[OTA] Version %u was rolled back; it will not be retried (publish a fix under a new version)\n", attempted);
+    }
+    if (attempted != 0) preferences.remove(attemptKey);
+    return true;
+}
 
-    JsonDocument manifest;
-    if (deserializeJson(manifest, manifestBody) != DeserializationError::Ok) {
-        Serial.println("[OTA] Invalid manifest");
-        return false;
-    }
-    const char *version = manifest["version"] | "";
-    const char *downloadUrl = manifest["downloadUrl"] | "";
-    const uint32_t size = manifest["size"] | 0;
-    const String sha256 = manifest["sha256"] | "";
-    if (size == 0 || sha256.length() != 64 || downloadUrl[0] != '/') {
-        Serial.println("[OTA] Manifest missing size, sha256 or downloadUrl");
-        return false;
-    }
-    Serial.printf("[OTA] Available version: %s\n", version);
-    if (!isNewerVersion(Config::firmwareVersion, version)) {
-        Serial.println("[OTA] Firmware is up to date");
-        return false;
-    }
+uint32_t failedFirmwareVersion() {
+    return stateReady ? preferences.getULong(failedKey, 0) : 0;
+}
 
-    Serial.printf("[OTA] Downloading %u bytes\n", size);
-    if (!downloadAndInstall(downloadUrl, size, sha256)) {
+uint32_t otaSecurityFloor() {
+    const uint32_t stored = stateReady ? preferences.getULong(securityFloorKey, 0) : 0;
+    return max(stored, Config::firmwareSecurityVersion);
+}
+
+uint32_t storedReportIntervalSeconds() {
+    return stateReady ? preferences.getULong(reportIntervalKey, 0) : 0;
+}
+
+bool storeReportIntervalSeconds(uint32_t seconds) {
+    return stateReady && preferences.putULong(reportIntervalKey, seconds) == sizeof(uint32_t);
+}
+
+bool firmwarePendingVerification() {
+    return pendingVerification;
+}
+
+void confirmRunningFirmware() {
+    if (esp_ota_mark_app_valid_cancel_rollback() != ESP_OK) {
+        Serial.println("[OTA] Unable to mark firmware valid");
+        return;
+    }
+    pendingVerification = false;
+    Serial.println("[OTA] Firmware verified; rollback cancelled");
+    raiseSecurityFloor();
+    if (stateReady) preferences.remove(attemptKey);
+}
+
+void rollbackRunningFirmware() {
+    Serial.println("[OTA] Firmware not verified in time; rolling back to the previous image");
+    Serial.flush();
+    esp_ota_mark_app_invalid_rollback_and_reboot();
+    // Only reached when there is no previous valid image to return to: keep this one instead of retrying forever.
+    Serial.println("[OTA] Rollback unavailable; keeping current firmware");
+    esp_ota_mark_app_valid_cancel_rollback();
+    pendingVerification = false;
+}
+
+bool installFirmware(uint32_t version, const char *expectedSha256Hex) {
+    const String sha256 = expectedSha256Hex == nullptr ? String() : String(expectedSha256Hex);
+    if (sha256.length() != 64) {
+        Serial.println("[OTA] Target firmware hash is missing or malformed");
+        return false;
+    }
+    if (WiFi.status() != WL_CONNECTED || time(nullptr) < Config::minimumValidEpoch) {
+        Serial.println("[OTA] Wi-Fi or time unavailable; update skipped");
+        return false;
+    }
+    char path[32];
+    snprintf(path, sizeof(path), "/firmware/%u.bin", version);
+    Serial.printf("[OTA] Installing version %u (running %s)\n", version, Config::firmwareVersion);
+    if (!downloadAndInstall(version, path, sha256)) {
         Serial.println("[OTA] Update failed; keeping current firmware");
         return false;
     }
+    // Checked on the next boot of the previous image: if it is running again, this version was rolled back.
+    if (stateReady) preferences.putULong(attemptKey, version);
     Serial.println("[OTA] Update installed; restarting");
     Serial.flush();
     delay(200);
