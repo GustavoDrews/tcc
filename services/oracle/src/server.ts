@@ -21,7 +21,13 @@ import { storeEnrollmentCsr, verifyEnrollmentCsr } from "./enrollment-csr.js";
 import { EnrollmentTokenStore } from "./enrollment-tokens.js";
 import { verifyEnrollmentProof } from "./enrollment.js";
 import type { DeviceConfigResponse, ErrorResponse, OracleConfig, ReadingResponse, ValidatedEnrollment } from "./types.js";
-import { validateDeviceConfigPayload, validateEnrollmentPayload, validateReadingPayload, ValidationError } from "./validation.js";
+import {
+    DEVICE_ID_PATTERN,
+    validateDeviceConfigPayload,
+    validateEnrollmentPayload,
+    validateReadingPayload,
+    ValidationError,
+} from "./validation.js";
 
 // Limite do corpo das requisições; o maior payload legítimo é o enrollment com CSR (até 8 KiB).
 const maxBodyBytes = 32 * 1024;
@@ -310,7 +316,7 @@ export async function startServer() {
 
 /**
  * Extrai o `deviceId` do único URI SAN `urn:tcc:device:<id>` do certificado de cliente já validado pelo TLS.
- * O formato aceito aqui é mais restrito que o de `encodeDeviceId` (ver `docs/seguranca.md`).
+ * Usa o mesmo `DEVICE_ID_PATTERN` do enrollment e do corpo das leituras.
  * @throws ValidationError se não houver mTLS autorizado ou o SAN for inválido.
  */
 function getAuthenticatedDeviceId(request: IncomingMessage): string {
@@ -330,7 +336,7 @@ function getAuthenticatedDeviceId(request: IncomingMessage): string {
     }
 
     const deviceId = uriSans[0].slice("urn:tcc:device:".length);
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(deviceId)) {
+    if (!DEVICE_ID_PATTERN.test(deviceId)) {
         throw new ValidationError("client certificate device identity is invalid");
     }
     return deviceId;

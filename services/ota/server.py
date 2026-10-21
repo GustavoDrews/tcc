@@ -20,6 +20,9 @@ ROOT = Path(__file__).resolve().parent
 FIRMWARE_DIR = Path(os.environ.get("OTA_FIRMWARE_DIR", ROOT / "firmware")).resolve()
 CERT_DIR = Path(os.environ.get("OTA_CERT_DIR", ROOT / "certs")).resolve()
 CHUNK = 4096  # bytes por escrita no socket durante o download
+# Caracteres de controle C0, DEL e C1 viram \xNN no log (mesmas faixas da biblioteca padrão, sem depender do
+# atributo privado dela): o caminho requisitado é dado não confiável e não pode injetar sequências de terminal.
+_CONTROL_ESCAPES = str.maketrans({c: f"\\x{c:02x}" for c in [*range(0x20), *range(0x7F, 0xA0)]})
 # Número de versão on-chain (major * 10000 + minor * 100 + patch); só dígitos, então não há path traversal.
 FIRMWARE_PATH = re.compile(r"/firmware/(\d{1,9})\.bin")
 
@@ -61,9 +64,10 @@ class Handler(BaseHTTPRequestHandler):
             sys.stderr.write(f"[OTA] {self.address_string()} download failed: {error}\n")
 
     def log_message(self, fmt, *args):
-        # Substitui o log padrão para usar o prefixo [OTA]; ao contrário do original, não escapa caracteres de
-        # controle do caminho requisitado (ver docs/seguranca.md).
-        sys.stderr.write(f"[OTA] {self.address_string()} {fmt % args}\n")
+        # Substitui o log padrão para usar o prefixo [OTA]. A mensagem é sanitizada antes de gravar; só o \n final,
+        # adicionado aqui, encerra a linha.
+        message = (fmt % args).translate(_CONTROL_ESCAPES)
+        sys.stderr.write(f"[OTA] {self.address_string()} {message}\n")
 
 
 def create_server(host, port, cert=None, key=None):

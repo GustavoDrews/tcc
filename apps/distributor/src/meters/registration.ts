@@ -25,6 +25,10 @@ function validateBytes32Text(value: string, label: string): string | undefined {
   return undefined;
 }
 
+// Mesmo formato exigido pelo Oracle (DEVICE_ID_PATTERN em services/oracle/src/validation.ts): um ID fora dele seria
+// recusado no enrollment e no certificado mTLS do medidor.
+const DEVICE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/;
+
 export function encodeBytes32(value: string): Hex {
   return stringToHex(value.trim(), { size: 32 });
 }
@@ -33,7 +37,9 @@ export function validateIdentification(draft: RegistrationDraft, registeredDevic
   const errors: DraftErrors = {};
   const deviceIdError = validateBytes32Text(draft.deviceId, "o ID do dispositivo");
   if (deviceIdError) errors.deviceId = deviceIdError;
-  else if (registeredDeviceIds.some((id) => id.toLowerCase() === encodeBytes32(draft.deviceId).toLowerCase())) {
+  else if (!DEVICE_ID_PATTERN.test(draft.deviceId.trim())) {
+    errors.deviceId = "Use de 1 a 32 caracteres: letras, números, ponto, hífen ou sublinhado, começando por letra ou número.";
+  } else if (registeredDeviceIds.some((id) => id.toLowerCase() === encodeBytes32(draft.deviceId).toLowerCase())) {
     errors.deviceId = "Já existe um medidor com este ID de dispositivo.";
   }
   const identityError = validateBytes32Text(draft.deviceIdentity, "a identidade do dispositivo");

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { validateDeviceConfigPayload, validateReadingPayload, ValidationError } from "../src/validation.js";
+import {
+    validateDeviceConfigPayload,
+    validateEnrollmentPayload,
+    validateReadingPayload,
+    ValidationError,
+} from "../src/validation.js";
 
 const validPayload = {
     meterId: 1,
@@ -76,5 +81,29 @@ describe("validateDeviceConfigPayload", () => {
         for (const payload of [{}, { runningFirmwareVersion: 0 }, { runningFirmwareVersion: -1 }, { runningFirmwareVersion: 1.5 }, { runningFirmwareVersion: "v1" }, [], null]) {
             expect(() => validateDeviceConfigPayload(payload)).toThrow(ValidationError);
         }
+    });
+});
+
+// Mesma lista usada em apps/distributor/src/meters/meters.test.ts: Oracle e Distributor aplicam o mesmo formato.
+const validDeviceIds = ["ESP32-001", "a.b_c-1", "A".repeat(32)];
+const invalidDeviceIds = ["", "A".repeat(33), "ESP 001", "medidor-ç", "-ESP", ".ESP", "_ESP"];
+
+const enrollmentPayload = {
+    meterId: 1,
+    publicKey: `0x${"11".repeat(32)}`,
+    enrollmentToken: "ab".repeat(32),
+    proof: `0x${"00".repeat(64)}`,
+    tlsCsr: "-----BEGIN CERTIFICATE REQUEST-----\npublic csr bytes\n-----END CERTIFICATE REQUEST-----",
+};
+
+describe("deviceId format (B6)", () => {
+    it.each(validDeviceIds)("accepts %s in readings and enrollment", (deviceId) => {
+        expect(validateReadingPayload({ ...validPayload, deviceId }).deviceId).toBe(deviceId);
+        expect(validateEnrollmentPayload({ ...enrollmentPayload, deviceId }).deviceId).toBe(deviceId);
+    });
+
+    it.each(invalidDeviceIds)("rejects %j in readings and enrollment", (deviceId) => {
+        expect(() => validateReadingPayload({ ...validPayload, deviceId })).toThrow(ValidationError);
+        expect(() => validateEnrollmentPayload({ ...enrollmentPayload, deviceId })).toThrow(ValidationError);
     });
 });

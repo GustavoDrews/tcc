@@ -80,6 +80,8 @@ Tokens de enrollment são credenciais temporárias de bootstrap, não um registr
 
 Campos numéricos da leitura podem ser inteiros seguros em JSON ou strings decimais. Strings decimais são recomendadas para valores que podem exceder o intervalo seguro de inteiros do JavaScript.
 
+Formato do `deviceId` (`DEVICE_ID_PATTERN` em `src/validation.ts`): 1 a 32 caracteres ASCII entre letras, dígitos, `.`, `_` e `-`, começando por letra ou dígito. O mesmo formato vale no enrollment, no corpo das leituras e no URI SAN `urn:tcc:device:<deviceId>` do certificado; um ID fora dele é recusado com 422 já no enrollment, sem consumir o token nem enviar transação.
+
 A requisição inclui `meterId`; o Oracle verifica que o `deviceId` apresentado corresponde ao valor `bytes32` on-chain do medidor. Um device ID é um rótulo, não um autenticador: leituras só são aceitas quando sua assinatura Ed25519 verifica contra a chave pública on-chain e o medidor está ativo e provisionado.
 
 `ORACLE_PORT` é o listener de leituras e exige um certificado de cliente confiável em cada conexão. `ORACLE_ENROLLMENT_PORT` é um listener HTTPS de bootstrap distinto, autenticado pelo servidor, restrito a `/enrollment`; ele não aceita leituras. Use valores de porta distintos.
@@ -313,4 +315,4 @@ O TLS autentica o servidor Oracle e protege confidencialidade/integridade de tra
 
 Server CA e Client CA são domínios de confiança separados. O runtime do Oracle recebe apenas o certificado público da Client CA; sua private key fica com o assinador administrativo. A private key TLS é distinta da Ed25519 e persiste na NVS do ESP32. A NVS não é protegida por hardware: extração física de qualquer private key do dispositivo, firmware malicioso, Secure Boot ativo, Flash Encryption, assinatura do binário OTA e anti-rollback em eFuse, secure element, revogação de certificados de cliente (não há CRL), rotação automatizada e PKI industrial permanecem fora do escopo. O mTLS não protege chaves em repouso.
 
-Outras limitações conhecidas desta implementação (detalhes em [`docs/seguranca.md`](../../docs/seguranca.md)): mensagens de erro, inclusive do viem, voltam ao cliente; `/device-config` mantém o lock do dispositivo enquanto aguarda o recibo de `reportRunningFirmware`; o enrollment aceita `deviceId` UTF-8 de até 32 bytes, mas o listener de leituras só aceita `[A-Za-z0-9._-]`; o lock por dispositivo vale apenas dentro de um processo (uma única instância do Oracle).
+Outras limitações conhecidas desta implementação (detalhes em [`docs/seguranca.md`](../../docs/seguranca.md)): mensagens de erro, inclusive do viem, voltam ao cliente; `/device-config` mantém o lock do dispositivo enquanto aguarda o recibo de `reportRunningFirmware`; o lock por dispositivo vale apenas dentro de um processo (uma única instância do Oracle).
