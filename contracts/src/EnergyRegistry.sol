@@ -217,6 +217,9 @@ contract EnergyRegistry {
     mapping(uint256 => uint256) public runningFirmwareVersion;
     mapping(uint256 => FirmwareProposal) private firmwareProposals;
     mapping(uint256 => IntervalProposal) private intervalProposals;
+    // Maior endReadingIndex já cobrado por medidor (0 sem cobranças). Uma cobrança que começa nesse índice ou
+    // depois dele não pode se sobrepor a nenhuma outra, o que dispensa a varredura no faturamento normal.
+    mapping(uint256 => uint256) private billedUntilReadingIndex;
 
     /// @notice Medidor registrado pelo owner.
     event MeterRegistered(uint256 indexed meterId, bytes32 indexed deviceId, bytes32 deviceIdentity);
@@ -452,8 +455,9 @@ contract EnergyRegistry {
     }
 
     /// @notice Cria uma cobrança pelo consumo entre duas leituras do medidor.
-    /// @dev Consumo = `energyWh(fim) − energyWh(início)`. A deduplicação considera só o par exato de índices;
-    ///      intervalos sobrepostos não são rejeitados (ver `docs/seguranca.md`).
+    /// @dev Consumo = `energyWh(fim) − energyWh(início)`. O intervalo [início, fim) não pode se sobrepor a nenhuma
+    ///      cobrança anterior do mesmo medidor (`BillAlreadyExists`); intervalos adjacentes e fora de ordem são
+    ///      aceitos.
     /// @param meterId Medidor com cliente associado.
     /// @param startReadingIndex Índice da leitura inicial.
     /// @param endReadingIndex Índice da leitura final (maior que o inicial e existente).
@@ -476,6 +480,7 @@ contract EnergyRegistry {
         Bill memory bill = _buildBill(meterId, startReadingIndex, endReadingIndex, dueDate);
         bytes32 periodKey = keccak256(abi.encode(meterId, startReadingIndex, endReadingIndex));
         if (billedReadingPeriods[periodKey]) revert BillAlreadyExists();
+        _revertIfPeriodOverlaps(meterId, startReadingIndex, endReadingIndex);
         if (bill.consumptionWh > type(uint256).max / bill.tariffWeiPerWh) {
             revert BillAmountOverflow();
         }
@@ -487,6 +492,7 @@ contract EnergyRegistry {
         billedReadingPeriods[periodKey] = true;
         billIdsForMeter[meterId].push(billId);
         billIdsForCustomer[bill.customer].push(billId);
+        if (endReadingIndex > billedUntilReadingIndex[meterId]) billedUntilReadingIndex[meterId] = endReadingIndex;
 
         emit BillCreated(
             billId,
@@ -499,6 +505,27 @@ contract EnergyRegistry {
             bill.amountWei,
             dueDate
         );
+    }
+
+    /// @dev Reverte com `BillAlreadyExists` se [startReadingIndex, endReadingIndex) se sobrepõe a qualquer cobrança
+    ///      já criada para o medidor. Uma cobrança cobra os segmentos de consumo entre as leituras de início e fim,
+    ///      então dois intervalos semiabertos [s, e) se sobrepõem quando start < e && s < end; intervalos
+    ///      adjacentes (o fim de um é o início do outro) compartilham só a leitura de fronteira e são aceitos.
+    ///      Caminho comum (cobrança depois de tudo o que já foi cobrado): custo constante, sem varredura. Só o
+    ///      preenchimento de uma lacuna anterior percorre as cobranças do medidor. Pagas ou não, todas contam: o que
+    ///      importa é o consumo já cobrado.
+    function _revertIfPeriodOverlaps(uint256 meterId, uint256 startReadingIndex, uint256 endReadingIndex) private view {
+        // Toda cobrança existente termina em billedUntilReadingIndex ou antes; começar ali é sempre adjacente ou posterior.
+        if (startReadingIndex >= billedUntilReadingIndex[meterId]) return;
+        uint256[] storage meterBillIds = billIdsForMeter[meterId];
+        // Comprimento lido uma vez: evita um SLOAD por iteração (~100 de gás por cobrança, medido).
+        uint256 billCount = meterBillIds.length;
+        for (uint256 i = 0; i < billCount; i++) {
+            Bill storage existing = bills[meterBillIds[i]];
+            if (startReadingIndex < existing.endReadingIndex && existing.startReadingIndex < endReadingIndex) {
+                revert BillAlreadyExists();
+            }
+        }
     }
 
     /// @dev Monta a cobrança a partir das leituras e do estado atual, sem gravar nada.

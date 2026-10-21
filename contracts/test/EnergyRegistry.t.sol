@@ -625,6 +625,194 @@ contract EnergyRegistryTest is Test {
         if (valid) assertEq(registry.reportIntervalSeconds(meterId), intervalSeconds);
     }
 
+    // ---- Não sobreposição de cobranças (B1) ----
+    // Uma cobrança (início, fim) cobra os segmentos de consumo entre as leituras de índice início e fim, ou seja,
+    // o intervalo semiaberto [início, fim). Intervalos adjacentes compartilham só a leitura de fronteira.
+
+    function _recordReadingFor(uint256 targetMeterId, uint256 energyWh, uint256 timestamp) private {
+        uint256 sequence = registry.getReadingCount(targetMeterId) + 1;
+        bytes32 dataHash = registry.computeDataHash(
+            targetMeterId, timestamp, 220000, 1000, 220000000, energyWh, 1000, sequence, false
+        );
+        vm.prank(oracle);
+        registry.recordReading(
+            targetMeterId, timestamp, 220000, 1000, 220000000, energyWh, 1000, sequence, false, dataHash
+        );
+    }
+
+    /// @dev Cliente, tarifa e `count` leituras com contador crescente (100 Wh por segmento) no medidor informado.
+    function _prepareBillableReadings(uint256 targetMeterId, uint256 count) private returns (uint256 dueDate) {
+        registry.setMeterCustomer(targetMeterId, customer);
+        registry.setTariff(TARIFF_WEI_PER_WH);
+        for (uint256 i = 0; i < count; i++) {
+            _recordReadingFor(targetMeterId, 1000 + i * 100, block.timestamp + 1 + i);
+        }
+        dueDate = block.timestamp + 1 days;
+    }
+
+    function _expectOverlapRejected(uint256 start, uint256 end, uint256 dueDate) private {
+        vm.expectRevert(EnergyRegistry.BillAlreadyExists.selector);
+        registry.createBill(meterId, start, end, dueDate);
+    }
+
+    function test_BillOverlapRejectsExactDuplicate() public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 5);
+        registry.createBill(meterId, 0, 2, dueDate);
+        _expectOverlapRejected(0, 2, dueDate);
+    }
+
+    function test_BillOverlapRejectsPartialOverlap() public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 5);
+        registry.createBill(meterId, 0, 2, dueDate);
+        _expectOverlapRejected(1, 3, dueDate);
+    }
+
+    function test_BillOverlapRejectsOverlapAtStart() public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 5);
+        registry.createBill(meterId, 2, 4, dueDate);
+        // Começa antes do período existente e termina dentro dele.
+        _expectOverlapRejected(1, 3, dueDate);
+    }
+
+    function test_BillOverlapRejectsOverlapAtEnd() public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 5);
+        registry.createBill(meterId, 1, 3, dueDate);
+        // Começa dentro do período existente e termina depois dele.
+        _expectOverlapRejected(2, 4, dueDate);
+    }
+
+    function test_BillOverlapRejectsEnclosingPeriod() public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 5);
+        registry.createBill(meterId, 1, 2, dueDate);
+        _expectOverlapRejected(0, 3, dueDate);
+    }
+
+    function test_BillOverlapRejectsContainedPeriod() public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 5);
+        registry.createBill(meterId, 0, 4, dueDate);
+        _expectOverlapRejected(1, 2, dueDate);
+    }
+
+    function test_BillOverlapAllowsAdjacentAndOutOfOrderPeriods() public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 6);
+        // Fora de ordem: o período posterior é cobrado antes, deixando uma lacuna em (2, 3).
+        uint256 later = registry.createBill(meterId, 3, 5, dueDate);
+        uint256 earlier = registry.createBill(meterId, 0, 2, dueDate);
+        // A lacuna é adjacente aos dois períodos (compartilha só as leituras 2 e 3) e continua faturável.
+        uint256 gap = registry.createBill(meterId, 2, 3, dueDate);
+
+        assertEq(registry.getBill(later).consumptionWh, 200);
+        assertEq(registry.getBill(earlier).consumptionWh, 200);
+        assertEq(registry.getBill(gap).consumptionWh, 100);
+        // Os três cobrem exatamente o consumo total, sem sobra nem duplicidade.
+        assertEq(registry.getReading(meterId, 5).energyWh - registry.getReading(meterId, 0).energyWh, 500);
+    }
+
+    function test_BillOverlapIsScopedPerMeter() public {
+        uint256 secondMeterId = registry.registerMeter(bytes32("ESP-002"), bytes32("identity-002"));
+        registry.setMeterFirmware(secondMeterId, 1);
+        uint256 dueDate = _prepareBillableReadings(meterId, 3);
+        _prepareBillableReadings(secondMeterId, 3);
+
+        registry.createBill(meterId, 0, 2, dueDate);
+        uint256 otherMeterBill = registry.createBill(secondMeterId, 0, 2, dueDate);
+        assertEq(registry.getBill(otherMeterBill).meterId, secondMeterId);
+        _expectOverlapRejected(0, 2, dueDate);
+    }
+
+    function test_BillOverlapSurvivesTariffAndCustomerChanges() public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 5);
+        registry.createBill(meterId, 0, 2, dueDate);
+
+        // O consumo já cobrado continua cobrado mesmo com nova tarifa e novo cliente.
+        registry.setTariff(TARIFF_WEI_PER_WH * 2);
+        registry.setMeterCustomer(meterId, stranger);
+        _expectOverlapRejected(1, 3, dueDate);
+
+        uint256 billId = registry.createBill(meterId, 2, 4, dueDate);
+        EnergyRegistry.Bill memory bill = registry.getBill(billId);
+        assertEq(bill.customer, stranger);
+        assertEq(bill.tariffWeiPerWh, TARIFF_WEI_PER_WH * 2);
+    }
+
+    function test_BillOverlapRejectionLeavesStateUnchanged() public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 5);
+        registry.createBill(meterId, 0, 2, dueDate);
+        uint256 nextBillIdBefore = registry.nextBillId();
+
+        _expectOverlapRejected(1, 3, dueDate);
+
+        assertEq(registry.nextBillId(), nextBillIdBefore);
+        assertEq(registry.getBillIdsForMeter(meterId).length, 1);
+        assertEq(registry.getBillIdsForCustomer(customer).length, 1);
+        // O intervalo rejeitado não ficou marcado: depois do período existente, (2, 3) é aceito normalmente.
+        registry.createBill(meterId, 2, 3, dueDate);
+        assertEq(registry.getBillIdsForMeter(meterId).length, 2);
+    }
+
+    function testFuzz_BillOverlapRule(uint256 a, uint256 b, uint256 c, uint256 d) public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 6);
+        a = bound(a, 0, 4);
+        b = bound(b, a + 1, 5);
+        c = bound(c, 0, 4);
+        d = bound(d, c + 1, 5);
+        registry.createBill(meterId, a, b, dueDate);
+
+        bool overlaps = c < b && a < d;
+        if (overlaps) vm.expectRevert(EnergyRegistry.BillAlreadyExists.selector);
+        registry.createBill(meterId, c, d, dueDate);
+        assertEq(registry.getBillIdsForMeter(meterId).length, overlaps ? 1 : 2);
+    }
+
+    function test_BillOverlapGapFillAfterAppendsIsStillChecked() public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 8);
+        registry.createBill(meterId, 2, 4, dueDate);
+        registry.createBill(meterId, 4, 6, dueDate);
+
+        // Começa antes do maior índice já cobrado (6): passa pela varredura e esbarra em (2, 4).
+        _expectOverlapRejected(0, 3, dueDate);
+        // A lacuna (0, 2) é legítima.
+        registry.createBill(meterId, 0, 2, dueDate);
+        // Preencher a lacuna não reduz o ponteiro: (5, 7) ainda se sobrepõe a (4, 6).
+        _expectOverlapRejected(5, 7, dueDate);
+        // Depois de tudo o que já foi cobrado: aceito sem varredura.
+        registry.createBill(meterId, 6, 7, dueDate);
+        assertEq(registry.getBillIdsForMeter(meterId).length, 4);
+    }
+
+    function test_BillOverlapCountsPaidBills() public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 5);
+        uint256 billId = registry.createBill(meterId, 1, 3, dueDate);
+        uint256 amountWei = registry.getBill(billId).amountWei;
+        vm.deal(customer, amountWei);
+        vm.prank(customer);
+        registry.payBill{value: amountWei}(billId);
+        assertTrue(registry.getBill(billId).paid);
+
+        // Consumo já pago não pode ser cobrado de novo, nem parcialmente.
+        _expectOverlapRejected(0, 2, dueDate);
+        _expectOverlapRejected(2, 4, dueDate);
+    }
+
+    function testFuzz_BillOverlapRuleThreeBillsAnyOrder(uint256[6] memory bounds) public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 8);
+        uint256[3] memory starts;
+        uint256[3] memory ends;
+        bool[3] memory accepted;
+        for (uint256 k = 0; k < 3; k++) {
+            starts[k] = bound(bounds[2 * k], 0, 6);
+            ends[k] = bound(bounds[2 * k + 1], starts[k] + 1, 7);
+            // Modelo de referência: aceita só se não se sobrepõe a nenhuma cobrança aceita antes.
+            bool overlaps = false;
+            for (uint256 j = 0; j < k; j++) {
+                if (accepted[j] && starts[k] < ends[j] && starts[j] < ends[k]) overlaps = true;
+            }
+            if (overlaps) vm.expectRevert(EnergyRegistry.BillAlreadyExists.selector);
+            registry.createBill(meterId, starts[k], ends[k], dueDate);
+            accepted[k] = !overlaps;
+        }
+    }
+
     // ---- Consentimento do cliente ----
 
     function _registerAuthorized(uint256 version, uint256 securityVersion) private {

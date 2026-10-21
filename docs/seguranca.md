@@ -1,6 +1,6 @@
 # Segurança: postura atual, achados e pendências
 
-Revisão estática e documental feita em 2026-10-20 sobre a `v0.20.0`. Este documento **não** declara o sistema seguro ou pronto para produção: ele registra o que está protegido, o que não está e os defeitos encontrados, com a correção proposta. Nenhum dos defeitos abaixo foi corrigido nesta revisão. Cada correção muda comportamento, e algumas mudam a interface ou exigem reimplantar o contrato, então dependem de aprovação explícita.
+Revisão estática e documental feita em 2026-10-20 sobre a `v0.20.0`. Este documento **não** declara o sistema seguro ou pronto para produção: ele registra o que está protegido, o que não está e os defeitos encontrados, com a correção proposta. Nenhum dos defeitos abaixo foi corrigido na revisão inicial. Cada correção muda comportamento, e algumas mudam a interface ou exigem reimplantar o contrato, então dependem de aprovação explícita. Depois da revisão, só o B1 foi corrigido (ver abaixo).
 
 ## 1. Postura atual
 
@@ -30,14 +30,16 @@ Pontos verificados no código e considerados adequados:
 
 Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de dados ou disponibilidade em condição realista; **Baixa** = defesa em profundidade ou cenário improvável; **Info** = observação.
 
-### B1 — Cobranças sobrepostas (Alta)
+### B1 — Cobranças sobrepostas (Alta) — corrigido no código-fonte, **não implantado na VPS**
 
 - **Onde:** `contracts/src/EnergyRegistry.sol`, `_createBill`.
-- **Problema:** a deduplicação usa a chave `keccak256(meterId, início, fim)`. Intervalos diferentes que se sobrepõem, por exemplo `(0, 2)` e `(1, 3)` ou `(0, 1)` e `(0, 2)`, são aceitos, e o mesmo consumo pode ser cobrado duas vezes.
-- **Mitigação atual:** só a interface. O faturamento em lote do Distributor parte do fim da última cobrança, mas o contrato (a autoridade final) não impõe a regra.
-- **Correção proposta:** guardar por medidor o último índice faturado (`lastBilledReadingIndex[meterId]`) e exigir `startReadingIndex >= lastBilledReadingIndex[meterId]`; ou, se cobranças fora de ordem forem um requisito, verificar sobreposição contra os intervalos já cobrados.
-- **Testes necessários:** Foundry com intervalos sobrepostos (parcial, contido, idêntico) rejeitados e com intervalos consecutivos aceitos; ajuste do Seed e do `DemoScenario`; integração do Distributor.
-- **Compatibilidade:** muda comportamento e, se surgir erro novo, a ABI. Exige `npm run generate --prefix packages/abi`, ajuste das mensagens no Distributor e reimplantação do contrato na VPS (migração deliberada; ver `docs/leitura-consolidada.md` §7).
+- **Problema (original):** a deduplicação usava só a chave `keccak256(meterId, início, fim)`. Intervalos diferentes que se sobrepõem, por exemplo `(0, 2)` e `(1, 3)` ou `(0, 1)` e `(0, 2)`, eram aceitos, e o mesmo consumo podia ser cobrado duas vezes.
+- **Correção aplicada:** a nova função privada `_revertIfPeriodOverlaps` percorre `billIdsForMeter[meterId]` antes de qualquer escrita e reverte com o erro já existente `BillAlreadyExists` quando `start < existente.end && existente.start < end`. Uma cobrança cobre os segmentos de consumo entre as leituras de início e fim, ou seja, o intervalo semiaberto `[início, fim)`. Por isso continuam aceitos os intervalos adjacentes, como `(0, 2)` seguido de `(2, 4)`, e o faturamento fora de ordem. O escopo é por medidor; troca de cliente ou de tarifa não libera consumo já cobrado. A deduplicação exata (`billedReadingPeriods`) foi mantida.
+- **Testes:** 10 testes e 1 fuzz em `contracts/test/EnergyRegistry.t.sol` (seção "Não sobreposição de cobranças"), cobrindo duplicado, sobreposição parcial, pelo início, pelo fim, abrangente e contido, adjacência e fora de ordem, medidores distintos, troca de tarifa/cliente e estado inalterado após o revert. Os casos de sobreposição falhavam na implementação anterior ("next call did not revert").
+- **Compatibilidade:** ABI inalterada (sem erro novo). Uma variável privada nova no fim do armazenamento, `billedUntilReadingIndex` (slot 20); os 20 slots anteriores não mudam. O bytecode muda e, como o contrato não é atualizável, a correção só vale num contrato novo.
+- **Custo:** `billedUntilReadingIndex[meterId]` guarda o maior índice já cobrado. Uma cobrança que começa nele ou depois (o faturamento normal e em lote) não pode sobrepor nada e dispensa a varredura: custo constante de ~403 mil de gás de execução, medido em Foundry (solc 0.8.35, otimizador 200 runs, armazenamento frio) com 1, 10, 50, 100 e 500 cobranças anteriores (403.229 a 403.283), contra ~398 mil antes da correção. Só o preenchimento de uma lacuna anterior e a rejeição de uma sobreposição dentro do trecho já cobrado ainda percorrem as cobranças do medidor (~6,7 mil por cobrança; 1.054.871 com 100 e 3.726.084 com 500). Pagas ou não, todas as cobranças contam: ignorar as pagas permitiria cobrar de novo consumo já pago.
+- **Se lacunas antigas ficarem frequentes:** a próxima etapa seria uma lista ordenada por início com dica do chamador (custo constante também nas lacunas; exige parâmetro novo em `createBill`, ou seja, mudança de ABI).
+- **Implantação:** o contrato não é atualizável. O ambiente local recebe a correção no próximo `./docker/scripts/up.sh`. **O contrato da VPS continua sem a correção** até uma reimplantação deliberada e autorizada (`vps-up.sh --fresh`, que apaga o estado da chain; ver `docs/leitura-consolidada.md` §7).
 
 ### B2 — Falha transitória de RPC tratada como rejeição definitiva (Baixa)
 
@@ -125,5 +127,5 @@ A `v0.20.0` mudou a interface pública do `EnergyRegistry` e foi integrada à `m
 
 1. **B3 e B2** (só Oracle, sem impacto em contrato ou ABI; exigem testes novos).
 2. **B6 e B9** (validação e log; triviais).
-3. **B1 e B4** (contrato) juntos, numa versão planejada com migração da VPS.
+3. **B4** (contrato), na mesma migração planejada da VPS que levar a correção do B1.
 4. **B7** (firmware, com validação em bancada) e **B8** (build Secure Boot).
