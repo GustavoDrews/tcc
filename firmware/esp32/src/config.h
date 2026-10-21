@@ -40,6 +40,11 @@
 #define OTA_TLS_SERVER_NAME "ota.local"
 #endif
 
+// ID do medidor on-chain; sobrescreva em secrets.h quando o ambiente cadastrar outro.
+#ifndef METER_ID
+#define METER_ID 1
+#endif
+
 #ifndef WIFI_SSID
 #define WIFI_SSID "CHANGE_ME"
 #endif
@@ -86,7 +91,7 @@ enum class FirmwareMode {
 };
 
 constexpr char deviceId[] = "ESP32-001";
-constexpr uint64_t meterId = 1;
+constexpr uint64_t meterId = METER_ID;
 // Aquisição local: a energia é acumulada a cada medição, independentemente do período de envio.
 constexpr uint32_t measurementIntervalMs = 10000;
 constexpr uint32_t reportIntervalMs = REPORT_INTERVAL_MS;
