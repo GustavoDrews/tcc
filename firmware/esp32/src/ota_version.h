@@ -14,3 +14,11 @@ uint32_t encodeVersion(const char *text);
 // failedVersion já foi instalada uma vez e sofreu rollback: tentar de novo entraria em laço instalar -> rollback.
 bool shouldInstallFirmware(uint32_t running, uint32_t target, uint32_t targetSecurityVersion, uint32_t securityFloor,
                            uint32_t failedVersion);
+
+// Espera (s) antes de tentar de novo uma versão cujo download ou gravação falhou `failures` vezes seguidas:
+// 10 min na primeira falha, dobrando a cada nova falha, até 6 h. Evita regravar a flash a cada consulta de 5 min.
+uint32_t otaRetryDelaySeconds(uint32_t failures);
+
+// Verdadeiro se a versão alvo pode ser tentada agora: não é a última com falha transitória (retryVersion),
+// ou o prazo retryAtEpoch já passou.
+bool otaRetryDue(uint32_t target, uint32_t retryVersion, uint32_t retryAtEpoch, uint32_t nowEpoch);

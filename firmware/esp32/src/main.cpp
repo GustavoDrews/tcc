@@ -145,6 +145,10 @@ bool syncDeviceConfig() {
                       targetVersion, targetSecurity, otaSecurityFloor());
         return true;
     }
+    if (!firmwareRetryDue(targetVersion)) {
+        Serial.printf("[OTA] Target %u: retry postponed after a failed download or write\n", targetVersion);
+        return true;
+    }
     // A instalação termina em reinício: preserva a energia acumulada desde o último checkpoint periódico.
     if (!reportScheduler.checkpointNow()) Serial.println("[ENERGY] Checkpoint before update failed");
     installFirmware(targetVersion, target["sha256"] | "");
