@@ -387,8 +387,8 @@ function pendingKey(blockchain: Blockchain, meterId: bigint): string {
 
 /**
  * Lê o medidor on-chain.
- * @throws BlockchainError 422, inclusive em falha de RPC (ver `docs/seguranca.md`: uma falha transitória
- *         deveria ser 502 para o ESP32 reenviar).
+ * @throws BlockchainError 422 quando o contrato reverte (por exemplo `InvalidMeter`); 502 em falha de RPC ou rede,
+ *         que é transitória: o ESP32 reenvia o mesmo payload.
  */
 export async function getDeviceIdentity(
     blockchain: ReturnType<typeof createBlockchain>,
@@ -403,11 +403,11 @@ export async function getDeviceIdentity(
         });
         return meter as MeterState;
     } catch (error) {
-        throw new BlockchainError(`Unable to read meter ${meterId}: ${formatError(error)}`, 422);
+        throw new BlockchainError(`Unable to read meter ${meterId}: ${formatError(error)}`, identityFailureStatus(error));
     }
 }
 
-/** Resolve o medidor pelo `deviceId` do certificado. @throws BlockchainError 422 se não registrado ou em falha de RPC. */
+/** Resolve o medidor pelo `deviceId` do certificado. @throws BlockchainError 422 se não registrado ou em revert; 502 em falha de RPC. */
 export async function getDeviceIdentityByDeviceId(
     blockchain: ReturnType<typeof createBlockchain>,
     deviceId: string,
@@ -424,8 +424,13 @@ export async function getDeviceIdentityByDeviceId(
         return await getDeviceIdentity(blockchain, meterId);
     } catch (error) {
         if (error instanceof BlockchainError) throw error;
-        throw new BlockchainError(`Unable to resolve client certificate device: ${formatError(error)}`, 422);
+        throw new BlockchainError(`Unable to resolve client certificate device: ${formatError(error)}`, identityFailureStatus(error));
     }
+}
+
+// Revert do contrato é resposta definitiva sobre este medidor (422); qualquer outra falha é transitória (502).
+function identityFailureStatus(error: unknown): number {
+    return revertReason(error) === undefined ? 502 : 422;
 }
 
 /** Lê a configuração remota que a distribuidora definiu on-chain para um medidor. */
