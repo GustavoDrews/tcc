@@ -45,7 +45,7 @@ Rede personalizada: RPC `http://127.0.0.1:8545`, Chain ID `31337`, moeda ETH. Im
 ```sh
 docker compose run --rm --no-deps -v "$PWD:/out" --entrypoint cp oracle /certs/ca.crt /out/oracle-ca.crt
 ```
-Enrollment/CSR: `docker compose exec oracle npm run enrollment:create -- --meter-id 1` (o script de assinatura da Client CA continua offline, fora do runtime do Oracle).
+Enrollment/CSR: `docker compose exec oracle node dist/src/enrollment-cli.js --meter-id 1` (a imagem não tem `tsx`, então `npm run enrollment:create` não funciona nela) (o script de assinatura da Client CA continua offline, fora do runtime do Oracle).
 
 ## OTA
 Firmware vem de `services/ota/firmware/<versão>.bin` (gerado por `services/ota/scripts/publish-firmware.py`, montado somente leitura); versão ausente retorna 404. Qual versão cada medidor instala é definido no dApp Distributor ([`docs/ota-remoto.md`](../docs/ota-remoto.md)).
