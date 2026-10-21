@@ -58,13 +58,14 @@ Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de
 - **Testes necessários:** integração com automine desligado: `/device-config` seguido de `/readings` do mesmo dispositivo deve responder dentro do timeout.
 - **Compatibilidade:** só comportamento interno do Oracle.
 
-### B4 — Propostas pendentes sobrevivem à troca de cliente (Baixa)
+### B4 — Propostas pendentes sobrevivem à troca de cliente (Baixa) — corrigido no código e validado por testes, **não implantado na VPS**
 
 - **Onde:** `EnergyRegistry.setMeterCustomer`.
-- **Problema:** ao trocar o cliente de um medidor, as propostas de firmware e de período pendentes continuam valendo, e o novo cliente pode aprovar uma proposta feita no contexto do anterior.
-- **Correção proposta:** apagar `firmwareProposals` e `intervalProposals` (e emitir `MeterProposalsCancelled`) quando o cliente muda.
-- **Testes necessários:** Foundry: proposta → troca de cliente → `NoPendingProposal`.
-- **Compatibilidade:** muda comportamento on-chain; exige reimplantação na VPS.
+- **Problema (original):** ao trocar o cliente de um medidor, as propostas de firmware e de período pendentes continuavam valendo, e o novo cliente podia aprovar uma proposta feita no contexto do anterior.
+- **Correção aplicada:** trocar para um cliente **diferente** apaga as duas propostas pendentes, inclusive uma atualização de segurança, e emite o evento já existente `MeterProposalsCancelled` uma vez, só se havia alguma proposta. A primeira associação e a reatribuição ao mesmo cliente não cancelam nada. O firmware ativo e o período vigente não mudam.
+- **Atualização de segurança:** o cliente novo não herda o aviso dado ao anterior. A distribuidora precisa propor de novo, e o prazo de 7 dias recomeça. Trocas sucessivas de cliente podem adiar a aplicação, mas só o owner troca o cliente (`onlyOwner`), e o owner já pode cancelar qualquer proposta com `cancelMeterProposals` ou simplesmente não propor. A correção não cria poder novo. Risco residual aceito: a distribuidora controla a cadência das próprias atualizações de segurança.
+- **Testes:** 7 testes Foundry na seção "Troca de cliente cancela propostas pendentes (B4)" de `contracts/test/EnergyRegistry.t.sol`. Cobrem as duas propostas, só uma delas, evento único (contado com `vm.recordLogs`), cliente novo e antigo sem poder aprovar, proposta de segurança cancelada inaplicável mesmo após o prazo original, nova proposta com novo prazo, reatribuição ao mesmo cliente sem mudança e firmware/período preservados. Os 4 casos de cancelamento falhavam no código anterior.
+- **Compatibilidade:** ABI e layout de armazenamento inalterados. Isso **não** preserva o estado de um contrato implantado: a correção só vale num contrato novo, que começa vazio. Antes de reimplantar na VPS (junto com o B1), é obrigatório inventariar e arquivar o histórico de leituras, cobranças e pagamentos e registrar a decisão de reinício, com autorização explícita.
 
 ### B5 — Mensagens internas devolvidas ao cliente HTTP (Baixa)
 
@@ -128,5 +129,5 @@ A `v0.20.0` mudou a interface pública do `EnergyRegistry` e foi integrada à `m
 
 1. B1 e B2 já foram corrigidos. O B3 foi aceito como está (atraso e reenvio, sem perda de dados), por decisão do autor.
 2. **B6 e B9** (validação e log; triviais).
-3. **B4** (contrato), na mesma migração planejada da VPS que levar a correção do B1.
+3. **B4** está corrigido no código; vai para a VPS na mesma reimplantação planejada que levar o B1.
 4. **B7** (firmware, com validação em bancada) e **B8** (build Secure Boot).

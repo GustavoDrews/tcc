@@ -165,7 +165,7 @@ registerFirmware(version, hash, securityVersion, description) -> authorizeFirmwa
                        segurança (nível maior): não recusável; enforceMeterFirmware por qualquer conta após 7 dias
 ```
 
-O consentimento do cliente é imposto pelo contrato: com cliente associado, as funções diretas revertem com `CustomerConsentRequired`, e só `customerForMeter[meterId]` decide (`NotMeterCustomer`). Propostas: `getFirmwareProposal`, `getIntervalProposal`; constantes `SECURITY_UPDATE_NOTICE` (7 dias) e `MAX_DESCRIPTION_LENGTH` (160 bytes). Detalhes: [`docs/ota-remoto.md`](../docs/ota-remoto.md#21-governança-e-consentimento-do-cliente).
+O consentimento do cliente é imposto pelo contrato: com cliente associado, as funções diretas revertem com `CustomerConsentRequired`, e só `customerForMeter[meterId]` decide (`NotMeterCustomer`). Trocar o cliente do medidor (`setMeterCustomer`) para outra carteira cancela as propostas pendentes de firmware e de período, inclusive de segurança, cujo aviso de 7 dias recomeça numa nova proposta, e emite `MeterProposalsCancelled` se havia alguma; reatribuir o mesmo cliente não cancela nada. Propostas: `getFirmwareProposal`, `getIntervalProposal`; constantes `SECURITY_UPDATE_NOTICE` (7 dias) e `MAX_DESCRIPTION_LENGTH` (160 bytes). Detalhes: [`docs/ota-remoto.md`](../docs/ota-remoto.md#21-governança-e-consentimento-do-cliente).
 
 O `foundry.toml` liga o otimizador padrão do solc (`optimizer_runs = 200`). Ele não altera o código-fonte e mantém o bytecode (~15 KB) longe do limite EIP-170 de 24.576 bytes.
 

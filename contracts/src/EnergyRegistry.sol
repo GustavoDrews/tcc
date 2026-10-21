@@ -436,12 +436,23 @@ contract EnergyRegistry {
 
     /// @notice Associa (ou substitui) o cliente do medidor.
     /// @dev A partir daqui, firmware e período de envio só mudam por proposta aprovada pelo cliente.
-    ///      Propostas pendentes não são limpas na troca de cliente (ver `docs/seguranca.md`).
+    ///      Trocar para um cliente diferente cancela as propostas pendentes (inclusive de segurança, cujo aviso de
+    ///      7 dias recomeça numa nova proposta) e emite `MeterProposalsCancelled` uma vez, se havia alguma. Firmware
+    ///      ativo e período vigente não mudam; reatribuir o mesmo cliente não cancela nada.
     /// @param meterId Medidor existente.
     /// @param customer Carteira do cliente; não pode ser zero.
     function setMeterCustomer(uint256 meterId, address customer) external onlyOwner {
         _meterOrRevert(meterId);
         if (customer == address(0)) revert ZeroAddress();
+        // Uma proposta feita para o cliente anterior não pode ser decidida pelo novo.
+        if (customer != customerForMeter[meterId]) {
+            bool hadProposal = firmwareProposals[meterId].version != 0 || intervalProposals[meterId].exists;
+            if (hadProposal) {
+                delete firmwareProposals[meterId];
+                delete intervalProposals[meterId];
+                emit MeterProposalsCancelled(meterId);
+            }
+        }
         customerForMeter[meterId] = customer;
         emit CustomerAssigned(meterId, customer);
     }
