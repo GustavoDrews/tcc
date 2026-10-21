@@ -297,9 +297,9 @@ Depois disso, leituras com `tamperDetected = false` são rejeitadas. O sensor f�
 
 `setMeterCustomer(meterId, customer)` associa a carteira do cliente pelo administrador. `setTariff(weiPerWh)` define uma tarifa global inteira em wei/Wh. Cada cobrança registra o cliente e congela a tarifa vigente, além dos índices/timestamps das leituras, consumo Wh, valor wei, vencimento e estado/timestamps de pagamento.
 
-`createBill(meterId, startReadingIndex, endReadingIndex, dueDate)` calcula consumo diretamente das leituras existentes (`energia final - energia inicial`). O índice final deve ser posterior ao inicial, o consumo precisa ser positivo e cada par exato de índices pode ser faturado uma vez por medidor. O contador é persistido na NVS do ESP32 e `recordReading` rejeita decréscimo, então o histórico on-chain é sempre não decrescente.
+`createBill(meterId, startReadingIndex, endReadingIndex, dueDate)` calcula consumo diretamente das leituras existentes (`energia final - energia inicial`). O índice final deve ser posterior ao inicial, o consumo precisa ser positivo e o intervalo não pode se sobrepor a outra cobrança do mesmo medidor (regra abaixo). O contador é persistido na NVS do ESP32 e `recordReading` rejeita decréscimo, então o histórico on-chain é sempre não decrescente.
 
-> **Limitação conhecida:** a deduplicação usa apenas o par exato `(início, fim)`. Intervalos sobrepostos, por exemplo `(0, 2)` e `(1, 3)`, não são rejeitados pelo contrato. O faturamento em lote do dApp Distributor parte do fim da última cobrança (`billing/batch.ts`), mas isso é verificação de UI, não regra on-chain. Análise e correção proposta em [`docs/seguranca.md`](../docs/seguranca.md).
+**Não sobreposição.** Uma cobrança `(início, fim)` cobra os segmentos de consumo entre essas duas leituras, ou seja, o intervalo semiaberto `[início, fim)`. O contrato rejeita com `BillAlreadyExists` qualquer cobrança cujo intervalo se sobreponha ao de outra cobrança do mesmo medidor: duplicada, parcial, que contenha ou que esteja contida em outra. Intervalos adjacentes, como `(0, 2)` e `(2, 4)`, e o faturamento fora de ordem continuam aceitos; medidores diferentes são independentes; a troca de cliente ou de tarifa não libera consumo já cobrado. O contrato guarda o maior índice já cobrado por medidor: uma cobrança que começa nele ou depois (o faturamento normal) tem custo constante; só o preenchimento de uma lacuna anterior percorre as cobranças do medidor. Cobranças pagas também contam, então consumo já pago nunca é cobrado de novo. Essa regra foi adicionada depois da `v0.21.0`: o contrato implantado na VPS só a terá após uma reimplantação autorizada (ver [`docs/seguranca.md`](../docs/seguranca.md), B1).
 
 `getBill`, `getBillIdsForMeter` e `getBillIdsForCustomer` consultam cobranças. `payBill(billId)` exige a carteira associada e o valor exato; marca como paga e transfere ETH diretamente ao `owner` (distribuidora). Uma falha na transferência reverte a operação. Eventos `CustomerAssigned`, `TariffUpdated`, `BillCreated` e `BillPaid` registram as mudanças.
 
@@ -343,6 +343,7 @@ Arquivos: [test/EnergyRegistry.t.sol](test/EnergyRegistry.t.sol) (regras do cont
 - regressão de `securityVersion`;
 - pausa e retomada do contrato;
 - associação cliente-medidor, tarifa, criação/duplicidade de cobranças e pagamentos ETH;
+- não sobreposição de cobranças (duplicado, parcial, abrangente, contido, adjacência, fora de ordem, medidores distintos, troca de tarifa/cliente, estado inalterado e fuzz);
 - contador de energia não decrescente e resumo de consumo por leitura;
 - período de envio, firmware em execução e consentimento do cliente (propostas, aprovação, recusa, atualização de segurança após o aviso).
 
