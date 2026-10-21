@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.13;
 
-import {Test} from "forge-std/Test.sol";
+import {Test, Vm} from "forge-std/Test.sol";
 import {EnergyRegistry} from "../src/EnergyRegistry.sol";
 
 contract EnergyRegistryTest is Test {
@@ -992,5 +992,137 @@ contract EnergyRegistryTest is Test {
         vm.prank(customer);
         vm.expectRevert(EnergyRegistry.NoPendingProposal.selector);
         registry.approveMeterReportInterval(meterId);
+    }
+
+    // ---- Troca de cliente cancela propostas pendentes (B4) ----
+
+    address private constant NEW_CUSTOMER = address(0xFACE);
+    bytes32 private constant PROPOSALS_CANCELLED_TOPIC = keccak256("MeterProposalsCancelled(uint256)");
+
+    /// @dev Troca o cliente e devolve quantas vezes `MeterProposalsCancelled` foi emitido nessa chamada.
+    function _setCustomerCountingCancellations(address newCustomer) private returns (uint256 cancellations) {
+        vm.recordLogs();
+        registry.setMeterCustomer(meterId, newCustomer);
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics[0] == PROPOSALS_CANCELLED_TOPIC) cancellations++;
+        }
+    }
+
+    function test_CustomerChangeCancelsBothPendingProposalsOnce() public {
+        registry.setMeterReportInterval(meterId, 3600);
+        _registerAuthorized(2, 1);
+        registry.setMeterCustomer(meterId, customer);
+        registry.proposeMeterFirmware(meterId, 2);
+        registry.proposeMeterReportInterval(meterId, 600);
+
+        assertEq(_setCustomerCountingCancellations(NEW_CUSTOMER), 1);
+        assertEq(registry.customerForMeter(meterId), NEW_CUSTOMER);
+        assertEq(registry.getFirmwareProposal(meterId).version, 0);
+        assertFalse(registry.getIntervalProposal(meterId).exists);
+        // A troca não altera o firmware ativo nem o período vigente.
+        assertEq(registry.getMeter(meterId).firmwareVersion, 1);
+        assertEq(registry.reportIntervalSeconds(meterId), 3600);
+
+        // Ninguém aprova a proposta cancelada: nem o cliente novo, nem o antigo.
+        vm.startPrank(NEW_CUSTOMER);
+        vm.expectRevert(EnergyRegistry.NoPendingProposal.selector);
+        registry.approveMeterFirmware(meterId);
+        vm.expectRevert(EnergyRegistry.NoPendingProposal.selector);
+        registry.rejectMeterFirmware(meterId);
+        vm.expectRevert(EnergyRegistry.NoPendingProposal.selector);
+        registry.approveMeterReportInterval(meterId);
+        vm.stopPrank();
+        vm.prank(customer);
+        vm.expectRevert(EnergyRegistry.NotMeterCustomer.selector);
+        registry.approveMeterFirmware(meterId);
+        assertEq(registry.getMeter(meterId).firmwareVersion, 1);
+    }
+
+    function test_CustomerChangeCancelsFirmwareProposalAlone() public {
+        _registerAuthorized(2, 1);
+        registry.setMeterCustomer(meterId, customer);
+        registry.proposeMeterFirmware(meterId, 2);
+
+        assertEq(_setCustomerCountingCancellations(NEW_CUSTOMER), 1);
+        assertEq(registry.getFirmwareProposal(meterId).version, 0);
+    }
+
+    function test_CustomerChangeCancelsIntervalProposalAlone() public {
+        registry.setMeterCustomer(meterId, customer);
+        registry.proposeMeterReportInterval(meterId, 600);
+
+        assertEq(_setCustomerCountingCancellations(NEW_CUSTOMER), 1);
+        assertFalse(registry.getIntervalProposal(meterId).exists);
+        assertEq(registry.reportIntervalSeconds(meterId), 0);
+    }
+
+    function test_CustomerAssignmentWithoutProposalsEmitsNoCancellation() public {
+        // Primeira associação e troca sem propostas pendentes: nenhum cancelamento.
+        assertEq(_setCustomerCountingCancellations(customer), 0);
+        assertEq(_setCustomerCountingCancellations(NEW_CUSTOMER), 0);
+        assertEq(registry.customerForMeter(meterId), NEW_CUSTOMER);
+    }
+
+    function test_CustomerChangeCancelsSecurityUpdateAndRestartsNotice() public {
+        _registerAuthorized(2, 2);
+        registry.setMeterCustomer(meterId, customer);
+        registry.proposeMeterFirmware(meterId, 2);
+        uint256 originalEnforceableAt = registry.getFirmwareProposal(meterId).enforceableAt;
+
+        assertEq(_setCustomerCountingCancellations(NEW_CUSTOMER), 1);
+
+        // Mesmo depois do prazo original, a proposta cancelada não pode ser aplicada.
+        vm.warp(originalEnforceableAt + 1);
+        vm.prank(stranger);
+        vm.expectRevert(EnergyRegistry.NoPendingProposal.selector);
+        registry.enforceMeterFirmware(meterId);
+        assertEq(registry.getMeter(meterId).firmwareVersion, 1);
+
+        // Nova proposta para o cliente atual: o aviso de 7 dias recomeça a contar agora.
+        registry.proposeMeterFirmware(meterId, 2);
+        uint256 newEnforceableAt = registry.getFirmwareProposal(meterId).enforceableAt;
+        assertEq(newEnforceableAt, block.timestamp + registry.SECURITY_UPDATE_NOTICE());
+        vm.warp(newEnforceableAt - 1);
+        vm.prank(stranger);
+        vm.expectRevert(EnergyRegistry.NoticePeriodNotElapsed.selector);
+        registry.enforceMeterFirmware(meterId);
+        vm.warp(newEnforceableAt);
+        vm.prank(stranger);
+        registry.enforceMeterFirmware(meterId);
+        assertEq(registry.getMeter(meterId).firmwareVersion, 2);
+    }
+
+    function test_ReassigningSameCustomerKeepsProposalsAndNotice() public {
+        _registerAuthorized(2, 2);
+        registry.setMeterCustomer(meterId, customer);
+        registry.proposeMeterFirmware(meterId, 2);
+        registry.proposeMeterReportInterval(meterId, 600);
+        EnergyRegistry.FirmwareProposal memory before = registry.getFirmwareProposal(meterId);
+
+        vm.warp(block.timestamp + 1 days);
+        assertEq(_setCustomerCountingCancellations(customer), 0);
+
+        EnergyRegistry.FirmwareProposal memory afterReassign = registry.getFirmwareProposal(meterId);
+        assertEq(afterReassign.version, before.version);
+        assertEq(afterReassign.proposedAt, before.proposedAt);
+        assertEq(afterReassign.enforceableAt, before.enforceableAt);
+        assertTrue(registry.getIntervalProposal(meterId).exists);
+    }
+
+    function test_NewCustomerApprovesFreshProposalsAfterChange() public {
+        _registerAuthorized(2, 1);
+        registry.setMeterCustomer(meterId, customer);
+        registry.proposeMeterFirmware(meterId, 2);
+        registry.setMeterCustomer(meterId, NEW_CUSTOMER);
+
+        registry.proposeMeterFirmware(meterId, 2);
+        registry.proposeMeterReportInterval(meterId, 600);
+        vm.startPrank(NEW_CUSTOMER);
+        registry.approveMeterFirmware(meterId);
+        registry.approveMeterReportInterval(meterId);
+        vm.stopPrank();
+        assertEq(registry.getMeter(meterId).firmwareVersion, 2);
+        assertEq(registry.reportIntervalSeconds(meterId), 600);
     }
 }

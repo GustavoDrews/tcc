@@ -220,7 +220,7 @@ function MeterDetail({
             onAssociate(meter.id, customer);
           }}
         >
-          <Field hint="Substitui o cliente atual; cobranças já emitidas não mudam." id={`customer-${meter.id}`} label="Carteira do cliente">
+          <Field hint="Substitui o cliente atual; cobranças já emitidas não mudam e propostas pendentes de firmware e de período são canceladas." id={`customer-${meter.id}`} label="Carteira do cliente">
             <input autoComplete="off" onChange={(event) => setCustomer(event.target.value)} placeholder="0x…" value={customer} />
           </Field>
           <Button disabled={disabled || !customer.trim()} type="submit">Associar</Button>
