@@ -240,15 +240,15 @@ Reenviar exatamente a leitura que já é a última confirmada (mesmo medidor, `s
 | 409 | Leitura diferente com a mesma `sequence`, `sequence` atrás do estado confirmado, timestamp não crescente, `energyWh` decrescente | descartar o payload |
 | 422 | Erro de identidade/assinatura/validação ou revert do contrato (nome do erro em `error`) | descartar o payload |
 
-> **Limitação conhecida:** uma falha de RPC ao ler o medidor (`getMeter`/`meterForDeviceId`) também resulta em 422, embora seja transitória; o ESP32 descarta aquele payload e só tenta de novo após 5 min, com nova `sequence` (nada se perde: o período e a notificação de tamper continuam pendentes). Correção proposta (responder 502) em [`docs/seguranca.md`](../../docs/seguranca.md).
+Falha de RPC ou de rede ao ler o medidor (`getMeter`/`meterForDeviceId`) responde 502, como qualquer outra falha transitória; 422 fica para o que o próprio contrato responde (revert, como `InvalidMeter`) e para dispositivo não registrado (`meterForDeviceId == 0`).
 
 ### Códigos por rota
 
 | Rota (listener) | Sucesso | Erros |
 |---|---|---|
 | `POST /readings` (mTLS, `ORACLE_PORT`) | 201 `recorded`, 200 `already-recorded` | 409, 422, 502, 504 (tabela acima); 400 para erro não classificado |
-| `POST /device-config` (mTLS, `ORACLE_PORT`) | 200 com `targetFirmware` e `reportIntervalSeconds` | 422 (corpo inválido, dispositivo desconhecido ou não provisionado, e também falha de RPC ao resolver o medidor); 502 se a leitura da configuração (`reportIntervalSeconds`/`getFirmware`) falhar |
-| `POST /enrollment` (HTTPS, `ORACLE_ENROLLMENT_PORT`) | 201 `provisioned: true` | 400 sem TLS, 401 token inválido/expirado/usado, 409 chave diferente já provisionada, 422 validação |
+| `POST /device-config` (mTLS, `ORACLE_PORT`) | 200 com `targetFirmware` e `reportIntervalSeconds` | 422 (corpo inválido, dispositivo desconhecido ou não provisionado); 502 em falha de RPC |
+| `POST /enrollment` (HTTPS, `ORACLE_ENROLLMENT_PORT`) | 201 `provisioned: true` | 400 sem TLS, 401 token inválido/expirado/usado, 409 chave diferente já provisionada, 422 validação ou medidor inexistente, 502 em falha de RPC |
 | Qualquer outra rota ou método | — | 404 |
 
 Toda resposta de erro tem o formato `{"success": false, "error": "<mensagem>"}`; as mensagens ficam em inglês porque são asseridas pelos testes e citadas neste guia.

@@ -41,15 +41,16 @@ Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de
 - **Se lacunas antigas ficarem frequentes:** a próxima etapa seria uma lista ordenada por início com dica do chamador (custo constante também nas lacunas; exige parâmetro novo em `createBill`, ou seja, mudança de ABI).
 - **Implantação:** o contrato não é atualizável. O ambiente local recebe a correção no próximo `./docker/scripts/up.sh`. **O contrato da VPS continua sem a correção** até uma reimplantação deliberada e autorizada (`vps-up.sh --fresh`, que apaga o estado da chain; ver `docs/leitura-consolidada.md` §7).
 
-### B2 — Falha transitória de RPC tratada como rejeição definitiva (Baixa)
+### B2 — Falha transitória de RPC tratada como rejeição definitiva (Baixa) — corrigido
 
 - **Onde:** `services/oracle/src/blockchain.ts`, `getDeviceIdentity` e `getDeviceIdentityByDeviceId`.
-- **Problema:** qualquer erro de RPC ao ler o medidor vira `BlockchainError(..., 422)`. Pelo contrato HTTP com o dispositivo, 422 significa "descartar o payload". A ESP32 descarta o payload e só tenta de novo após 5 min (`reportRejectedRetryIntervalMs`), com nova `sequence`, em vez de reenviar o mesmo payload a cada 10 s. Nada se perde: o período só avança com 2xx e a notificação de tamper continua pendente. O efeito é a classificação errada da falha, atraso e uma `sequence` consumida a cada tentativa enquanto o nó estiver fora.
-- **Correção proposta:** manter 422 só para "medidor não registrado" (`meterId == 0`) e usar 502 para falha de leitura.
-- **Testes necessários:** caso em `test/reconciliation.test.ts` que simule falha de `readContract` em `getMeter` e espere 502; teste de integração com o nó parado; conferir que `/device-config` e o enrollment mantêm os códigos esperados.
-- **Compatibilidade:** muda um código HTTP da API (o firmware já trata 502 como transitório, então o protocolo não muda). Atualizar a tabela em `services/oracle/README.md` e `docs/protocol/esp32-oracle.md`.
+- **Problema (original):** qualquer erro de RPC ao ler o medidor virava `BlockchainError(..., 422)`. Pelo contrato HTTP com o dispositivo, 422 significa "descartar o payload". A ESP32 descarta o payload e só tenta de novo após 5 min (`reportRejectedRetryIntervalMs`), com nova `sequence`, em vez de reenviar o mesmo payload a cada 10 s. Nada se perde: o período só avança com 2xx e a notificação de tamper continua pendente. O efeito é a classificação errada da falha, atraso e uma `sequence` consumida a cada tentativa enquanto o nó estiver fora.
+- **Correção aplicada:** a função `identityFailureStatus` classifica a falha: revert do contrato (por exemplo `InvalidMeter` em medidor inexistente) continua 422, e qualquer outra falha (RPC, rede) passa a 502. Dispositivo não registrado (`meterForDeviceId == 0`) continua 422.
+- **Onde aparecia:** em `/readings` só numa falha entre chamadas, porque `assertOracleAuthorized` roda antes e já respondia 502 com o nó fora; em `/device-config` e `/enrollment`, sempre que o nó estava fora, porque a leitura do medidor é a primeira chamada ao RPC.
+- **Testes:** dois casos novos em `test/reconciliation.test.ts`: falha de RPC em `getMeter`/`meterForDeviceId` → 502 sem simular transação; revert `InvalidMeter` e dispositivo não registrado → 422. O primeiro falhava no código anterior (422 em vez de 502). A integração com Anvil confirma 422 para medidor inexistente com o revert real.
+- **Compatibilidade:** muda só o código HTTP nesse caso de falha. O firmware trata 502 como transitório nas leituras (reenvia o mesmo payload) e, em `/device-config` e `/enrollment`, trata qualquer código diferente do sucesso como nova tentativa; o protocolo (`docs/protocol/esp32-oracle.md`, onde 502 já significa "RPC indisponível") não muda. Contrato, ABI e firmware não mudam.
 
-### B3 — Lock do dispositivo retido enquanto aguarda recibo em `/device-config` (Baixa)
+### B3 — Lock do dispositivo retido enquanto aguarda recibo em `/device-config` (Baixa) — aceito, sem correção planejada
 
 - **Onde:** `services/oracle/src/server.ts`, `serveDeviceConfig`.
 - **Problema:** a resposta é enviada antes, mas `syncRunningFirmware` (que espera o recibo por até `ORACLE_TRANSACTION_TIMEOUT_MS`, 30 s por padrão) roda dentro de `withDeviceLock`. Uma leitura do mesmo dispositivo que chegue nesse intervalo espera o lock além do timeout HTTP de 5 s da ESP32. A requisição enfileirada ainda é processada e registra a leitura; a ESP32 trata o timeout como transitório e o reenvio recebe `already-recorded`. Nada se perde, mas há atraso, reenvio e consumo de rede.
@@ -125,7 +126,7 @@ A `v0.20.0` mudou a interface pública do `EnergyRegistry` e foi integrada à `m
 
 ## 5. Ordem sugerida de correção
 
-1. **B3 e B2** (só Oracle, sem impacto em contrato ou ABI; exigem testes novos).
+1. B1 e B2 já foram corrigidos. O B3 foi aceito como está (atraso e reenvio, sem perda de dados), por decisão do autor.
 2. **B6 e B9** (validação e log; triviais).
 3. **B4** (contrato), na mesma migração planejada da VPS que levar a correção do B1.
 4. **B7** (firmware, com validação em bancada) e **B8** (build Secure Boot).

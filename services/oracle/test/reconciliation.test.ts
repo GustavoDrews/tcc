@@ -11,7 +11,14 @@ import {
     type Hex,
 } from "viem";
 import { describe, expect, it } from "vitest";
-import { BlockchainError, computeReadingHash, recordReading, type Blockchain } from "../src/blockchain.js";
+import {
+    BlockchainError,
+    computeReadingHash,
+    getDeviceIdentity,
+    getDeviceIdentityByDeviceId,
+    recordReading,
+    type Blockchain,
+} from "../src/blockchain.js";
 import type { ValidatedReading } from "../src/types.js";
 
 const abi = energyRegistryAbiJson as Abi;
@@ -33,6 +40,9 @@ interface FakeState {
     knownTransactions: Set<Hash>;
     receipt: (hash: Hash) => Promise<{ status: "success" | "reverted" }>;
     simulateError?: unknown;
+    // Falha injetada nas leituras de identidade (getMeter / meterForDeviceId).
+    readError?: unknown;
+    meterForDeviceId?: bigint;
 }
 
 function reading(overrides: Partial<ValidatedReading> = {}): ValidatedReading {
@@ -81,7 +91,11 @@ function fakeBlockchain() {
         transactionTimeoutMs: 5,
         publicClient: {
             readContract: async ({ functionName }: { functionName: string }) => {
+                if ((functionName === "getMeter" || functionName === "meterForDeviceId") && state.readError) {
+                    throw state.readError;
+                }
                 if (functionName === "getMeter") return { ...state.meter };
+                if (functionName === "meterForDeviceId") return state.meterForDeviceId ?? state.meter.id;
                 if (functionName === "getLatestReading" && state.latest) return { ...state.latest };
                 throw new Error(`unexpected read ${functionName}`);
             },
@@ -130,11 +144,32 @@ async function expectStatus(promise: Promise<unknown>, statusCode: number, messa
     if (message) expect((error as BlockchainError).message).toMatch(message);
 }
 
-function revertError(errorName: string) {
+function revertError(errorName: string, functionName = "recordReading") {
     const data = encodeErrorResult({ abi, errorName });
-    const revert = new ContractFunctionRevertedError({ abi, data, functionName: "recordReading" });
-    return new ContractFunctionExecutionError(revert, { abi, functionName: "recordReading", args: [] });
+    const revert = new ContractFunctionRevertedError({ abi, data, functionName });
+    return new ContractFunctionExecutionError(revert, { abi, functionName, args: [] });
 }
+
+describe("device identity lookup (B2)", () => {
+    it("maps an RPC failure reading the meter to a transient 502, so the device resends the same reading", async () => {
+        const { blockchain, state, calls } = fakeBlockchain();
+        state.readError = new Error("connection refused");
+        await expectStatus(getDeviceIdentity(blockchain, 1n), 502, /Unable to read meter 1/);
+        await expectStatus(getDeviceIdentityByDeviceId(blockchain, "ESP-001"), 502, /Unable to resolve client certificate device/);
+        await expectStatus(recordReading(blockchain, reading()), 502);
+        expect(calls.simulate).toBe(0);
+    });
+
+    it("keeps a contract revert and an unregistered device as a definitive 422", async () => {
+        const { blockchain, state } = fakeBlockchain();
+        state.readError = revertError("InvalidMeter", "getMeter");
+        await expectStatus(getDeviceIdentity(blockchain, 99n), 422, /InvalidMeter/);
+
+        state.readError = undefined;
+        state.meterForDeviceId = 0n;
+        await expectStatus(getDeviceIdentityByDeviceId(blockchain, "ESP-404"), 422, /not registered/);
+    });
+});
 
 describe("recordReading reconciliation", () => {
     it("submits a new reading once and reports it as recorded", async () => {
