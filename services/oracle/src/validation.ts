@@ -46,10 +46,20 @@ function parseUnsignedInteger(value: unknown, field: string, options: { positive
     return parsed;
 }
 
-/** Valida `deviceId` (1 a 32 bytes UTF-8) e o codifica como `bytes32`, igual ao registro on-chain. */
+/**
+ * Formato aceito para `deviceId`: 1 a 32 caracteres ASCII (letras, dígitos, `.`, `_`, `-`), começando por letra ou
+ * dígito. É o mesmo formato exigido no URI SAN `urn:tcc:device:<deviceId>` do certificado mTLS, então um dispositivo
+ * aceito no enrollment sempre consegue se autenticar no listener de leituras.
+ */
+export const DEVICE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/;
+
+/** Valida `deviceId` (`DEVICE_ID_PATTERN`) e o codifica como `bytes32`, igual ao registro on-chain. */
 function encodeDeviceId(value: unknown): { text: string; bytes32: `0x${string}` } {
     if (typeof value !== "string" || value.length === 0 || value.length > 32) {
         throw new ValidationError("deviceId must contain 1 to 32 UTF-8 characters");
+    }
+    if (!DEVICE_ID_PATTERN.test(value)) {
+        throw new ValidationError("deviceId must use only letters, digits, '.', '_' or '-', starting with a letter or digit");
     }
 
     const encoded = new TextEncoder().encode(value);

@@ -44,7 +44,7 @@ Reset de desenvolvimento requer contrato novo e apagamento deliberado da NVS/fla
 
 1. TLS valida Server CA/SAN; handshake exige cadeia de cliente assinada pela Client CA.
 2. Oracle extrai único URI SAN e resolve `deviceId` por `meterForDeviceId`/`getMeter` on-chain; exige meter ativo e publicKey Ed25519 provisionada.
-3. JSON `deviceId` e `meterId` devem corresponder ao certificado e meter resolvidos.
+3. JSON `deviceId` e `meterId` devem corresponder ao certificado e meter resolvidos. Formato do `deviceId` em todo o protocolo (enrollment, leituras e URI SAN): 1 a 32 caracteres ASCII entre letras, dígitos, `.`, `_` e `-`, começando por letra ou dígito; fora disso, `422`.
 4. Oracle verifica assinatura Ed25519, sequence, timestamp, tamper e medição; então envia transaction.
 
 Certificado válido de meter inativo/desconhecido não autoriza leitura. Certificado de `ESP32-001` com payload de `ESP32-002` é rejeitado. Certificado não registrado on-chain também é rejeitado.

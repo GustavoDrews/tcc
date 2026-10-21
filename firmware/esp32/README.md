@@ -255,7 +255,7 @@ powerFactor=1000
 tamperDetected=false
 ```
 
-Inteiros usam decimal sem zeros à esquerda; booleanos são `true` ou `false`; o device ID usa UTF-8 e deve caber em 32 bytes. O SHA-256 desses bytes é assinado com Ed25519. Implementação pareada com `services/oracle/src/canonical.ts`; especificação completa em [`docs/protocol/esp32-oracle.md`](../../docs/protocol/esp32-oracle.md).
+Inteiros usam decimal sem zeros à esquerda; booleanos são `true` ou `false`; o device ID tem de 1 a 32 caracteres ASCII entre letras, dígitos, `.`, `_` e `-`, começando por letra ou dígito (o Oracle recusa outros formatos; `validDeviceId` em `tls_identity.cpp` ainda aceita `.`, `_` ou `-` no primeiro caractere, divergência a alinhar no futuro; o ID compilado, `ESP32-001`, segue o formato). O SHA-256 desses bytes é assinado com Ed25519. Implementação pareada com `services/oracle/src/canonical.ts`; especificação completa em [`docs/protocol/esp32-oracle.md`](../../docs/protocol/esp32-oracle.md).
 
 ## Compilar, testar e gravar
 

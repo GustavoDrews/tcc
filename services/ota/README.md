@@ -55,5 +55,5 @@ cd firmware/esp32 && pio test -e native
 
 - Imagem não assinada e sem verificação de assinatura no dispositivo; Secure Boot não ativo; sem Flash Encryption.
 - O hash chega ao ESP32 via Oracle: um Oracle comprometido poderia indicar outro hash (ver [`docs/ota-remoto.md`](../../docs/ota-remoto.md#6-limitações-honestidade-acadêmica)).
-- Servidor de desenvolvimento (`http.server`): uma thread por conexão, sem limite, e o log não escapa caracteres de controle do caminho requisitado (ver [`docs/seguranca.md`](../../docs/seguranca.md)).
+- Servidor de desenvolvimento (`http.server`): uma thread por conexão, sem limite. Caracteres de controle do caminho requisitado são escapados como `\xNN` antes de ir para o log.
 - O caminho TLS não é coberto por `test_server.py` (os testes usam HTTP simples).

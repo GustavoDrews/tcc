@@ -75,13 +75,17 @@ Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de
 - **Testes necessários:** testes que hoje assertam o texto das mensagens (`"sequence conflict"`, `"behind"` etc.) precisariam passar a checar o log ou um código de erro estável.
 - **Compatibilidade:** o ESP32 decide pelo status HTTP, não pelo texto; testes e o troubleshooting do README do Oracle citam as mensagens.
 
-### B6 — `deviceId` aceito no enrollment, mas recusado nas leituras (Baixa)
+### B6 — `deviceId` aceito no enrollment, mas recusado nas leituras (Baixa) — corrigido no código e validado por testes; implantação na VPS pendente do merge e do deploy
 
-- **Onde:** `validation.ts` (`encodeDeviceId`, aceita até 32 bytes UTF-8) e `server.ts` (`getAuthenticatedDeviceId`, aceita só `[A-Za-z0-9._-]`).
-- **Problema:** um medidor registrado com um `deviceId` fora do segundo formato conclui o enrollment e depois nunca consegue enviar leituras.
-- **Correção proposta:** aplicar o mesmo formato restrito no enrollment (e no dApp, no cadastro do medidor).
-- **Testes necessários:** caso unitário de validação e caso no assistente de cadastro do Distributor.
-- **Compatibilidade:** só rejeita mais cedo; nenhum dispositivo existente usa caracteres fora do formato (o Seed usa `DEMO-00x`, o firmware `ESP32-001`).
+- **Onde:** `validation.ts` (`encodeDeviceId`) e `server.ts` (`getAuthenticatedDeviceId`), no Oracle; `registration.ts`, no Distributor.
+- **Problema (original):** o enrollment aceitava qualquer `deviceId` UTF-8 de até 32 bytes, mas o listener de leituras só aceita `[A-Za-z0-9._-]`, começando por letra ou dígito. Reproduzido com o Anvil: um medidor registrado como `-ESP-001` concluía o enrollment com 201, provisionando a chave, e nunca conseguiria enviar leituras.
+- **Correção aplicada:** `DEVICE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/`, exportado de `validation.ts`, vale para enrollment, corpo das leituras e URI SAN (a expressão duplicada em `server.ts` foi removida). O Distributor aplica o mesmo formato no cadastro, com mensagem em pt-BR, depois das verificações existentes de vazio e de tamanho.
+- **Testes:**
+  - Unitários no Oracle e no Distributor com a mesma lista de IDs válidos (`ESP32-001`, `a.b_c-1`, 32 caracteres) e inválidos (vazio, 33 caracteres, espaço, acento, `-`/`.`/`_` iniciais).
+  - Integração com rotas reais: enrollment de `-ESP-001` → 422, chave on-chain continua zero, nonce do Oracle inalterado e token ainda válido; vazio e 33 caracteres → 422; leitura com `deviceId` fora do formato → 422, sem transação e sem leitura nova.
+  - Os casos de formato e o enrollment de `-ESP-001` falhavam no código anterior.
+- **Compatibilidade:** contrato, ABI e firmware não mudam; todos os IDs em uso (`DEMO-00x`, `ESP-00x`, `ESP32-001`) seguem o formato.
+- **Alinhamento futuro:** `validDeviceId` no firmware (`tls_identity.cpp`) aceita `.`, `_` ou `-` no primeiro caractere, mais que o Oracle. Sem risco hoje, porque o ID compilado é `ESP32-001`.
 
 ### B7 — Novo download a cada consulta após falha de rede ou de gravação (Baixa)
 
@@ -99,13 +103,13 @@ Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de
 - **Testes necessários:** `pio run -e esp32dev_secureboot` em máquina com a chave; o CI não compila esse env.
 - **Compatibilidade:** afeta só o build com Secure Boot; o caminho continua no histórico do Git.
 
-### B9 — Log do OTA sem escape de caracteres de controle (Info)
+### B9 — Log do OTA sem escape de caracteres de controle (Info) — corrigido no código e validado por testes; implantação na VPS pendente do merge e do deploy
 
 - **Onde:** `services/ota/server.py`, `log_message`.
-- **Problema:** a sobrescrita substitui o `log_message` da biblioteca padrão, que escapa caracteres de controle. Um cliente pode injetar sequências de terminal no log pelo caminho requisitado.
-- **Correção proposta:** chamar `self.log_message` com o texto escapado (por exemplo `fmt % args` passado por `.encode("unicode_escape")`) ou delegar ao comportamento padrão mantendo o prefixo.
-- **Testes necessários:** caso em `test_server.py` com caminho contendo `\x1b`.
-- **Compatibilidade:** nenhuma.
+- **Problema (original):** a sobrescrita substituía o `log_message` da biblioteca padrão, que escapa caracteres de controle. Um cliente podia injetar sequências de terminal (ou uma linha falsa, com CR/LF) no log pelo caminho requisitado.
+- **Correção aplicada:** tabela própria `_CONTROL_ESCAPES` (`str.maketrans`) com as faixas C0, DEL e C1, aplicada a `fmt % args` antes da gravação. Os caracteres viram `\xNN`, o mesmo formato da biblioteca padrão, sem depender do atributo privado dela. O prefixo `[OTA]`, o formato da linha e o `\n` final continuam iguais.
+- **Testes:** em `test_server.py`, socket cru com ESC, NUL, DEL, `\x80` e `\x9f` no caminho (404 preservado, nenhum caractere literal no log) e chamada direta de `log_message` com CR/LF (uma única linha, CR/LF escapados). Os 3 casos falhavam no código anterior; os 4 testes existentes continuam passando.
+- **Compatibilidade:** rotas, códigos HTTP e protocolo não mudam.
 
 ## 3. Outras observações (sem defeito funcional confirmado)
 

@@ -86,6 +86,20 @@ describe("validação do cadastro", () => {
     expect(errors.deviceIdentity).toBeUndefined();
   });
 
+  // Mesma lista de services/oracle/test/validation.test.ts: o cadastro recusa o que o Oracle recusaria no enrollment.
+  it.each(["ESP32-001", "a.b_c-1", "A".repeat(32)])("aceita o ID de dispositivo %s", (deviceId) => {
+    expect(validateIdentification({ ...emptyDraft, deviceId, deviceIdentity: "id" }, []).deviceId).toBeUndefined();
+  });
+
+  it.each(["ESP 001", "medidor-ç", "-ESP", ".ESP", "_ESP"])("recusa o ID de dispositivo %j pelo formato", (deviceId) => {
+    expect(validateIdentification({ ...emptyDraft, deviceId, deviceIdentity: "id" }, []).deviceId).toContain("começando por letra ou número");
+  });
+
+  it("mantém as mensagens de vazio e de tamanho máximo antes da de formato", () => {
+    expect(validateIdentification({ ...emptyDraft, deviceId: "", deviceIdentity: "id" }, []).deviceId).toBe("Informe o ID do dispositivo.");
+    expect(validateIdentification({ ...emptyDraft, deviceId: "A".repeat(33), deviceIdentity: "id" }, []).deviceId).toContain("excede o tamanho máximo");
+  });
+
   it("antecipa DeviceAlreadyRegistered", () => {
     const errors = validateIdentification({ ...emptyDraft, deviceId: "DEMO-001", deviceIdentity: "id" }, [stringToHex("DEMO-001", { size: 32 })]);
     expect(errors.deviceId).toContain("Já existe");

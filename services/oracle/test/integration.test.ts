@@ -430,6 +430,37 @@ describe("Oracle Anvil integration", () => {
         expect((await postJson(`${enrollmentUrl}/enrollment`, unknown)).status).toBe(422);
     });
 
+    it("rejects enrollment of a deviceId the reading listener could never authenticate (B6)", async () => {
+        // "-ESP-001" cabe em bytes32 e gera um CSR válido, mas o URI SAN não passaria no listener de leituras.
+        const deviceId = "-ESP-001";
+        await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "registerMeter", args: [stringToHex(deviceId, { size: 32 }), stringToHex("identity-b6", { size: 32 })] });
+        const meterId = await readContract<bigint>("meterForDeviceId", [stringToHex(deviceId, { size: 32 })]);
+        const tokenStore = new EnrollmentTokenStore(tokenStorePath);
+        const token = tokenStore.create(meterId, 60);
+        const keys = generateKeyPairSync("ed25519");
+        const publicKey = `0x${keys.publicKey.export({ format: "der", type: "spki" }).subarray(-32).toString("hex")}`;
+        const tlsCsr = enrollmentCsr(deviceId);
+        // Prova assinada sem passar pela validação (que agora recusa o ID antes de montar o texto canônico).
+        const digest = createHash("sha256")
+            .update(canonicalEnrollment({ meterId, deviceId, publicKey: publicKey as Hex, enrollmentToken: token, tlsCsr }), "utf8")
+            .digest();
+        const request = { meterId: Number(meterId), deviceId, publicKey, enrollmentToken: token, tlsCsr, proof: `0x${sign(null, digest, keys.privateKey).toString("hex")}` };
+
+        const nonceBefore = await oracleNonce();
+        expect((await postJson(`${enrollmentUrl}/enrollment`, request)).status).toBe(422);
+        expect(await oracleNonce()).toBe(nonceBefore);
+        const meter = await readContract<{ publicKey: Hex }>("getMeter", [meterId]);
+        expect(meter.publicKey).toBe(`0x${"00".repeat(32)}`);
+        // Recusado antes de consultar o token: ele continua válido.
+        expect(tokenStore.find(token)).toBeDefined();
+
+        for (const invalid of ["", "A".repeat(33)]) {
+            const response = await postJson(`${enrollmentUrl}/enrollment`, { ...request, deviceId: invalid });
+            expect(response.status).toBe(422);
+        }
+        expect(await oracleNonce()).toBe(nonceBefore);
+    });
+
     it("rejects enrollment over plain HTTP", async () => {
         const httpServer = createOracleHttpServer({
             rpcUrl,
@@ -636,6 +667,15 @@ describe("Oracle Anvil integration", () => {
         }) as { sequence: bigint; tamperDetected: boolean };
         expect(reading.sequence).toBe(2n);
         expect(reading.tamperDetected).toBe(true);
+    });
+
+    it("rejects a reading whose deviceId is outside the format, without a transaction (B6)", async () => {
+        const nonceBefore = await oracleNonce();
+        const countBefore = await readContract<bigint>("getReadingCount", [1n]);
+        const response = await postReading(`${serverUrl}/readings`, signedPayload({ meterId: 1, deviceId: "-ESP-001", sequence: 99, timestamp: 99, voltageMv: 1, currentMa: 1, activePowerMw: 1, energyWh: 1, powerFactor: 1, tamperDetected: false }));
+        expect(response.status).toBe(422);
+        expect(await oracleNonce()).toBe(nonceBefore);
+        expect(await readContract<bigint>("getReadingCount", [1n])).toBe(countBefore);
     });
 
     it("rejects unknown meters before sending a transaction", async () => {
