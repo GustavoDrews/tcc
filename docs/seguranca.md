@@ -67,13 +67,13 @@ Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de
 - **Testes:** 7 testes Foundry na seção "Troca de cliente cancela propostas pendentes (B4)" de `contracts/test/EnergyRegistry.t.sol`. Cobrem as duas propostas, só uma delas, evento único (contado com `vm.recordLogs`), cliente novo e antigo sem poder aprovar, proposta de segurança cancelada inaplicável mesmo após o prazo original, nova proposta com novo prazo, reatribuição ao mesmo cliente sem mudança e firmware/período preservados. Os 4 casos de cancelamento falhavam no código anterior.
 - **Compatibilidade:** ABI e layout de armazenamento inalterados. Isso **não** preserva o estado de um contrato implantado: a correção só vale num contrato novo, que começa vazio. Antes de reimplantar na VPS (junto com o B1), é obrigatório inventariar e arquivar o histórico de leituras, cobranças e pagamentos e registrar a decisão de reinício, com autorização explícita.
 
-### B5 — Mensagens internas devolvidas ao cliente HTTP (Baixa)
+### B5 — Mensagens internas devolvidas ao cliente HTTP (Baixa) — corrigido no código e validado por testes; implantação na VPS pendente do merge e do deploy
 
 - **Onde:** `services/oracle/src/server.ts` (bloco `catch` de `createOracleHandler`).
-- **Problema:** `error.message` volta no corpo da resposta, inclusive o texto do viem, que pode conter a URL do RPC (e uma chave de API embutida nela) e detalhes de arquivos.
-- **Correção proposta:** devolver mensagens fixas por classe de erro e manter o detalhe só no log do servidor.
-- **Testes necessários:** testes que hoje assertam o texto das mensagens (`"sequence conflict"`, `"behind"` etc.) precisariam passar a checar o log ou um código de erro estável.
-- **Compatibilidade:** o ESP32 decide pelo status HTTP, não pelo texto; testes e o troubleshooting do README do Oracle citam as mensagens.
+- **Problema (original):** `error.message` voltava no corpo da resposta, inclusive o texto do viem, que pode conter a URL do RPC (e uma chave de API embutida nela), e mensagens de erros inesperados, que podem conter caminhos de arquivo.
+- **Correção aplicada:** a função `publicErrorMessage` decide o texto do corpo. `ValidationError`, `EnrollmentError` e `BlockchainError` 4xx têm texto fixo escrito pelo Oracle e voltam como estão; o 504 de confirmação também (só traz o hash público e "retry the same reading"). `BlockchainError` 502 vira `blockchain unavailable, retry later`, 500 vira `internal Oracle error`, e qualquer outro erro vira `unexpected request error`. O log do servidor continua com a mensagem completa.
+- **Testes:** `test/error-response.test.ts` cobre as mensagens preservadas e a ocultação de URL de RPC, chave de API e caminho de arquivo. As asserções existentes de texto (`sequence conflict`, `behind`, `energy counter decreased`, `retry the same reading`, motivos de revert) continuam passando na integração com Anvil (27/27).
+- **Compatibilidade:** códigos HTTP inalterados; o ESP32 decide pelo status, não pelo texto. Um erro inesperado continua respondendo 400.
 
 ### B6 — `deviceId` aceito no enrollment, mas recusado nas leituras (Baixa) — corrigido no código e validado por testes; implantação na VPS pendente do merge e do deploy
 
