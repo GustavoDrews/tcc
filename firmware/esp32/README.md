@@ -51,7 +51,7 @@ Instale o PlatformIO CLI (o CI usa `platformio==6.2.0`) ou a extensão PlatformI
 cp src/secrets.example.h.template src/secrets.h
 ```
 
-Edite `src/secrets.h` com SSID, senha do Wi-Fi e endereços/nomes TLS do Oracle e do OTA. `secrets.h` é ignorado pelo Git; o template versionado contém somente placeholders. Nunca coloque chave privada nesse arquivo.
+Edite `src/secrets.h` com SSID, senha do Wi-Fi e endereços/nomes TLS do Oracle e do OTA. `secrets.h` é ignorado pelo Git; o template versionado contém somente placeholders. Nunca coloque chave privada nesse arquivo. `METER_ID` (padrão 1) também pode ser definido ali; na VPS, o ESP32-001 usa o medidor 4, porque o Seed ocupa 1 a 3.
 
 Gere o certificado do servidor no Oracle e copie somente a Server CA pública para a trust anchor local:
 

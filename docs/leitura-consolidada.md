@@ -5,6 +5,8 @@
 > **Situação da VPS:** o deploy automático do merge reconstruiu Oracle, Client e Distributor com o ABI novo, mas `vps-decide.sh` manteve o contrato da `v0.15.0` (decisão "skip"): `getMeter` devolvia 320 bytes e o ABI novo esperava 352, e Client, Distributor e o Oracle falharam até a migração.
 >
 > **Migração executada em 2026-10-17** com `./docker/scripts/vps-up.sh --fresh`, autorizada pelo dono do projeto (o histórico de testes da VPS — faturas pagas e faturas criadas manualmente — foi descartado). Deploy + Seed recriaram o cenário de demonstração no mesmo endereço `0x934355951De44913941732BE0fA27a29edc9f749` (mesmo deployer, nonce 0 numa chain nova). Verificado pelo RPC público: `getMeter` com 352 bytes decodificado pelo ABI novo, 3 medidores com 3/2/2 leituras, 3 faturas, 7 eventos `EnergySummaryRecorded`, carteira do Oracle autorizada e bundles do Client/Distributor com o endereço e o ABI novos. O ESP32-001 não estava cadastrado na VPS, então não houve reprovisionamento.
+>
+> **Nova reimplantação em 2026-10-21** (`vps-up.sh --fresh`, autorizada) para levar B1 e B4 à VPS; o ESP32-001 foi provisionado como medidor 4. Detalhes em `docs/seguranca.md` §4.
 
 ## 1. Objetivo e resultado
 
