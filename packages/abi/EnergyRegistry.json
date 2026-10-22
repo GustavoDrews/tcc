@@ -90,6 +90,11 @@
         "name": "meterId",
         "type": "uint256",
         "internalType": "uint256"
+      },
+      {
+        "name": "version",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "outputs": [],
@@ -101,6 +106,11 @@
     "inputs": [
       {
         "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "intervalSeconds",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -1102,6 +1112,11 @@
         "name": "meterId",
         "type": "uint256",
         "internalType": "uint256"
+      },
+      {
+        "name": "version",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "outputs": [],
@@ -1113,6 +1128,11 @@
     "inputs": [
       {
         "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "intervalSeconds",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -2131,6 +2151,11 @@
   {
     "type": "error",
     "name": "PowerFactorInvalid",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ProposalChanged",
     "inputs": []
   },
   {

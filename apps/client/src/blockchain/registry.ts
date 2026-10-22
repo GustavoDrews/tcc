@@ -205,6 +205,8 @@ export type MeterDecision = "approveMeterFirmware" | "rejectMeterFirmware" | "en
 
 // Decisão do cliente sobre uma proposta (ou aplicação de atualização de segurança após o aviso). O contrato
 // confere que a carteira é a cliente do medidor; a simulação traz o motivo de recusa antes de pedir assinatura.
+// `proposed` é a versão (ou o intervalo) exibida ao cliente: se a distribuidora trocou a proposta nesse meio-tempo,
+// o contrato reverte com ProposalChanged em vez de aplicar algo que o cliente não viu. Ignorado em enforceMeterFirmware.
 export async function submitMeterDecision(
   publicClient: PublicClient,
   config: BlockchainConfig,
@@ -212,13 +214,14 @@ export async function submitMeterDecision(
   provider: InjectedProvider,
   decision: MeterDecision,
   meterId: bigint,
+  proposed: bigint,
   onPhase: (phase: { phase: "awaiting-wallet" } | { phase: "submitted" | "confirming"; hash: Hash }) => void
 ): Promise<Hash> {
   const { request } = await publicClient.simulateContract({
     address: config.registryAddress,
     abi: energyRegistryAbi,
     functionName: decision,
-    args: [meterId],
+    args: decision === "enforceMeterFirmware" ? [meterId] : [meterId, proposed],
     account
   });
   const walletClient = createWalletClient({ account, chain: anvil, transport: custom(provider) });

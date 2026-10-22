@@ -14,8 +14,8 @@ const CLIENT_C = "0x90F79bf6EB2c4f870365E785982E1f101E93b906";
 function setup() {
   const config = resolveBlockchainConfig(import.meta.env.VITE_ANVIL_RPC_URL, import.meta.env.VITE_ENERGY_REGISTRY_ADDRESS);
   const publicClient = createRegistryPublicClient(config);
-  const decide = (account: `0x${string}`, decision: MeterDecision, meterId: bigint) =>
-    submitMeterDecision(publicClient, config, account, createAnvilProvider(), decision, meterId, () => undefined);
+  const decide = (account: `0x${string}`, decision: MeterDecision, meterId: bigint, proposed: bigint) =>
+    submitMeterDecision(publicClient, config, account, createAnvilProvider(), decision, meterId, proposed, () => undefined);
   return { config, publicClient, decide };
 }
 
@@ -46,15 +46,16 @@ describe("Decisões do cliente sobre atualizações (Anvil, cenário do Seed)", 
 
   it("só o cliente do medidor decide; segurança não pode ser recusada nem aplicada antes do aviso", async () => {
     const { decide } = setup();
-    expect(await refusal(decide(CLIENT_B, "approveMeterFirmware", 1n))).toContain("não é a cliente");
-    expect(await refusal(decide(CLIENT_B, "rejectMeterFirmware", 2n))).toContain("não podem ser recusadas");
-    expect(await refusal(decide(CLIENT_C, "enforceMeterFirmware", 2n))).toContain("ainda não terminou");
+    expect(await refusal(decide(CLIENT_B, "approveMeterFirmware", 1n, 10_100n))).toContain("não é a cliente");
+    expect(await refusal(decide(CLIENT_B, "rejectMeterFirmware", 2n, 10_200n))).toContain("não podem ser recusadas");
+    expect(await refusal(decide(CLIENT_C, "enforceMeterFirmware", 2n, 10_200n))).toContain("ainda não terminou");
   });
 
   it("aprovar aplica a nova versão; recusar mantém o intervalo; o histórico registra as decisões", async () => {
     const { config, publicClient, decide } = setup();
-    await decide(CLIENT_A, "approveMeterFirmware", 1n);
-    await decide(CLIENT_A, "rejectMeterReportInterval", 1n);
+    expect(await refusal(decide(CLIENT_A, "approveMeterFirmware", 1n, 10_200n))).toContain("alterou a proposta");
+    await decide(CLIENT_A, "approveMeterFirmware", 1n, 10_100n);
+    await decide(CLIENT_A, "rejectMeterReportInterval", 1n, 43_200n);
 
     const [meter] = (await loadCustomerContext(publicClient, config, CLIENT_A)).meters;
     expect(meter.meter.firmwareVersion).toBe(10_100n);
@@ -67,6 +68,6 @@ describe("Decisões do cliente sobre atualizações (Anvil, cenário do Seed)", 
     expect(history.slice(0, 2).map((event) => event.kind)).toEqual(["interval-rejected", "approved"]);
     expect(history.some((event) => event.kind === "proposed" && event.value === 10_100n)).toBe(true);
 
-    expect(await refusal(decide(CLIENT_A, "approveMeterFirmware", 1n))).toContain("Não há mais proposta pendente");
+    expect(await refusal(decide(CLIENT_A, "approveMeterFirmware", 1n, 10_100n))).toContain("Não há mais proposta pendente");
   });
 });

@@ -22,7 +22,8 @@ interface UpdatesProps {
   meters: CustomerMeterView[];
   now: bigint;
   busy: boolean;
-  onDecide: (decision: MeterDecision, meterId: bigint) => void;
+  // `proposed`: versão ou intervalo exibido, que o contrato confere contra a proposta pendente.
+  onDecide: (decision: MeterDecision, meterId: bigint, proposed: bigint) => void;
   loadHistory: (meterId: bigint) => Promise<UpdateEvent[]>;
 }
 
@@ -66,7 +67,7 @@ function MeterUpdates({ view, now, busy, onDecide, loadHistory }: { view: Custom
     return () => { active = false; };
   }, [loadHistory, meter.id, firmwareProposal.version, intervalProposal.exists]);
 
-  function decisionButtons(approve: MeterDecision, reject: MeterDecision | null, approveText: string) {
+  function decisionButtons(approve: MeterDecision, reject: MeterDecision | null, approveText: string, proposed: bigint) {
     if (confirming !== null && (confirming === approve || confirming === reject)) {
       const chosen = confirming;
       const approving = chosen === approve;
@@ -78,7 +79,7 @@ function MeterUpdates({ view, now, busy, onDecide, loadHistory }: { view: Custom
             disabled={busy}
             onClick={() => {
               setConfirming(null);
-              onDecide(chosen, meter.id);
+              onDecide(chosen, meter.id, proposed);
             }}
             size="sm"
             variant={approving ? "primary" : "danger"}
@@ -129,8 +130,8 @@ function MeterUpdates({ view, now, busy, onDecide, loadHistory }: { view: Custom
             <p className="ui-muted">Se você recusar, o medidor continua na versão atual. A distribuidora pode enviar uma nova proposta depois.</p>
           )}
           {enforceable
-            ? decisionButtons("enforceMeterFirmware", null, "Aplicar agora")
-            : decisionButtons("approveMeterFirmware", security ? null : "rejectMeterFirmware", "Aprovar atualização")}
+            ? decisionButtons("enforceMeterFirmware", null, "Aplicar agora", firmwareProposal.version)
+            : decisionButtons("approveMeterFirmware", security ? null : "rejectMeterFirmware", "Aprovar atualização", firmwareProposal.version)}
           <p className="footnote">Após a aprovação, o medidor baixa a nova versão em alguns minutos e só a instala se ela for idêntica à registrada pela distribuidora.</p>
         </div>
       )}
@@ -148,7 +149,7 @@ function MeterUpdates({ view, now, busy, onDecide, loadHistory }: { view: Custom
             Define de quanto em quanto tempo o medidor registra o consumo acumulado. Não muda o valor da sua fatura, que é calculada
             pelo consumo; envios mais frequentes deixam o acompanhamento mais detalhado.
           </p>
-          {decisionButtons("approveMeterReportInterval", "rejectMeterReportInterval", "Aprovar frequência")}
+          {decisionButtons("approveMeterReportInterval", "rejectMeterReportInterval", "Aprovar frequência", intervalProposal.intervalSeconds)}
         </div>
       )}
 
