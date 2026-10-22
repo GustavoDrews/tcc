@@ -56,13 +56,13 @@ describe("Dispositivos: filtros e exportação locais", () => {
   });
 });
 
-describe("Medidores: troca de cliente só após confirmação", () => {
+describe("Medidores: proposta de troca de cliente só após confirmação", () => {
   const actions: AdminActions = { submit: vi.fn(), findReceipt: vi.fn(), readMeterState: vi.fn(), refresh: vi.fn(), setOperationRunning: vi.fn() };
   const NEW = "0x90F79bf6EB2c4f870365E785982E1f101E93b906";
 
   function renderMeters() {
     const onAssociate = vi.fn();
-    render(<Meters actions={actions} disabled={false} loading={false} meters={meters} onAssociate={onAssociate} onOpenFirmware={vi.fn()} onSetActive={vi.fn()} snapshot={null} />);
+    render(<Meters actions={actions} disabled={false} loading={false} meters={meters} onAssociate={onAssociate} onCustomerChange={vi.fn()} onOpenFirmware={vi.fn()} onSetActive={vi.fn()} snapshot={null} />);
     return onAssociate;
   }
 
@@ -72,20 +72,20 @@ describe("Medidores: troca de cliente só após confirmação", () => {
     const field = screen.getByLabelText(/Carteira do cliente/);
     await user.clear(field);
     await user.type(field, NEW);
-    await user.click(screen.getByRole("button", { name: "Associar" }));
+    await user.click(screen.getByRole("button", { name: /^(Associar|Propor troca)$/ }));
   }
 
-  it("com cliente atual: cancelar não grava; confirmar grava uma única vez", async () => {
+  it("com cliente atual: cancelar não grava; confirmar propõe uma única vez", async () => {
     const user = userEvent.setup();
     const onAssociate = renderMeters();
     await openDetail(user, "#1");
-    expect(screen.getByText(/Propostas pendentes de firmware e de período serão canceladas/)).toBeTruthy();
+    expect(screen.getByText(/aviso público por 7 dias; ao valer, propostas pendentes de firmware e de período são canceladas/)).toBeTruthy();
     expect(onAssociate).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(onAssociate).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "Associar" }));
-    await user.click(screen.getByRole("button", { name: "Confirmar troca" }));
+    await user.click(screen.getByRole("button", { name: "Propor troca" }));
+    await user.click(screen.getByRole("button", { name: "Confirmar proposta" }));
     expect(onAssociate).toHaveBeenCalledTimes(1);
     expect(onAssociate).toHaveBeenCalledWith(1n, NEW);
   });
@@ -94,7 +94,7 @@ describe("Medidores: troca de cliente só após confirmação", () => {
     const user = userEvent.setup();
     const onAssociate = renderMeters();
     await openDetail(user, "#3");
-    expect(screen.queryByRole("button", { name: "Confirmar troca" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Confirmar proposta" })).toBeNull();
     expect(onAssociate).toHaveBeenCalledTimes(1);
   });
 

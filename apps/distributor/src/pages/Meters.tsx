@@ -36,6 +36,7 @@ interface MetersProps {
   loading: boolean;
   onAssociate: (meterId: bigint, customer: string) => void;
   onSetActive: (meterId: bigint, active: boolean) => void;
+  onCustomerChange: (meterId: bigint, action: "apply" | "cancel") => void;
   // Medidor com cliente só muda de firmware por proposta, feita na página Firmware.
   onOpenFirmware: () => void;
 }
@@ -65,7 +66,7 @@ const metersExport: CsvExport<MeterView> = {
   ]
 };
 
-export function Meters({ meters, snapshot, actions, disabled, loading, onAssociate, onSetActive, onOpenFirmware }: MetersProps) {
+export function Meters({ meters, snapshot, actions, disabled, loading, onAssociate, onSetActive, onCustomerChange, onOpenFirmware }: MetersProps) {
   const [wizard, setWizard] = useState<{ open: boolean; resume: MeterView | null }>({ open: false, resume: null });
   const [detailId, setDetailId] = useState<bigint | null>(null);
   const detail = meters.find((view) => view.meter.id === detailId) ?? null;
@@ -166,6 +167,8 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
             if (detail.customer) onOpenFirmware();
             else setWizard({ open: true, resume: detail });
           }}
+          now={snapshot?.chainTimestamp ?? 0n}
+          onCustomerChange={onCustomerChange}
           onSetActive={onSetActive}
           view={detail}
         />
@@ -180,10 +183,14 @@ function MeterDetail({
   onClose,
   onConfigure,
   onAssociate,
-  onSetActive
+  onSetActive,
+  onCustomerChange,
+  now
 }: {
   view: MeterView;
   disabled: boolean;
+  now: bigint;
+  onCustomerChange: MetersProps["onCustomerChange"];
   onClose: () => void;
   onConfigure: () => void;
   onAssociate: (meterId: bigint, customer: string) => void;
@@ -195,7 +202,8 @@ function MeterDetail({
   const [confirmCustomer, setConfirmCustomer] = useState(false);
   const status = meterStatus(view);
   const summary = statusSummary(status);
-  const { meter } = view;
+  const { meter, customerChange } = view;
+  const changePending = !/^0x0+$/.test(customerChange.customer);
 
   return (
     <Dialog
@@ -231,6 +239,21 @@ function MeterDetail({
         ]}
       />
 
+      {changePending && (
+        <Notice
+          action={
+            <div className="row-actions">
+              <Button disabled={disabled || now < customerChange.effectiveAt} onClick={() => onCustomerChange(meter.id, "apply")} size="sm">Aplicar troca</Button>
+              <Button disabled={disabled} onClick={() => onCustomerChange(meter.id, "cancel")} size="sm" variant="ghost">Cancelar troca</Button>
+            </div>
+          }
+          title="Troca de cliente em aviso"
+        >
+          Nova carteira <code title={customerChange.customer}>{formatAddress(customerChange.customer)}</code>. Vale a partir de{" "}
+          {formatDate(customerChange.effectiveAt)}, ou antes, se o cliente atual aceitar no portal dele.
+        </Notice>
+      )}
+
       <div className="detail-actions">
         <form
           className="inline-form"
@@ -240,12 +263,18 @@ function MeterDetail({
             else onAssociate(meter.id, customer);
           }}
         >
-          <Field hint="Substitui o cliente atual; cobranças já emitidas não mudam e propostas pendentes de firmware e de período são canceladas." id={`customer-${meter.id}`} label="Carteira do cliente">
+          <Field
+            hint={view.customer
+              ? "Com cliente associado, a troca fica pública por 7 dias antes de valer (ou vale antes, se o cliente atual aceitar). Ao valer, cobranças já emitidas não mudam e propostas pendentes são canceladas."
+              : "Associa o primeiro cliente; a partir daí, firmware e intervalo só mudam com a aprovação dele."}
+            id={`customer-${meter.id}`}
+            label="Carteira do cliente"
+          >
             <input autoComplete="off" onChange={(event) => { setCustomer(event.target.value); setConfirmCustomer(false); }} placeholder="0x…" value={customer} />
           </Field>
           {confirmCustomer ? (
             <div className="confirm-inline" role="group" aria-label="Confirmar troca de cliente">
-              <span>Substituir o cliente? Propostas pendentes de firmware e de período serão canceladas.</span>
+              <span>Propor a troca? Ela fica em aviso público por 7 dias; ao valer, propostas pendentes de firmware e de período são canceladas.</span>
               <Button onClick={() => setConfirmCustomer(false)} size="sm" variant="ghost">Cancelar</Button>
               <Button
                 disabled={disabled}
@@ -256,11 +285,11 @@ function MeterDetail({
                 size="sm"
                 variant="danger"
               >
-                Confirmar troca
+                Confirmar proposta
               </Button>
             </div>
           ) : (
-            <Button disabled={disabled || !customer.trim()} type="submit">Associar</Button>
+            <Button disabled={disabled || !customer.trim()} type="submit">{view.customer ? "Propor troca" : "Associar"}</Button>
           )}
         </form>
         <div>

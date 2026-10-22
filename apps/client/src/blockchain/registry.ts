@@ -1,4 +1,4 @@
-import type { Bill, EnergyReading, Firmware, FirmwareProposal, IntervalProposal, Meter } from "@tcc/types/src/index";
+import type { Bill, CustomerChange, EnergyReading, Firmware, FirmwareProposal, IntervalProposal, Meter } from "@tcc/types/src/index";
 import {
   createWalletClient,
   custom,
@@ -26,6 +26,8 @@ export interface CustomerMeterView {
   firmwareProposal: FirmwareProposal;
   proposedFirmware: Firmware | null;
   intervalProposal: IntervalProposal;
+  // Transferência do medidor para outra carteira, em aviso público (customer zero = nenhuma).
+  customerChange: CustomerChange;
 }
 
 export interface CustomerContext {
@@ -95,7 +97,7 @@ export async function loadCustomerContext(
     selectMeterIdsForCustomer(assignments, account).map(async (meterId): Promise<CustomerMeterView> => {
       const read = <T,>(functionName: string, args: readonly unknown[]) =>
         publicClient.readContract({ address: config.registryAddress, abi: energyRegistryAbi, functionName, args }) as Promise<T>;
-      const [meter, readingCount, runningFirmwareVersion, reportIntervalSeconds, firmwareProposal, intervalProposal] = await Promise.all([
+      const [meter, readingCount, runningFirmwareVersion, reportIntervalSeconds, firmwareProposal, intervalProposal, customerChange] = await Promise.all([
         publicClient.readContract({
           address: config.registryAddress,
           abi: energyRegistryAbi,
@@ -111,7 +113,8 @@ export async function loadCustomerContext(
         read<bigint>("runningFirmwareVersion", [meterId]),
         read<bigint>("reportIntervalSeconds", [meterId]),
         read<FirmwareProposal>("getFirmwareProposal", [meterId]),
-        read<IntervalProposal>("getIntervalProposal", [meterId])
+        read<IntervalProposal>("getIntervalProposal", [meterId]),
+        read<CustomerChange>("getCustomerChange", [meterId])
       ]);
       if (readingCount > BigInt(Number.MAX_SAFE_INTEGER)) {
         throw new Error(`O histórico do medidor ${meterId} é grande demais para esta interface local.`);
@@ -130,7 +133,7 @@ export async function loadCustomerContext(
         meter.firmwareVersion > 0n ? read<Firmware>("getFirmware", [meter.firmwareVersion]) : null,
         firmwareProposal.version > 0n ? read<Firmware>("getFirmware", [firmwareProposal.version]) : null
       ]);
-      return { meter, readings, firmware, runningFirmwareVersion, reportIntervalSeconds, firmwareProposal, proposedFirmware, intervalProposal };
+      return { meter, readings, firmware, runningFirmwareVersion, reportIntervalSeconds, firmwareProposal, proposedFirmware, intervalProposal, customerChange };
     })
   );
 
@@ -201,11 +204,11 @@ export async function findBillPaymentTx(publicClient: PublicClient, config: Bloc
   return logs[0]?.transactionHash ?? null;
 }
 
-export type MeterDecision = "approveMeterFirmware" | "rejectMeterFirmware" | "enforceMeterFirmware" | "approveMeterReportInterval" | "rejectMeterReportInterval";
+export type MeterDecision = "approveMeterFirmware" | "rejectMeterFirmware" | "enforceMeterFirmware" | "approveMeterReportInterval" | "rejectMeterReportInterval" | "acceptMeterCustomerChange";
 
 // Decisão do cliente sobre uma proposta (ou aplicação de atualização de segurança após o aviso). O contrato
 // confere que a carteira é a cliente do medidor; a simulação traz o motivo de recusa antes de pedir assinatura.
-// `proposed` é a versão (ou o intervalo) exibida ao cliente: se a distribuidora trocou a proposta nesse meio-tempo,
+// `proposed` é a versão, o intervalo ou a nova carteira exibida ao cliente: se a distribuidora trocou a proposta nesse meio-tempo,
 // o contrato reverte com ProposalChanged em vez de aplicar algo que o cliente não viu. Ignorado em enforceMeterFirmware.
 export async function submitMeterDecision(
   publicClient: PublicClient,
@@ -214,7 +217,7 @@ export async function submitMeterDecision(
   provider: InjectedProvider,
   decision: MeterDecision,
   meterId: bigint,
-  proposed: bigint,
+  proposed: bigint | Address,
   onPhase: (phase: { phase: "awaiting-wallet" } | { phase: "submitted" | "confirming"; hash: Hash }) => void
 ): Promise<Hash> {
   const { request } = await publicClient.simulateContract({

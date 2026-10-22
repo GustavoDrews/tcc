@@ -1,4 +1,4 @@
-import type { Bill, EnergyReading, Firmware, FirmwareProposal, IntervalProposal, Meter } from "@tcc/types/src/index";
+import type { Bill, CustomerChange, EnergyReading, Firmware, FirmwareProposal, IntervalProposal, Meter } from "@tcc/types/src/index";
 import {
   energyRegistryAbi,
   createRegistryPublicClient
@@ -24,6 +24,8 @@ export interface MeterView {
   // Mudanças propostas aguardando a decisão do cliente.
   firmwareProposal: FirmwareProposal;
   intervalProposal: IntervalProposal;
+  // Troca de cliente em aviso (customer zero = nenhuma).
+  customerChange: CustomerChange;
 }
 
 export interface RegistrySnapshot {
@@ -39,7 +41,8 @@ export interface RegistrySnapshot {
 export type RegistryWrite =
   | { functionName: "registerMeter"; args: readonly [Hex, Hex] }
   | { functionName: "activateMeter" | "deactivateMeter"; args: readonly [bigint] }
-  | { functionName: "setMeterCustomer"; args: readonly [bigint, Address] }
+  | { functionName: "setMeterCustomer" | "proposeMeterCustomer"; args: readonly [bigint, Address] }
+  | { functionName: "applyMeterCustomerChange" | "cancelMeterCustomerChange"; args: readonly [bigint] }
   | { functionName: "setMeterFirmware"; args: readonly [bigint, bigint] }
   | { functionName: "setMeterReportInterval" | "proposeMeterFirmware" | "proposeMeterReportInterval"; args: readonly [bigint, bigint] }
   | { functionName: "registerFirmware"; args: readonly [bigint, Hex, bigint, string] }
@@ -103,7 +106,7 @@ export async function loadRegistrySnapshot(
   const meterIds = Array.from({ length: Number(nextMeterId - 1n) }, (_, index) => BigInt(index + 1));
   const meters = await Promise.all(
     meterIds.map(async (meterId): Promise<MeterView> => {
-      const [meterValue, customerValue, readingCount, runningValue, intervalValue, firmwareProposal, intervalProposal] = await Promise.all([
+      const [meterValue, customerValue, readingCount, runningValue, intervalValue, firmwareProposal, intervalProposal, customerChange] = await Promise.all([
         publicClient.readContract({
           address: config.registryAddress,
           abi: energyRegistryAbi,
@@ -144,6 +147,12 @@ export async function loadRegistrySnapshot(
           address: config.registryAddress,
           abi: energyRegistryAbi,
           functionName: "getIntervalProposal",
+          args: [meterId]
+        }),
+        publicClient.readContract({
+          address: config.registryAddress,
+          abi: energyRegistryAbi,
+          functionName: "getCustomerChange",
           args: [meterId]
         })
       ]);
@@ -186,7 +195,8 @@ export async function loadRegistrySnapshot(
         runningFirmwareVersion: runningValue as bigint,
         reportIntervalSeconds: intervalValue as bigint,
         firmwareProposal: firmwareProposal as FirmwareProposal,
-        intervalProposal: intervalProposal as IntervalProposal
+        intervalProposal: intervalProposal as IntervalProposal,
+        customerChange: customerChange as CustomerChange
       };
     })
   );

@@ -42,6 +42,14 @@ export interface FirmwareProposal {
 }
 
 // Mudança de intervalo de envio proposta pela distribuidora, aguardando a decisão do cliente.
+// Troca de cliente proposta pela distribuidora: vale em `effectiveAt` ou antes, se o cliente atual aceitar.
+// `customer` zero = nenhuma troca pendente.
+export interface CustomerChange {
+    customer: `0x${string}`;
+    proposedAt: bigint;
+    effectiveAt: bigint;
+}
+
 export interface IntervalProposal {
     intervalSeconds: bigint;
     proposedAt: bigint;

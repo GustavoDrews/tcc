@@ -28,7 +28,7 @@ import { MyMeters } from "./pages/MyMeters";
 import { Updates } from "./pages/Updates";
 import { pendingDecisionCount } from "./updates/updates";
 import type { Bill } from "@tcc/types/src/index";
-import type { Hash } from "viem";
+import type { Address, Hash } from "viem";
 import { ChartColumn, CloudDownload, Gauge, House, ReceiptText, RefreshCw, Wallet } from "lucide-react";
 import { Button, LumenMark, ThemeToggle, Notice, TxStatus, formatAddress, isTransactionInFlight, nowSeconds, type TransactionState } from "@tcc/ui";
 
@@ -52,7 +52,8 @@ const decisionLabels: Record<MeterDecision, TxLabels & { failure: string }> = {
   rejectMeterFirmware: { "awaiting-wallet": "Confirme a recusa na sua carteira…", confirming: "Registrando sua recusa…", confirmed: "Atualização recusada. Seu medidor continua na versão atual.", failure: "Não foi possível registrar a recusa." },
   enforceMeterFirmware: { "awaiting-wallet": "Confirme a aplicação na sua carteira…", confirming: "Aplicando a atualização de segurança…", confirmed: "Atualização de segurança aplicada. O medidor instala em alguns minutos.", failure: "Não foi possível aplicar a atualização." },
   approveMeterReportInterval: { "awaiting-wallet": "Confirme a nova frequência na sua carteira…", confirming: "Registrando sua aprovação…", confirmed: "Nova frequência de envio aprovada.", failure: "Não foi possível registrar a aprovação." },
-  rejectMeterReportInterval: { "awaiting-wallet": "Confirme a recusa na sua carteira…", confirming: "Registrando sua recusa…", confirmed: "Proposta recusada. A frequência de envio continua a mesma.", failure: "Não foi possível registrar a recusa." }
+  rejectMeterReportInterval: { "awaiting-wallet": "Confirme a recusa na sua carteira…", confirming: "Registrando sua recusa…", confirmed: "Proposta recusada. A frequência de envio continua a mesma.", failure: "Não foi possível registrar a recusa." },
+  acceptMeterCustomerChange: { "awaiting-wallet": "Confirme a transferência na sua carteira…", confirming: "Registrando a transferência…", confirmed: "Transferência aceita. O medidor passou para a nova carteira.", failure: "Não foi possível registrar a transferência." }
 };
 
 function messageFromError(error: unknown): string {
@@ -226,7 +227,7 @@ export default function App() {
     }
   }
 
-  async function decide(decision: MeterDecision, meterId: bigint, proposed: bigint) {
+  async function decide(decision: MeterDecision, meterId: bigint, proposed: bigint | Address) {
     const owner = walletRef.current;
     const provider = window.ethereum;
     if (isTransactionInFlight(transaction)) return;

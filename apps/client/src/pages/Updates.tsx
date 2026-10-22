@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ShieldAlert, ShieldCheck } from "lucide-react";
+import type { Address } from "viem";
 import {
   Badge,
   Button,
@@ -16,14 +17,14 @@ import {
   formatReportInterval
 } from "@tcc/ui";
 import type { CustomerMeterView, MeterDecision, UpdateEvent } from "../blockchain/registry";
-import { hasPendingDecision, timeUntil } from "../updates/updates";
+import { hasCustomerChange, hasPendingDecision, timeUntil } from "../updates/updates";
 
 interface UpdatesProps {
   meters: CustomerMeterView[];
   now: bigint;
   busy: boolean;
-  // `proposed`: versão ou intervalo exibido, que o contrato confere contra a proposta pendente.
-  onDecide: (decision: MeterDecision, meterId: bigint, proposed: bigint) => void;
+  // `proposed`: versão, intervalo ou nova carteira exibida, que o contrato confere contra a proposta pendente.
+  onDecide: (decision: MeterDecision, meterId: bigint, proposed: bigint | Address) => void;
   loadHistory: (meterId: bigint) => Promise<UpdateEvent[]>;
 }
 
@@ -57,7 +58,9 @@ function MeterUpdates({ view, now, busy, onDecide, loadHistory }: { view: Custom
   const { meter, firmwareProposal, intervalProposal } = view;
   const [confirming, setConfirming] = useState<MeterDecision | null>(null);
   const [history, setHistory] = useState<UpdateEvent[] | null>(null);
+  // Obrigatória: de segurança ou substituta de uma versão vigente suspensa (o contrato não aceita leituras dela).
   const security = firmwareProposal.enforceableAt !== 0n;
+  const replacesSuspended = security && view.firmware !== null && !view.firmware.authorized;
   const enforceable = security && now >= firmwareProposal.enforceableAt;
   const name = `Medidor #${meter.id.toString()} · ${bytes32ToText(meter.deviceId) ?? formatBytes32(meter.deviceId)}`;
 
@@ -67,7 +70,7 @@ function MeterUpdates({ view, now, busy, onDecide, loadHistory }: { view: Custom
     return () => { active = false; };
   }, [loadHistory, meter.id, firmwareProposal.version, intervalProposal.exists]);
 
-  function decisionButtons(approve: MeterDecision, reject: MeterDecision | null, approveText: string, proposed: bigint) {
+  function decisionButtons(approve: MeterDecision, reject: MeterDecision | null, approveText: string, proposed: bigint | Address) {
     if (confirming !== null && (confirming === approve || confirming === reject)) {
       const chosen = confirming;
       const approving = chosen === approve;
@@ -116,15 +119,15 @@ function MeterUpdates({ view, now, busy, onDecide, loadHistory }: { view: Custom
           <div className="update-card-head">
             {security ? <ShieldAlert aria-hidden size={18} /> : <ShieldCheck aria-hidden size={18} />}
             <strong>Nova versão {formatFirmwareVersion(firmwareProposal.version)}</strong>
-            {security && <Badge tone="warning">Atualização de segurança</Badge>}
+            {security && <Badge tone="warning">{replacesSuspended ? "Substitui versão suspensa" : "Atualização de segurança"}</Badge>}
           </div>
           <p className="ui-muted">Proposta pela distribuidora em {formatDate(firmwareProposal.proposedAt)}.</p>
           {view.proposedFirmware?.description && <p className="update-notes">{view.proposedFirmware.description}</p>}
           {security ? (
             <Notice tone="warning">
               {enforceable
-                ? "O aviso terminou: esta correção de segurança já pode ser aplicada. Você pode aplicá-la agora."
-                : `Correções de segurança não podem ser recusadas. Ela poderá ser aplicada em ${formatDate(firmwareProposal.enforceableAt)} (faltam ${timeUntil(firmwareProposal.enforceableAt, now)}), ${SECURITY_UPDATE_NOTICE_DAYS} dias após o aviso. Você pode aprovar antes.`}
+                ? `O aviso terminou: esta ${replacesSuspended ? "substituição" : "correção de segurança"} já pode ser aplicada. Você pode aplicá-la agora.`
+                : `${replacesSuspended ? "A versão atual do seu medidor foi suspensa pela distribuidora, e ele não registra leituras até mudar de versão. Por isso esta substituição não pode ser recusada" : "Correções de segurança não podem ser recusadas"}. Ela poderá ser aplicada em ${formatDate(firmwareProposal.enforceableAt)} (faltam ${timeUntil(firmwareProposal.enforceableAt, now)}), ${SECURITY_UPDATE_NOTICE_DAYS} dias após o aviso. Você pode aprovar antes.`}
             </Notice>
           ) : (
             <p className="ui-muted">Se você recusar, o medidor continua na versão atual. A distribuidora pode enviar uma nova proposta depois.</p>
@@ -150,6 +153,29 @@ function MeterUpdates({ view, now, busy, onDecide, loadHistory }: { view: Custom
             pelo consumo; envios mais frequentes deixam o acompanhamento mais detalhado.
           </p>
           {decisionButtons("approveMeterReportInterval", "rejectMeterReportInterval", "Aprovar frequência", intervalProposal.intervalSeconds)}
+        </div>
+      )}
+
+      {hasCustomerChange(view) && (
+        <div className="update-card update-card-security">
+          <div className="update-card-head">
+            <ShieldAlert aria-hidden size={18} />
+            <strong>Transferência do medidor para outra carteira</strong>
+          </div>
+          <KeyValueList
+            items={[
+              { label: "Nova carteira", value: view.customerChange.customer, mono: true },
+              { label: "Proposta em", value: formatDate(view.customerChange.proposedAt) },
+              { label: "Vale a partir de", value: formatDate(view.customerChange.effectiveAt) }
+            ]}
+          />
+          <Notice tone="warning">
+            A distribuidora propôs transferir este medidor. Sem a sua anuência, a transferência só vale após o aviso
+            {now < view.customerChange.effectiveAt ? ` (faltam ${timeUntil(view.customerChange.effectiveAt, now)})` : ""}. Se você não
+            reconhece esta mudança, entre em contato com a distribuidora antes do prazo. Depois dela, a nova carteira passa a
+            decidir sobre as atualizações deste medidor.
+          </Notice>
+          {decisionButtons("acceptMeterCustomerChange", null, "Aceitar transferência agora", view.customerChange.customer)}
         </div>
       )}
 

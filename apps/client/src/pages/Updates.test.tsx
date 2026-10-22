@@ -24,6 +24,7 @@ function view(id: bigint, overrides: Partial<CustomerMeterView> = {}): CustomerM
     firmwareProposal: { version: 0n, proposedAt: 0n, enforceableAt: 0n },
     proposedFirmware: null,
     intervalProposal: { intervalSeconds: 0n, proposedAt: 0n, exists: false },
+    customerChange: { customer: "0x0000000000000000000000000000000000000000", proposedAt: 0n, effectiveAt: 0n },
     ...overrides
   };
 }
@@ -40,7 +41,7 @@ const security = view(2n, {
 const history: UpdateEvent[] = [{ kind: "rejected", timestamp: NOW - 500n, hash: `0x${"11".repeat(32)}`, value: 10050n, security: false }];
 
 function renderPage(meters: CustomerMeterView[], now = NOW) {
-  const decisions: Array<[MeterDecision, bigint, bigint]> = [];
+  const decisions: Array<[MeterDecision, bigint, bigint | string]> = [];
   render(<Updates busy={false} loadHistory={async () => history} meters={meters} now={now} onDecide={(decision, meterId, proposed) => decisions.push([decision, meterId, proposed])} />);
   return decisions;
 }
@@ -84,12 +85,39 @@ describe("Atualizações (cliente)", () => {
     expect(decisions).toEqual([["approveMeterFirmware", 2n, 10200n]]);
   });
 
+  it("versão vigente suspensa: a substituta aparece como obrigatória, sem recusa", () => {
+    const suspended = view(5n, {
+      firmware: { ...fw(10000n, 1n, "Versão inicial."), authorized: false },
+      firmwareProposal: { version: 10001n, proposedAt: NOW - 60n, enforceableAt: NOW + 7n * 86_400n },
+      proposedFirmware: fw(10001n, 1n, "Corrige a versão suspensa.")
+    });
+    renderPage([suspended]);
+    const card = screen.getByText("Nova versão v1.0.1").closest(".update-card") as HTMLElement;
+    expect(within(card).getByText("Substitui versão suspensa")).toBeTruthy();
+    expect(within(card).getByText(/foi suspensa pela distribuidora/)).toBeTruthy();
+    expect(within(card).queryByRole("button", { name: "Recusar" })).toBeNull();
+  });
+
   it("após o aviso, oferece aplicar a atualização de segurança", async () => {
     const user = userEvent.setup();
     const decisions = renderPage([security], NOW + 4n * 86_400n);
     await user.click(screen.getByRole("button", { name: "Aplicar agora" }));
     await user.click(screen.getByRole("button", { name: "Confirmar aprovação" }));
     expect(decisions).toEqual([["enforceMeterFirmware", 2n, 10200n]]);
+  });
+
+  it("transferência do medidor: mostra a nova carteira e o prazo, conta como pendência e permite aceitar", async () => {
+    const user = userEvent.setup();
+    const transfer = view(4n, { customerChange: { customer: "0x00000000000000000000000000000000000000Ab", proposedAt: NOW - 60n, effectiveAt: NOW + 2n * 86_400n } });
+    expect(pendingDecisionCount([transfer])).toBe(1);
+    const decisions = renderPage([transfer]);
+    const card = screen.getByText("Transferência do medidor para outra carteira").closest(".update-card") as HTMLElement;
+    expect(within(card).getByText("0x00000000000000000000000000000000000000Ab")).toBeTruthy();
+    expect(within(card).getByText(/faltam 2 dia\(s\)/)).toBeTruthy();
+    expect(within(card).queryByRole("button", { name: "Recusar" })).toBeNull();
+    await user.click(within(card).getByRole("button", { name: "Aceitar transferência agora" }));
+    await user.click(within(card).getByRole("button", { name: "Confirmar aprovação" }));
+    expect(decisions).toEqual([["acceptMeterCustomerChange", 4n, "0x00000000000000000000000000000000000000Ab"]]);
   });
 
   it("sem proposta: informa que não há pendências", () => {

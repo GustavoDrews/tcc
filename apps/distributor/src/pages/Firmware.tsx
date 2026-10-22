@@ -437,6 +437,9 @@ function MeterFirmwareDialog({
   const options = [...authorized].filter((firmware) => firmware.version !== meter.firmwareVersion).sort((a, b) => (a.version < b.version ? 1 : -1));
   const selected = options.find((firmware) => firmware.version.toString() === version);
   const securityUpdate = Boolean(selected && meter.firmwareVersion !== 0n && selected.securityVersion > activeLevel);
+  // A versão vigente foi suspensa: o contrato torna a substituta obrigatória (com aviso), senão o medidor ficaria sem leituras.
+  const replacesRevoked = Boolean(selected && view.firmware && !view.firmware.authorized);
+  const mandatory = securityUpdate || replacesRevoked;
   const proposed = catalog.find((firmware) => firmware.version === view.firmwareProposal.version);
   const meterName = `#${meter.id} · ${deviceLabel(view)}`;
 
@@ -457,7 +460,7 @@ function MeterFirmwareDialog({
         ? { functionName: "proposeMeterFirmware", args: [meter.id, selected.version] }
         : { functionName: "setMeterFirmware", args: [meter.id, selected.version] },
       hasCustomer
-        ? labels(`Enviando a proposta da versão ${name}`, securityUpdate ? `Atualização de segurança ${name} comunicada ao cliente. Ela poderá ser aplicada ao fim do aviso de ${SECURITY_UPDATE_NOTICE_DAYS} dias.` : `Proposta da versão ${name} enviada. A versão muda quando o cliente aprovar.`)
+        ? labels(`Enviando a proposta da versão ${name}`, mandatory ? `${securityUpdate ? "Atualização de segurança" : "Substituição obrigatória"} ${name} comunicada ao cliente. Ela poderá ser aplicada ao fim do aviso de ${SECURITY_UPDATE_NOTICE_DAYS} dias.` : `Proposta da versão ${name} enviada. A versão muda quando o cliente aprovar.`)
         : labels(`Definindo a versão ${name}`, `Versão ${name} definida. O medidor instala na próxima verificação.`)
     );
   }
@@ -558,9 +561,9 @@ function MeterFirmwareDialog({
           </select>
         </Field>
         {selected && <p className="notes-preview">{selected.description}</p>}
-        {securityUpdate && hasCustomer && (
+        {mandatory && hasCustomer && (
           <Notice tone="warning">
-            Atualização de segurança: o cliente não poderá recusar, e a versão poderá ser aplicada após {SECURITY_UPDATE_NOTICE_DAYS} dias de aviso.
+            {securityUpdate ? "Atualização de segurança" : "A versão vigente está suspensa, então a substituta é obrigatória"}: o cliente não poderá recusar, e a versão poderá ser aplicada após {SECURITY_UPDATE_NOTICE_DAYS} dias de aviso.
           </Notice>
         )}
         {options.length === 0 && <Notice tone="warning">Nenhuma outra versão liberada. Registre e libere uma versão no catálogo.</Notice>}
