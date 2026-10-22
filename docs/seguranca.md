@@ -87,13 +87,15 @@ Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de
 - **Compatibilidade:** contrato, ABI e firmware não mudam; todos os IDs em uso (`DEMO-00x`, `ESP-00x`, `ESP32-001`) seguem o formato.
 - **Alinhamento futuro:** `validDeviceId` no firmware (`tls_identity.cpp`) aceita `.`, `_` ou `-` no primeiro caractere, mais que o Oracle. Sem risco hoje, porque o ID compilado é `ESP32-001`.
 
-### B7 — Novo download a cada consulta após falha de rede ou de gravação (Baixa)
+### B7 — Novo download a cada consulta após falha de rede ou de gravação (Baixa) — corrigido no código e validado em bancada
 
-- **Onde:** `firmware/esp32/src/ota.cpp`, `downloadAndInstall`.
-- **Problema:** só o hash divergente e o rollback marcam a versão como falha. Uma falha de `Update.end` ou de rede não marca nada, então o firmware tenta baixar e gravar de novo a cada consulta de 5 min, desgastando a flash enquanto a falha persistir. Além disso, só uma versão com falha é lembrada.
-- **Correção proposta:** contador de tentativas por versão com espera crescente, persistido na NVS `ota`.
-- **Testes necessários:** a lógica de decisão deveria ir para `ota_version.cpp` (testável em `native`); validação em bancada.
-- **Compatibilidade:** novas chaves NVS (não altera as existentes).
+- **Onde:** `firmware/esp32/src/ota.cpp` (`installFirmware`) e `src/main.cpp` (`syncDeviceConfig`).
+- **Problema (original):** só o hash divergente e o rollback marcavam a versão como falha. Uma falha de rede, de HTTP, de download incompleto ou de `Update.write`/`Update.end` não marcava nada, e o firmware baixava e regravava a partição OTA a cada consulta de 5 min enquanto a falha persistisse.
+- **Correção aplicada:** a NVS `ota` guarda a versão com falha transitória (`retryVer`), as falhas seguidas (`retryCnt`) e o horário da próxima tentativa (`retryAt`). A espera é 10 min na primeira falha, dobra a cada nova falha e para em 6 h (`otaRetryDelaySeconds` em `ota_version.cpp`); `otaRetryDue` decide se a versão pode ser tentada. Enquanto espera, `syncDeviceConfig` nem grava o checkpoint de energia que precede a instalação. Uma versão alvo diferente não herda a espera, e uma instalação bem-sucedida limpa o contador. Hash divergente e rollback continuam como falha definitiva; Wi-Fi ou NTP indisponíveis não contam.
+- **Testes:** 2 testes nativos em `test/test_ota_version` (progressão da espera e teto; espera só para a versão que falhou). `pio test -e native`: 49/49.
+- **Bancada (2026-10-21):** ESP32-001 (medidor 4, VPS), firmware 1.0.0 com a correção gravado sem apagar a NVS, alvo on-chain trocado para 1.1.0, cujo binário não existe no OTA (404). Serial: 41 s `Download failed: HTTP 404` e `Failure 1 in a row for version 10100; next attempt in 600 s`; 343 s `retry postponed`, sem download; 645 s nova tentativa e `Failure 2 … next attempt in 1200 s`; 949 s `retry postponed`.
+- **Limitação mantida:** só uma versão com falha definitiva (`failed`) é lembrada; se o alvo alternar entre duas versões ruins, a mais antiga volta a ser tentada uma vez.
+- **Compatibilidade:** só chaves NVS novas; protocolo, Oracle e contrato não mudam.
 
 ### B8 — Caminho local da chave de Secure Boot versionado (Baixa) — corrigido no código e validado em build local
 

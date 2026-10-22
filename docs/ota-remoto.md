@@ -71,7 +71,8 @@ Todas as propostas e decisões emitem eventos (`FirmwareUpdateProposed/Approved/
 - instala se `target ≠ running` e `targetSecurity ≥ floor`;
 - **downgrade com o mesmo `securityVersion` é permitido**: é o rollback comandado pela distribuidora;
 - o piso (`floor`) é `max(NVS, FIRMWARE_SECURITY_VERSION)` e só sobe depois que a imagem é confirmada; ele não depende do Oracle;
-- **uma versão com hash divergente não é baixada de novo.** O hash on-chain de uma versão é imutável, então repetir só regravaria 1 MB da partição OTA a cada consulta. A versão fica marcada como falha (falhas de rede continuam sendo repetidas);
+- **uma versão com hash divergente não é baixada de novo.** O hash on-chain de uma versão é imutável, então repetir só regravaria 1 MB da partição OTA a cada consulta. A versão fica marcada como falha;
+- **falhas transitórias (rede, HTTP diferente de 200, download incompleto, gravação na flash) esperam antes de repetir** (B7). A NVS `ota` guarda a versão (`retryVer`), as falhas seguidas (`retryCnt`) e o horário da próxima tentativa (`retryAt`); a espera é 10 min na primeira falha e dobra a cada nova falha, até 6 h (`otaRetryDelaySeconds`). Uma versão alvo diferente não herda a espera, e uma instalação bem-sucedida limpa o contador. Wi-Fi ou NTP indisponíveis não contam como falha;
 - antes de instalar, o contador de energia é gravado na NVS (`checkpointNow`), para o reboot não perder o consumo desde o último checkpoint periódico;
 - **uma versão revertida não é reinstalada.** Antes do reboot o ESP32 grava a versão tentada na NVS. Se a imagem anterior volta a rodar, essa versão passa a ser a "falha" e é ignorada mesmo que continue como alvo; para tentar de novo, publique o build com outro número (ex.: novo patch). Isso evita o ciclo instalar → reverter → instalar.
 

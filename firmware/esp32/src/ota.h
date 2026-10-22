@@ -20,6 +20,9 @@ void confirmRunningFirmware();
 // Marca a imagem em execução como inválida e reinicia na anterior.
 void rollbackRunningFirmware();
 
+// Falso enquanto a versão estiver em espera após falha de download ou de gravação (ver otaRetryDelaySeconds).
+bool firmwareRetryDue(uint32_t version);
 // Baixa /firmware/<versão>.bin, confere o SHA-256 com expectedSha256Hex (o firmwareHash on-chain),
-// instala e reinicia. Retorna false (mantendo o firmware atual) em qualquer falha.
+// instala e reinicia. Retorna false (mantendo o firmware atual) em qualquer falha; falhas de rede ou de gravação
+// adiam a próxima tentativa da mesma versão.
 bool installFirmware(uint32_t version, const char *expectedSha256Hex);

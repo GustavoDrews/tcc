@@ -29,3 +29,17 @@ bool shouldInstallFirmware(uint32_t running, uint32_t target, uint32_t targetSec
                            uint32_t failedVersion) {
     return target != 0 && target != running && target != failedVersion && targetSecurityVersion >= securityFloor;
 }
+
+uint32_t otaRetryDelaySeconds(uint32_t failures) {
+    constexpr uint32_t firstDelaySeconds = 10 * 60;
+    constexpr uint32_t maximumDelaySeconds = 6 * 60 * 60;
+    uint32_t delaySeconds = firstDelaySeconds;
+    for (uint32_t failure = 1; failure < failures && delaySeconds < maximumDelaySeconds; ++failure) {
+        delaySeconds *= 2;
+    }
+    return delaySeconds < maximumDelaySeconds ? delaySeconds : maximumDelaySeconds;
+}
+
+bool otaRetryDue(uint32_t target, uint32_t retryVersion, uint32_t retryAtEpoch, uint32_t nowEpoch) {
+    return target != retryVersion || nowEpoch >= retryAtEpoch;
+}

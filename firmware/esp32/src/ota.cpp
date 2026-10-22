@@ -1,6 +1,7 @@
 #include "ota.h"
 
 #include "config.h"
+#include "ota_version.h"
 #include <Preferences.h>
 #include <Update.h>
 #include <WiFi.h>
@@ -24,6 +25,9 @@ constexpr char securityFloorKey[] = "secFloor";
 constexpr char reportIntervalKey[] = "reportIntv";
 constexpr char attemptKey[] = "attempt";
 constexpr char failedKey[] = "failed";
+constexpr char retryVersionKey[] = "retryVer";
+constexpr char retryCountKey[] = "retryCnt";
+constexpr char retryAtKey[] = "retryAt";
 
 bool openConnection(WiFiClientSecure &client) {
     client.setCACert(OTA_CA_CERT);
@@ -155,6 +159,25 @@ bool runningImagePendingVerify() {
         && state == ESP_OTA_IMG_PENDING_VERIFY;
 }
 
+// Falha transitória (rede, servidor, gravação): conta as falhas seguidas da mesma versão e agenda a próxima tentativa.
+void recordTransientFailure(uint32_t version) {
+    if (!stateReady) return;
+    const uint32_t previous = preferences.getULong(retryVersionKey, 0) == version ? preferences.getULong(retryCountKey, 0) : 0;
+    const uint32_t failures = previous + 1;
+    const uint32_t delaySeconds = otaRetryDelaySeconds(failures);
+    preferences.putULong(retryVersionKey, version);
+    preferences.putULong(retryCountKey, failures);
+    preferences.putULong(retryAtKey, static_cast<uint32_t>(time(nullptr)) + delaySeconds);
+    Serial.printf("[OTA] Failure %u in a row for version %u; next attempt in %u s\n", failures, version, delaySeconds);
+}
+
+void clearTransientFailures() {
+    if (!stateReady) return;
+    preferences.remove(retryVersionKey);
+    preferences.remove(retryCountKey);
+    preferences.remove(retryAtKey);
+}
+
 void raiseSecurityFloor() {
     if (!stateReady) return;
     const uint32_t floor = preferences.getULong(securityFloorKey, 0);
@@ -224,6 +247,12 @@ void rollbackRunningFirmware() {
     pendingVerification = false;
 }
 
+bool firmwareRetryDue(uint32_t version) {
+    if (!stateReady) return true;
+    return otaRetryDue(version, preferences.getULong(retryVersionKey, 0), preferences.getULong(retryAtKey, 0),
+                       static_cast<uint32_t>(time(nullptr)));
+}
+
 bool installFirmware(uint32_t version, const char *expectedSha256Hex) {
     const String sha256 = expectedSha256Hex == nullptr ? String() : String(expectedSha256Hex);
     if (sha256.length() != 64) {
@@ -239,8 +268,11 @@ bool installFirmware(uint32_t version, const char *expectedSha256Hex) {
     Serial.printf("[OTA] Installing version %u (running %s)\n", version, Config::firmwareVersion);
     if (!downloadAndInstall(version, path, sha256)) {
         Serial.println("[OTA] Update failed; keeping current firmware");
+        // Hash divergente já marcou a versão como falha definitiva; o resto pode ser passageiro.
+        if (failedFirmwareVersion() != version) recordTransientFailure(version);
         return false;
     }
+    clearTransientFailures();
     // Verificado no próximo boot da imagem anterior: se ela voltou a rodar, esta versão sofreu rollback.
     if (stateReady) preferences.putULong(attemptKey, version);
     Serial.println("[OTA] Update installed; restarting");

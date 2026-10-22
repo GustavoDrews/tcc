@@ -44,6 +44,26 @@ void test_never_retries_a_version_that_was_rolled_back() {
 void setUp() {}
 void tearDown() {}
 
+void test_retry_delay_grows_from_ten_minutes_up_to_six_hours() {
+    TEST_ASSERT_EQUAL_UINT32(600, otaRetryDelaySeconds(0));
+    TEST_ASSERT_EQUAL_UINT32(600, otaRetryDelaySeconds(1));
+    TEST_ASSERT_EQUAL_UINT32(1200, otaRetryDelaySeconds(2));
+    TEST_ASSERT_EQUAL_UINT32(2400, otaRetryDelaySeconds(3));
+    TEST_ASSERT_EQUAL_UINT32(19200, otaRetryDelaySeconds(6));
+    TEST_ASSERT_EQUAL_UINT32(21600, otaRetryDelaySeconds(7));
+    TEST_ASSERT_EQUAL_UINT32(21600, otaRetryDelaySeconds(4000000000u));
+}
+
+void test_retry_waits_only_for_the_version_that_failed() {
+    const uint32_t now = 1800000000;
+    TEST_ASSERT_FALSE(otaRetryDue(10100, 10100, now + 1, now));
+    TEST_ASSERT_TRUE(otaRetryDue(10100, 10100, now, now));
+    TEST_ASSERT_TRUE(otaRetryDue(10100, 10100, now - 1, now));
+    // Uma nova versão alvo não herda a espera da anterior.
+    TEST_ASSERT_TRUE(otaRetryDue(10200, 10100, now + 600, now));
+    TEST_ASSERT_TRUE(otaRetryDue(10100, 0, 0, now));
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_encodes_semver_like_the_contract_and_the_dapp);
@@ -51,5 +71,7 @@ int main() {
     RUN_TEST(test_installs_upgrade_and_commanded_downgrade);
     RUN_TEST(test_never_reinstalls_or_goes_below_the_security_floor);
     RUN_TEST(test_never_retries_a_version_that_was_rolled_back);
+    RUN_TEST(test_retry_delay_grows_from_ten_minutes_up_to_six_hours);
+    RUN_TEST(test_retry_waits_only_for_the_version_that_failed);
     return UNITY_END();
 }

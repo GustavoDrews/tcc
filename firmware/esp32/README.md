@@ -45,7 +45,7 @@ Saídas em `.pio/build/esp32dev_secureboot/`: `bootloader-signed.bin` e `firmwar
 | `sensors.*` | Aquisição ADC e relatório serial, isolados do protocolo e do Oracle |
 | `tamper.h`, `tamper_simulator.*` | Fonte de tamper (hoje só o simulador por serial) |
 | `transport.*` | Wi-Fi, gate de NTP, HTTPS de bootstrap e mTLS obrigatório em `POST /readings` e `POST /device-config` |
-| `ota.*`, `ota_version.*` | Download, verificação de SHA-256, instalação, rollback e piso anti-rollback (namespace `ota`) |
+| `ota.*`, `ota_version.*` | Download, verificação de SHA-256, instalação, rollback, piso anti-rollback e espera crescente após falha de download (namespace `ota`) |
 
 Hardware alvo: ESP32-WROOM-32 / DOIT ESP32 DEVKIT V1. Placa configurada no PlatformIO: `esp32dev` (compatível com a DOIT DevKit V1).
 
