@@ -162,10 +162,10 @@ Fluxo administrativo:
 registerFirmware(version, hash, securityVersion, description) -> authorizeFirmware
   medidor sem cliente: setMeterFirmware / setMeterReportInterval (aplica direto)
   medidor com cliente: proposeMeterFirmware / proposeMeterReportInterval -> cliente approve*/reject*
-                       segurança (nível maior): não recusável; enforceMeterFirmware por qualquer conta após 7 dias
+                       segurança (nível maior) ou substituta de versão vigente suspensa: não recusável; enforceMeterFirmware por qualquer conta após 7 dias
 ```
 
-O consentimento do cliente é imposto pelo contrato: com cliente associado, as funções diretas revertem com `CustomerConsentRequired`, e só `customerForMeter[meterId]` decide (`NotMeterCustomer`). `setMeterCustomer` só associa o primeiro cliente (ou reafirma o atual); trocar um cliente já associado exige `proposeMeterCustomer`, que fica em aviso público por `CUSTOMER_CHANGE_NOTICE` (7 dias) antes de `applyMeterCustomerChange` (qualquer conta), salvo se o cliente atual aceitar antes (`acceptMeterCustomerChange`); o owner pode retirar a troca (`cancelMeterCustomerChange`) e a pendente é lida por `getCustomerChange`. Sem esse aviso, a distribuidora poderia associar uma carteira própria, aprovar a própria proposta e devolver o medidor no mesmo bloco. Quando a troca vale, as propostas pendentes de firmware e de período, inclusive de segurança, cujo aviso de 7 dias recomeça numa nova proposta, e emite `MeterProposalsCancelled` se havia alguma; reatribuir o mesmo cliente não cancela nada. Propostas: `getFirmwareProposal`, `getIntervalProposal`; constantes `SECURITY_UPDATE_NOTICE` (7 dias) e `MAX_DESCRIPTION_LENGTH` (160 bytes). Detalhes: [`docs/ota-remoto.md`](../docs/ota-remoto.md#21-governança-e-consentimento-do-cliente).
+O consentimento do cliente é imposto pelo contrato: com cliente associado, as funções diretas revertem com `CustomerConsentRequired`, e só `customerForMeter[meterId]` decide (`NotMeterCustomer`). `setMeterCustomer` só associa o primeiro cliente (ou reafirma o atual); trocar um cliente já associado exige `proposeMeterCustomer`, que fica em aviso público por `CUSTOMER_CHANGE_NOTICE` (7 dias) antes de `applyMeterCustomerChange` (qualquer conta), salvo se o cliente atual aceitar antes (`acceptMeterCustomerChange(meterId, novaCarteira)`, que reverte com `ProposalChanged` se a troca foi substituída depois que ele a viu); o owner pode retirar a troca (`cancelMeterCustomerChange`) e a pendente é lida por `getCustomerChange`. Sem esse aviso, a distribuidora poderia associar uma carteira própria, aprovar a própria proposta e devolver o medidor no mesmo bloco. Quando a troca vale, as propostas pendentes de firmware e de período, inclusive de segurança, cujo aviso de 7 dias recomeça numa nova proposta, e emite `MeterProposalsCancelled` se havia alguma; reatribuir o mesmo cliente não cancela nada. Propostas: `getFirmwareProposal`, `getIntervalProposal`; constantes `SECURITY_UPDATE_NOTICE` (7 dias) e `MAX_DESCRIPTION_LENGTH` (160 bytes). Detalhes: [`docs/ota-remoto.md`](../docs/ota-remoto.md#21-governança-e-consentimento-do-cliente).
 
 O `foundry.toml` liga o otimizador padrão do solc (`optimizer_runs = 200`). Ele não altera o código-fonte e mantém o bytecode (~15 KB) longe do limite EIP-170 de 24.576 bytes.
 
@@ -191,8 +191,8 @@ setMeterReportInterval(uint256 meterId, uint256 intervalSeconds) // owner
 reportRunningFirmware(uint256 meterId, uint256 version)          // Oracle
 proposeMeterFirmware(uint256 meterId, uint256 version)            // owner, medidor com cliente
 proposeMeterReportInterval(uint256 meterId, uint256 intervalSeconds) // owner, medidor com cliente
-approveMeterFirmware / rejectMeterFirmware(uint256 meterId)       // cliente do medidor
-approveMeterReportInterval / rejectMeterReportInterval(uint256 meterId) // cliente do medidor
+approveMeterFirmware / rejectMeterFirmware(uint256 meterId, uint256 version)                  // cliente do medidor
+approveMeterReportInterval / rejectMeterReportInterval(uint256 meterId, uint256 intervalSeconds) // cliente do medidor
 enforceMeterFirmware(uint256 meterId)                             // qualquer conta, só segurança após o aviso
 cancelMeterProposals(uint256 meterId)                             // owner
 getFirmware(uint256 version)

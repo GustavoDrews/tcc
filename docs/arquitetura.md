@@ -213,7 +213,7 @@ stateDiagram-v2
   Pendente --> Recusada: rejectMeterFirmware (só se comum)
   Pendente --> Aplicada: enforceMeterFirmware (segurança, após 7 dias, qualquer conta)
   Pendente --> Cancelada: cancelMeterProposals (owner)
-  Pendente --> Pendente: nova proposta substitui a anterior
+  Pendente --> Pendente: nova proposta substitui a anterior (decisão sobre a antiga reverte com ProposalChanged)
 ```
 
 ## 7. Persistência

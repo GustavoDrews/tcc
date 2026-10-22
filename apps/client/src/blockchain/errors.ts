@@ -12,6 +12,7 @@ const contractMessages: Record<string, string> = {
   NotMeterCustomer: "Esta carteira não é a cliente deste medidor.",
   NoPendingProposal: "Não há mais proposta pendente. Atualize os dados.",
   NoPendingCustomerChange: "Não há mais transferência pendente. Atualize os dados.",
+  ProposalChanged: "A distribuidora alterou a proposta depois que você a abriu. Confira a nova proposta antes de decidir.",
   SecurityUpdateMandatory: "Atualizações de segurança não podem ser recusadas.",
   NoticePeriodNotElapsed: "O aviso desta atualização de segurança ainda não terminou.",
   FirmwareNotAuthorized: "A distribuidora suspendeu esta versão. Aguarde uma nova proposta.",

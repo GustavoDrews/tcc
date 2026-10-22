@@ -28,7 +28,7 @@ import { MyMeters } from "./pages/MyMeters";
 import { Updates } from "./pages/Updates";
 import { pendingDecisionCount } from "./updates/updates";
 import type { Bill } from "@tcc/types/src/index";
-import type { Hash } from "viem";
+import type { Address, Hash } from "viem";
 import { ChartColumn, CloudDownload, Gauge, House, ReceiptText, RefreshCw, Wallet } from "lucide-react";
 import { Button, LumenMark, ThemeToggle, Notice, TxStatus, formatAddress, isTransactionInFlight, nowSeconds, type TransactionState } from "@tcc/ui";
 
@@ -227,7 +227,7 @@ export default function App() {
     }
   }
 
-  async function decide(decision: MeterDecision, meterId: bigint) {
+  async function decide(decision: MeterDecision, meterId: bigint, proposed: bigint | Address) {
     const owner = walletRef.current;
     const provider = window.ethereum;
     if (isTransactionInFlight(transaction)) return;
@@ -241,7 +241,7 @@ export default function App() {
     setTransaction({ phase: "preparing" });
     let submittedHash: Hash | undefined;
     try {
-      const hash = await submitMeterDecision(publicClient, config, owner.address, provider, decision, meterId, (phase) => {
+      const hash = await submitMeterDecision(publicClient, config, owner.address, provider, decision, meterId, proposed, (phase) => {
         if (phase.phase !== "awaiting-wallet") submittedHash = phase.hash;
         if (stillOwner()) setTransaction(phase);
       });
@@ -391,7 +391,7 @@ export default function App() {
             )}
             {page === "meter" && <MyMeters meters={visibleContext.meters} />}
             {page === "updates" && (
-              <Updates busy={paying} loadHistory={loadHistory} meters={visibleContext.meters} now={visibleContext.chainTimestamp} onDecide={(decision, meterId) => void decide(decision, meterId)} />
+              <Updates busy={paying} loadHistory={loadHistory} meters={visibleContext.meters} now={visibleContext.chainTimestamp} onDecide={(decision, meterId, proposed) => void decide(decision, meterId, proposed)} />
             )}
           </>
         )}

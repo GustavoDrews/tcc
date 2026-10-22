@@ -17,6 +17,8 @@ import {
   formatBytes32,
   formatDate,
   type Column,
+  type CsvExport,
+  type TableFilter,
   type TransactionState
 } from "@tcc/ui";
 import type { MeterEvent, MeterView, RegistrySnapshot, RegistryWrite } from "../blockchain/registry";
@@ -71,6 +73,47 @@ export function Firmware({ meters, snapshot, disabled, loading, onWrite, loadHis
   const now = snapshot?.chainTimestamp ?? 0n;
   const managed = meters.find((view) => view.meter.id === managing) ?? null;
   const pendingDecisions = meters.filter((view) => view.firmwareProposal.version !== 0n || view.intervalProposal.exists).length;
+
+  // Filtros e exportação usam o snapshot já carregado (sem consultas extras ao contrato).
+  const catalogFilters: Array<TableFilter<FirmwareRecord>> = [{
+    label: "Disponibilidade",
+    options: [{ value: "authorized", label: "Liberada" }, { value: "not-authorized", label: "Não liberada" }],
+    predicate: (firmware, value) => firmware.authorized === (value === "authorized")
+  }];
+  const meterFilters: Array<TableFilter<MeterView>> = [
+    {
+      label: "Situação",
+      options: (Object.keys(updateStateLabels) as Array<UpdateState["kind"]>).map((kind) => ({ value: kind, label: updateStateLabels[kind] })),
+      predicate: (view, value) => updateState(view, now).kind === value
+    },
+    {
+      label: "Proposta",
+      options: [
+        { value: "firmware", label: "Firmware pendente" },
+        { value: "interval", label: "Intervalo pendente" },
+        { value: "none", label: "Sem proposta" }
+      ],
+      predicate: (view, value) => {
+        const firmware = view.firmwareProposal.version !== 0n;
+        if (value === "firmware") return firmware;
+        if (value === "interval") return view.intervalProposal.exists;
+        return !firmware && !view.intervalProposal.exists;
+      }
+    }
+  ];
+  const meterExport: CsvExport<MeterView> = {
+    fileName: "lumen-firmware-medidores",
+    columns: [
+      { header: "Medidor", value: (view) => view.meter.id },
+      { header: "Dispositivo", value: deviceLabel },
+      { header: "Cliente", value: (view) => view.customer ?? "Em instalação" },
+      { header: "Versão vigente", value: (view) => (view.meter.firmwareVersion ? formatFirmwareVersion(view.meter.firmwareVersion) : "") },
+      { header: "Em execução", value: (view) => (view.runningFirmwareVersion ? formatFirmwareVersion(view.runningFirmwareVersion) : "") },
+      { header: "Situação", value: (view) => updateStateLabels[updateState(view, now).kind] },
+      { header: "Detalhe", value: (view) => stateDetail(updateState(view, now)) ?? "" },
+      { header: "Envio de leituras", value: (view) => formatReportInterval(view.reportIntervalSeconds) }
+    ]
+  };
 
   const catalogColumns: Array<Column<FirmwareRecord>> = [
     { key: "version", header: "Versão", render: (firmware) => <strong>{formatFirmwareVersion(firmware.version)}</strong>, sortValue: (firmware) => firmware.version },
@@ -156,7 +199,7 @@ export function Firmware({ meters, snapshot, disabled, loading, onWrite, loadHis
             Nova versão
           </Button>
         }
-        description="Catálogo de versões, atualização remota dos medidores e intervalo de envio de leituras. Mudanças em medidores com cliente dependem da aprovação dele."
+        description="Versões, atualização remota e intervalo de envio. Em medidores com cliente, mudanças dependem da aprovação dele."
         title="Firmware dos medidores"
       />
 
@@ -182,6 +225,7 @@ export function Firmware({ meters, snapshot, disabled, loading, onWrite, loadHis
           caption="Versões de firmware"
           columns={catalogColumns}
           empty={<EmptyState icon={<HardDriveDownload size={20} />} title={loading ? "Carregando versões…" : "Nenhuma versão registrada"} />}
+          filters={catalogFilters}
           initialSort={{ key: "version", direction: "desc" }}
           rowKey={(firmware) => firmware.version.toString()}
           rows={catalog}
@@ -193,6 +237,8 @@ export function Firmware({ meters, snapshot, disabled, loading, onWrite, loadHis
           caption="Firmware por medidor"
           columns={meterColumns}
           empty={<EmptyState title={loading ? "Carregando medidores…" : "Nenhum medidor registrado"} />}
+          exportCsv={meterExport}
+          filters={meterFilters}
           initialSort={{ key: "id", direction: "asc" }}
           rowKey={(view) => view.meter.id.toString()}
           rows={meters}
@@ -391,6 +437,9 @@ function MeterFirmwareDialog({
   const options = [...authorized].filter((firmware) => firmware.version !== meter.firmwareVersion).sort((a, b) => (a.version < b.version ? 1 : -1));
   const selected = options.find((firmware) => firmware.version.toString() === version);
   const securityUpdate = Boolean(selected && meter.firmwareVersion !== 0n && selected.securityVersion > activeLevel);
+  // A versão vigente foi suspensa: o contrato torna a substituta obrigatória (com aviso), senão o medidor ficaria sem leituras.
+  const replacesRevoked = Boolean(selected && view.firmware && !view.firmware.authorized);
+  const mandatory = securityUpdate || replacesRevoked;
   const proposed = catalog.find((firmware) => firmware.version === view.firmwareProposal.version);
   const meterName = `#${meter.id} · ${deviceLabel(view)}`;
 
@@ -411,7 +460,7 @@ function MeterFirmwareDialog({
         ? { functionName: "proposeMeterFirmware", args: [meter.id, selected.version] }
         : { functionName: "setMeterFirmware", args: [meter.id, selected.version] },
       hasCustomer
-        ? labels(`Enviando a proposta da versão ${name}`, securityUpdate ? `Atualização de segurança ${name} comunicada ao cliente. Ela poderá ser aplicada ao fim do aviso de ${SECURITY_UPDATE_NOTICE_DAYS} dias.` : `Proposta da versão ${name} enviada. A versão muda quando o cliente aprovar.`)
+        ? labels(`Enviando a proposta da versão ${name}`, mandatory ? `${securityUpdate ? "Atualização de segurança" : "Substituição obrigatória"} ${name} comunicada ao cliente. Ela poderá ser aplicada ao fim do aviso de ${SECURITY_UPDATE_NOTICE_DAYS} dias.` : `Proposta da versão ${name} enviada. A versão muda quando o cliente aprovar.`)
         : labels(`Definindo a versão ${name}`, `Versão ${name} definida. O medidor instala na próxima verificação.`)
     );
   }
@@ -512,9 +561,9 @@ function MeterFirmwareDialog({
           </select>
         </Field>
         {selected && <p className="notes-preview">{selected.description}</p>}
-        {securityUpdate && hasCustomer && (
+        {mandatory && hasCustomer && (
           <Notice tone="warning">
-            Atualização de segurança: o cliente não poderá recusar, e a versão poderá ser aplicada após {SECURITY_UPDATE_NOTICE_DAYS} dias de aviso.
+            {securityUpdate ? "Atualização de segurança" : "A versão vigente está suspensa, então a substituta é obrigatória"}: o cliente não poderá recusar, e a versão poderá ser aplicada após {SECURITY_UPDATE_NOTICE_DAYS} dias de aviso.
           </Notice>
         )}
         {options.length === 0 && <Notice tone="warning">Nenhuma outra versão liberada. Registre e libere uma versão no catálogo.</Notice>}

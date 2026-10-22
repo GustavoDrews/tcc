@@ -819,7 +819,7 @@ contract EnergyRegistryTest is Test {
     function _changeCustomer(uint256 targetMeterId, address newCustomer) private {
         registry.proposeMeterCustomer(targetMeterId, newCustomer);
         vm.prank(registry.customerForMeter(targetMeterId));
-        registry.acceptMeterCustomerChange(targetMeterId);
+        registry.acceptMeterCustomerChange(targetMeterId, newCustomer);
     }
 
     function _registerAuthorized(uint256 version, uint256 securityVersion) private {
@@ -870,18 +870,18 @@ contract EnergyRegistryTest is Test {
 
         vm.prank(stranger);
         vm.expectRevert(EnergyRegistry.NotMeterCustomer.selector);
-        registry.approveMeterFirmware(meterId);
+        registry.approveMeterFirmware(meterId, 2);
 
         vm.expectEmit(true, true, true, false);
         emit FirmwareUpdateApproved(meterId, 2, customer);
         vm.prank(customer);
-        registry.approveMeterFirmware(meterId);
+        registry.approveMeterFirmware(meterId, 2);
         assertEq(registry.getMeter(meterId).firmwareVersion, 2);
         assertEq(registry.getFirmwareProposal(meterId).version, 0);
 
         vm.prank(customer);
         vm.expectRevert(EnergyRegistry.NoPendingProposal.selector);
-        registry.approveMeterFirmware(meterId);
+        registry.approveMeterFirmware(meterId, 2);
     }
 
     function test_CustomerRejectsFirmwareProposal() public {
@@ -891,12 +891,12 @@ contract EnergyRegistryTest is Test {
 
         // Nem a distribuidora nem terceiros podem decidir pelo cliente.
         vm.expectRevert(EnergyRegistry.NotMeterCustomer.selector);
-        registry.rejectMeterFirmware(meterId);
+        registry.rejectMeterFirmware(meterId, 2);
 
         vm.expectEmit(true, true, true, false);
         emit FirmwareUpdateRejected(meterId, 2, customer);
         vm.prank(customer);
-        registry.rejectMeterFirmware(meterId);
+        registry.rejectMeterFirmware(meterId, 2);
         assertEq(registry.getMeter(meterId).firmwareVersion, 1);
         assertEq(registry.getFirmwareProposal(meterId).version, 0);
 
@@ -918,7 +918,7 @@ contract EnergyRegistryTest is Test {
 
         vm.prank(customer);
         vm.expectRevert(EnergyRegistry.SecurityUpdateMandatory.selector);
-        registry.rejectMeterFirmware(meterId);
+        registry.rejectMeterFirmware(meterId, 2);
 
         vm.warp(enforceableAt - 1);
         vm.prank(stranger);
@@ -938,7 +938,7 @@ contract EnergyRegistryTest is Test {
         registry.setMeterCustomer(meterId, customer);
         registry.proposeMeterFirmware(meterId, 2);
         vm.prank(customer);
-        registry.approveMeterFirmware(meterId);
+        registry.approveMeterFirmware(meterId, 2);
         assertEq(registry.getMeter(meterId).firmwareVersion, 2);
     }
 
@@ -961,8 +961,41 @@ contract EnergyRegistryTest is Test {
         registry.revokeFirmware(2);
         vm.prank(customer);
         vm.expectRevert(EnergyRegistry.FirmwareNotAuthorized.selector);
-        registry.approveMeterFirmware(meterId);
+        registry.approveMeterFirmware(meterId, 2);
         assertEq(registry.getMeter(meterId).firmwareVersion, 1);
+    }
+
+    function test_DecisionsBindToTheProposalTheCustomerSaw() public {
+        _registerAuthorized(2, 1);
+        _registerAuthorized(3, 1);
+        registry.setMeterCustomer(meterId, customer);
+
+        // O cliente vê a proposta da versão 2; a distribuidora a troca pela 3 antes da decisão ser minerada.
+        registry.proposeMeterFirmware(meterId, 2);
+        registry.proposeMeterFirmware(meterId, 3);
+        vm.startPrank(customer);
+        vm.expectRevert(EnergyRegistry.ProposalChanged.selector);
+        registry.approveMeterFirmware(meterId, 2);
+        vm.expectRevert(EnergyRegistry.ProposalChanged.selector);
+        registry.rejectMeterFirmware(meterId, 2);
+        vm.stopPrank();
+        assertEq(registry.getMeter(meterId).firmwareVersion, 1);
+        assertEq(registry.getFirmwareProposal(meterId).version, 3);
+
+        registry.proposeMeterReportInterval(meterId, 300);
+        registry.proposeMeterReportInterval(meterId, 600);
+        vm.startPrank(customer);
+        vm.expectRevert(EnergyRegistry.ProposalChanged.selector);
+        registry.approveMeterReportInterval(meterId, 300);
+        vm.expectRevert(EnergyRegistry.ProposalChanged.selector);
+        registry.rejectMeterReportInterval(meterId, 300);
+
+        // A decisão sobre o que está de fato pendente continua valendo.
+        registry.approveMeterFirmware(meterId, 3);
+        registry.approveMeterReportInterval(meterId, 600);
+        vm.stopPrank();
+        assertEq(registry.getMeter(meterId).firmwareVersion, 3);
+        assertEq(registry.reportIntervalSeconds(meterId), 600);
     }
 
     function test_ReportIntervalProposalApproveRejectAndCancel() public {
@@ -974,16 +1007,16 @@ contract EnergyRegistryTest is Test {
         registry.proposeMeterReportInterval(meterId, 300);
         assertEq(registry.reportIntervalSeconds(meterId), 0);
         vm.prank(customer);
-        registry.rejectMeterReportInterval(meterId);
+        registry.rejectMeterReportInterval(meterId, 300);
         assertEq(registry.reportIntervalSeconds(meterId), 0);
         assertFalse(registry.getIntervalProposal(meterId).exists);
 
         registry.proposeMeterReportInterval(meterId, 300);
         vm.prank(stranger);
         vm.expectRevert(EnergyRegistry.NotMeterCustomer.selector);
-        registry.approveMeterReportInterval(meterId);
+        registry.approveMeterReportInterval(meterId, 300);
         vm.prank(customer);
-        registry.approveMeterReportInterval(meterId);
+        registry.approveMeterReportInterval(meterId, 300);
         assertEq(registry.reportIntervalSeconds(meterId), 300);
 
         // Propor 0 (voltar ao padrão do firmware) também exige aprovação; o owner pode retirar a proposta.
@@ -998,7 +1031,7 @@ contract EnergyRegistryTest is Test {
         assertEq(registry.getFirmwareProposal(meterId).version, 0);
         vm.prank(customer);
         vm.expectRevert(EnergyRegistry.NoPendingProposal.selector);
-        registry.approveMeterReportInterval(meterId);
+        registry.approveMeterReportInterval(meterId, 0);
     }
 
     // ---- Troca de cliente cancela propostas pendentes (B4) ----
@@ -1036,15 +1069,15 @@ contract EnergyRegistryTest is Test {
         // Ninguém aprova a proposta cancelada: nem o cliente novo, nem o antigo.
         vm.startPrank(NEW_CUSTOMER);
         vm.expectRevert(EnergyRegistry.NoPendingProposal.selector);
-        registry.approveMeterFirmware(meterId);
+        registry.approveMeterFirmware(meterId, 2);
         vm.expectRevert(EnergyRegistry.NoPendingProposal.selector);
-        registry.rejectMeterFirmware(meterId);
+        registry.rejectMeterFirmware(meterId, 2);
         vm.expectRevert(EnergyRegistry.NoPendingProposal.selector);
-        registry.approveMeterReportInterval(meterId);
+        registry.approveMeterReportInterval(meterId, 600);
         vm.stopPrank();
         vm.prank(customer);
         vm.expectRevert(EnergyRegistry.NotMeterCustomer.selector);
-        registry.approveMeterFirmware(meterId);
+        registry.approveMeterFirmware(meterId, 2);
         assertEq(registry.getMeter(meterId).firmwareVersion, 1);
     }
 
@@ -1128,8 +1161,8 @@ contract EnergyRegistryTest is Test {
         registry.proposeMeterFirmware(meterId, 2);
         registry.proposeMeterReportInterval(meterId, 600);
         vm.startPrank(NEW_CUSTOMER);
-        registry.approveMeterFirmware(meterId);
-        registry.approveMeterReportInterval(meterId);
+        registry.approveMeterFirmware(meterId, 2);
+        registry.approveMeterReportInterval(meterId, 600);
         vm.stopPrank();
         assertEq(registry.getMeter(meterId).firmwareVersion, 2);
         assertEq(registry.reportIntervalSeconds(meterId), 600);
@@ -1152,7 +1185,7 @@ contract EnergyRegistryTest is Test {
         // Durante o aviso, o cliente atual continua sendo o único que decide.
         registry.proposeMeterFirmware(meterId, 2);
         vm.expectRevert(EnergyRegistry.NotMeterCustomer.selector);
-        registry.approveMeterFirmware(meterId);
+        registry.approveMeterFirmware(meterId, 2);
         assertEq(registry.getMeter(meterId).firmwareVersion, 1);
     }
 
@@ -1179,9 +1212,13 @@ contract EnergyRegistryTest is Test {
         registry.proposeMeterCustomer(meterId, customer);
         vm.prank(customer);
         vm.expectRevert(EnergyRegistry.NotMeterCustomer.selector);
-        registry.acceptMeterCustomerChange(meterId);
+        registry.acceptMeterCustomerChange(meterId, customer);
+        // A aceitação fica presa à carteira que o cliente viu: uma troca substituída não é aceita por engano.
         vm.prank(NEW_CUSTOMER);
-        registry.acceptMeterCustomerChange(meterId);
+        vm.expectRevert(EnergyRegistry.ProposalChanged.selector);
+        registry.acceptMeterCustomerChange(meterId, stranger);
+        vm.prank(NEW_CUSTOMER);
+        registry.acceptMeterCustomerChange(meterId, customer);
         assertEq(registry.customerForMeter(meterId), customer);
     }
 
@@ -1204,7 +1241,7 @@ contract EnergyRegistryTest is Test {
         registry.cancelMeterCustomerChange(meterId);
         vm.prank(customer);
         vm.expectRevert(EnergyRegistry.NoPendingCustomerChange.selector);
-        registry.acceptMeterCustomerChange(meterId);
+        registry.acceptMeterCustomerChange(meterId, NEW_CUSTOMER);
 
         registry.proposeMeterCustomer(meterId, NEW_CUSTOMER);
         vm.prank(stranger);
@@ -1215,5 +1252,63 @@ contract EnergyRegistryTest is Test {
         vm.expectRevert(EnergyRegistry.NoPendingCustomerChange.selector);
         registry.applyMeterCustomerChange(meterId);
         assertEq(registry.customerForMeter(meterId), customer);
+    }
+
+    // ---- Substituição de versão revogada (SC-3) ----
+
+    function test_RevokedActiveVersionReplacementIsMandatoryAndUnblocksReadings() public {
+        _registerAuthorized(2, 1);
+        registry.setMeterCustomer(meterId, customer);
+        _recordReading(10, block.timestamp);
+
+        // A versão ativa é revogada: leituras passam a ser rejeitadas até o medidor mudar de versão.
+        registry.revokeFirmware(1);
+        uint256 blockedAt = block.timestamp + 1;
+        bytes32 dataHash = registry.computeDataHash(meterId, blockedAt, 220000, 1000, 220000000, 20, 1000, 2, false);
+        vm.prank(oracle);
+        vm.expectRevert(EnergyRegistry.FirmwareNotAuthorized.selector);
+        registry.recordReading(meterId, blockedAt, 220000, 1000, 220000000, 20, 1000, 2, false, dataHash);
+
+        // A substituta tem o mesmo securityVersion, mas é obrigatória: recusar deixaria o medidor sem saída.
+        uint256 enforceableAt = block.timestamp + registry.SECURITY_UPDATE_NOTICE();
+        vm.expectEmit(true, true, false, true);
+        emit FirmwareUpdateProposed(meterId, 2, enforceableAt);
+        registry.proposeMeterFirmware(meterId, 2);
+        vm.prank(customer);
+        vm.expectRevert(EnergyRegistry.SecurityUpdateMandatory.selector);
+        registry.rejectMeterFirmware(meterId, 2);
+
+        vm.warp(enforceableAt - 1);
+        vm.prank(stranger);
+        vm.expectRevert(EnergyRegistry.NoticePeriodNotElapsed.selector);
+        registry.enforceMeterFirmware(meterId);
+
+        vm.warp(enforceableAt);
+        vm.prank(stranger);
+        registry.enforceMeterFirmware(meterId);
+        assertEq(registry.getMeter(meterId).firmwareVersion, 2);
+        _recordReading(20, block.timestamp);
+        assertEq(registry.getReadingCount(meterId), 2);
+    }
+
+    function test_ReplacementOfAuthorizedVersionStaysOptional() public {
+        _registerAuthorized(2, 1);
+        registry.setMeterCustomer(meterId, customer);
+        // Com a versão ativa ainda liberada, a mesma proposta continua dependendo da aprovação do cliente.
+        registry.proposeMeterFirmware(meterId, 2);
+        assertEq(registry.getFirmwareProposal(meterId).enforceableAt, 0);
+        vm.prank(customer);
+        registry.rejectMeterFirmware(meterId, 2);
+        assertEq(registry.getMeter(meterId).firmwareVersion, 1);
+    }
+
+    function test_CustomerMayApproveRevokedVersionReplacementBeforeNotice() public {
+        _registerAuthorized(2, 1);
+        registry.setMeterCustomer(meterId, customer);
+        registry.revokeFirmware(1);
+        registry.proposeMeterFirmware(meterId, 2);
+        vm.prank(customer);
+        registry.approveMeterFirmware(meterId, 2);
+        assertEq(registry.getMeter(meterId).firmwareVersion, 2);
     }
 }

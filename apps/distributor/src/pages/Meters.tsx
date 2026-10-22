@@ -17,12 +17,15 @@ import {
   formatDate,
   formatKwh,
   formatMilli,
-  type Column
+  csvDecimal,
+  type Column,
+  type CsvExport
 } from "@tcc/ui";
 import type { AdminActions } from "../App";
 import type { MeterView, RegistrySnapshot } from "../blockchain/registry";
 import { MeterWizard } from "../components/MeterWizard";
 import { formatFirmwareVersion } from "../meters/firmware";
+import { customerFilter, firmwareVersionFilter } from "../meters/filters";
 import { issueExplanations, issueLabels, meterStatus, needsConfiguration, statusSummary } from "../meters/meterStatus";
 
 interface MetersProps {
@@ -49,6 +52,19 @@ const statusFilterOptions = [
   { value: "inactive", label: "Inativos" },
   { value: "tamper", label: "Com tamper" }
 ];
+
+const metersExport: CsvExport<MeterView> = {
+  fileName: "lumen-medidores",
+  columns: [
+    { header: "Medidor", value: (view) => view.meter.id },
+    { header: "ID do dispositivo", value: deviceLabel },
+    { header: "Status", value: (view) => statusSummary(meterStatus(view)).label },
+    { header: "Cliente", value: (view) => view.customer ?? "" },
+    { header: "Firmware", value: (view) => (view.firmware ? formatFirmwareVersion(view.firmware.version) : "") },
+    { header: "Contador (kWh)", value: (view) => (view.readings.length ? csvDecimal(view.readings[view.readings.length - 1].energyWh, 3) : null) },
+    { header: "Última leitura", value: (view) => (view.readings.length ? formatDate(view.readings[view.readings.length - 1].timestamp) : "") }
+  ]
+};
 
 export function Meters({ meters, snapshot, actions, disabled, loading, onAssociate, onSetActive, onCustomerChange, onOpenFirmware }: MetersProps) {
   const [wizard, setWizard] = useState<{ open: boolean; resume: MeterView | null }>({ open: false, resume: null });
@@ -109,7 +125,7 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
               {loading ? null : "Cadastre o primeiro medidor para começar a receber leituras."}
             </EmptyState>
           }
-          filter={{
+          filters={[{
             label: "Status",
             options: statusFilterOptions,
             predicate: (view, value) => {
@@ -120,7 +136,8 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
               if (value === "inactive") return status.issues.includes("inactive");
               return status.tamper;
             }
-          }}
+          }, customerFilter, firmwareVersionFilter(meters)]}
+          exportCsv={metersExport}
           initialSort={{ key: "id", direction: "asc" }}
           onRowClick={(view) => setDetailId(view.meter.id)}
           rowKey={(view) => view.meter.id.toString()}
@@ -181,6 +198,8 @@ function MeterDetail({
 }) {
   const [customer, setCustomer] = useState(view.customer ?? "");
   const [confirmToggle, setConfirmToggle] = useState(false);
+  // Trocar o cliente cancela propostas pendentes no contrato: com cliente atual, pede confirmação antes da escrita.
+  const [confirmCustomer, setConfirmCustomer] = useState(false);
   const status = meterStatus(view);
   const summary = statusSummary(status);
   const { meter, customerChange } = view;
@@ -240,7 +259,8 @@ function MeterDetail({
           className="inline-form"
           onSubmit={(event: FormEvent<HTMLFormElement>) => {
             event.preventDefault();
-            onAssociate(meter.id, customer);
+            if (view.customer) setConfirmCustomer(true);
+            else onAssociate(meter.id, customer);
           }}
         >
           <Field
@@ -250,9 +270,27 @@ function MeterDetail({
             id={`customer-${meter.id}`}
             label="Carteira do cliente"
           >
-            <input autoComplete="off" onChange={(event) => setCustomer(event.target.value)} placeholder="0x…" value={customer} />
+            <input autoComplete="off" onChange={(event) => { setCustomer(event.target.value); setConfirmCustomer(false); }} placeholder="0x…" value={customer} />
           </Field>
-          <Button disabled={disabled || !customer.trim()} type="submit">{view.customer ? "Propor troca" : "Associar"}</Button>
+          {confirmCustomer ? (
+            <div className="confirm-inline" role="group" aria-label="Confirmar troca de cliente">
+              <span>Propor a troca? Ela fica em aviso público por 7 dias; ao valer, propostas pendentes de firmware e de período são canceladas.</span>
+              <Button onClick={() => setConfirmCustomer(false)} size="sm" variant="ghost">Cancelar</Button>
+              <Button
+                disabled={disabled}
+                onClick={() => {
+                  setConfirmCustomer(false);
+                  onAssociate(meter.id, customer);
+                }}
+                size="sm"
+                variant="danger"
+              >
+                Confirmar proposta
+              </Button>
+            </div>
+          ) : (
+            <Button disabled={disabled || !customer.trim()} type="submit">{view.customer ? "Propor troca" : "Associar"}</Button>
+          )}
         </form>
         <div>
           {confirmToggle ? (

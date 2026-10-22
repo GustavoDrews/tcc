@@ -943,7 +943,7 @@ describe("Oracle Anvil integration", () => {
         const pending = await postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 1 }, periodicDeviceId);
         expect((await pending.json<ConfigBody>()).targetFirmware?.version).toBe(1);
 
-        const approval = await oracleClient.writeContract({ address: registryAddress, abi: artifact.abi, functionName: "approveMeterFirmware", args: [periodicMeterId] });
+        const approval = await oracleClient.writeContract({ address: registryAddress, abi: artifact.abi, functionName: "approveMeterFirmware", args: [periodicMeterId, 3n] });
         await publicClient.waitForTransactionReceipt({ hash: approval });
         const approved = await postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 1 }, periodicDeviceId);
         expect((await approved.json<ConfigBody>()).targetFirmware?.version).toBe(3);
