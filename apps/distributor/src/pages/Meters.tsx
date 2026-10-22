@@ -17,12 +17,15 @@ import {
   formatDate,
   formatKwh,
   formatMilli,
-  type Column
+  csvDecimal,
+  type Column,
+  type CsvExport
 } from "@tcc/ui";
 import type { AdminActions } from "../App";
 import type { MeterView, RegistrySnapshot } from "../blockchain/registry";
 import { MeterWizard } from "../components/MeterWizard";
 import { formatFirmwareVersion } from "../meters/firmware";
+import { customerFilter, firmwareVersionFilter } from "../meters/filters";
 import { issueExplanations, issueLabels, meterStatus, needsConfiguration, statusSummary } from "../meters/meterStatus";
 
 interface MetersProps {
@@ -33,6 +36,7 @@ interface MetersProps {
   loading: boolean;
   onAssociate: (meterId: bigint, customer: string) => void;
   onSetActive: (meterId: bigint, active: boolean) => void;
+  onCustomerChange: (meterId: bigint, action: "apply" | "cancel") => void;
   // Medidor com cliente só muda de firmware por proposta, feita na página Firmware.
   onOpenFirmware: () => void;
 }
@@ -49,7 +53,20 @@ const statusFilterOptions = [
   { value: "tamper", label: "Com tamper" }
 ];
 
-export function Meters({ meters, snapshot, actions, disabled, loading, onAssociate, onSetActive, onOpenFirmware }: MetersProps) {
+const metersExport: CsvExport<MeterView> = {
+  fileName: "lumen-medidores",
+  columns: [
+    { header: "Medidor", value: (view) => view.meter.id },
+    { header: "ID do dispositivo", value: deviceLabel },
+    { header: "Status", value: (view) => statusSummary(meterStatus(view)).label },
+    { header: "Cliente", value: (view) => view.customer ?? "" },
+    { header: "Firmware", value: (view) => (view.firmware ? formatFirmwareVersion(view.firmware.version) : "") },
+    { header: "Contador (kWh)", value: (view) => (view.readings.length ? csvDecimal(view.readings[view.readings.length - 1].energyWh, 3) : null) },
+    { header: "Última leitura", value: (view) => (view.readings.length ? formatDate(view.readings[view.readings.length - 1].timestamp) : "") }
+  ]
+};
+
+export function Meters({ meters, snapshot, actions, disabled, loading, onAssociate, onSetActive, onCustomerChange, onOpenFirmware }: MetersProps) {
   const [wizard, setWizard] = useState<{ open: boolean; resume: MeterView | null }>({ open: false, resume: null });
   const [detailId, setDetailId] = useState<bigint | null>(null);
   const detail = meters.find((view) => view.meter.id === detailId) ?? null;
@@ -108,7 +125,7 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
               {loading ? null : "Cadastre o primeiro medidor para começar a receber leituras."}
             </EmptyState>
           }
-          filter={{
+          filters={[{
             label: "Status",
             options: statusFilterOptions,
             predicate: (view, value) => {
@@ -119,7 +136,8 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
               if (value === "inactive") return status.issues.includes("inactive");
               return status.tamper;
             }
-          }}
+          }, customerFilter, firmwareVersionFilter(meters)]}
+          exportCsv={metersExport}
           initialSort={{ key: "id", direction: "asc" }}
           onRowClick={(view) => setDetailId(view.meter.id)}
           rowKey={(view) => view.meter.id.toString()}
@@ -149,6 +167,8 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
             if (detail.customer) onOpenFirmware();
             else setWizard({ open: true, resume: detail });
           }}
+          now={snapshot?.chainTimestamp ?? 0n}
+          onCustomerChange={onCustomerChange}
           onSetActive={onSetActive}
           view={detail}
         />
@@ -163,10 +183,14 @@ function MeterDetail({
   onClose,
   onConfigure,
   onAssociate,
-  onSetActive
+  onSetActive,
+  onCustomerChange,
+  now
 }: {
   view: MeterView;
   disabled: boolean;
+  now: bigint;
+  onCustomerChange: MetersProps["onCustomerChange"];
   onClose: () => void;
   onConfigure: () => void;
   onAssociate: (meterId: bigint, customer: string) => void;
@@ -174,9 +198,12 @@ function MeterDetail({
 }) {
   const [customer, setCustomer] = useState(view.customer ?? "");
   const [confirmToggle, setConfirmToggle] = useState(false);
+  // Trocar o cliente cancela propostas pendentes no contrato: com cliente atual, pede confirmação antes da escrita.
+  const [confirmCustomer, setConfirmCustomer] = useState(false);
   const status = meterStatus(view);
   const summary = statusSummary(status);
-  const { meter } = view;
+  const { meter, customerChange } = view;
+  const changePending = !/^0x0+$/.test(customerChange.customer);
 
   return (
     <Dialog
@@ -212,18 +239,58 @@ function MeterDetail({
         ]}
       />
 
+      {changePending && (
+        <Notice
+          action={
+            <div className="row-actions">
+              <Button disabled={disabled || now < customerChange.effectiveAt} onClick={() => onCustomerChange(meter.id, "apply")} size="sm">Aplicar troca</Button>
+              <Button disabled={disabled} onClick={() => onCustomerChange(meter.id, "cancel")} size="sm" variant="ghost">Cancelar troca</Button>
+            </div>
+          }
+          title="Troca de cliente em aviso"
+        >
+          Nova carteira <code title={customerChange.customer}>{formatAddress(customerChange.customer)}</code>. Vale a partir de{" "}
+          {formatDate(customerChange.effectiveAt)}, ou antes, se o cliente atual aceitar no portal dele.
+        </Notice>
+      )}
+
       <div className="detail-actions">
         <form
           className="inline-form"
           onSubmit={(event: FormEvent<HTMLFormElement>) => {
             event.preventDefault();
-            onAssociate(meter.id, customer);
+            if (view.customer) setConfirmCustomer(true);
+            else onAssociate(meter.id, customer);
           }}
         >
-          <Field hint="Substitui o cliente atual; cobranças já emitidas não mudam e propostas pendentes de firmware e de período são canceladas. O consumo ainda não cobrado fica com o cliente anterior e não poderá ser cobrado do novo: emita a cobrança antes da troca." id={`customer-${meter.id}`} label="Carteira do cliente">
-            <input autoComplete="off" onChange={(event) => setCustomer(event.target.value)} placeholder="0x…" value={customer} />
+          <Field
+            hint={view.customer
+              ? "Com cliente associado, a troca fica pública por 7 dias antes de valer (ou vale antes, se o cliente atual aceitar). Ao valer, cobranças já emitidas não mudam e propostas pendentes são canceladas. O consumo até a troca valer fica com o cliente atual e não poderá ser cobrado do novo: emita a cobrança antes."
+              : "Associa o primeiro cliente; a partir daí, firmware e intervalo só mudam com a aprovação dele."}
+            id={`customer-${meter.id}`}
+            label="Carteira do cliente"
+          >
+            <input autoComplete="off" onChange={(event) => { setCustomer(event.target.value); setConfirmCustomer(false); }} placeholder="0x…" value={customer} />
           </Field>
-          <Button disabled={disabled || !customer.trim()} type="submit">Associar</Button>
+          {confirmCustomer ? (
+            <div className="confirm-inline" role="group" aria-label="Confirmar troca de cliente">
+              <span>Propor a troca? Ela fica em aviso público por 7 dias; ao valer, propostas pendentes de firmware e de período são canceladas.</span>
+              <Button onClick={() => setConfirmCustomer(false)} size="sm" variant="ghost">Cancelar</Button>
+              <Button
+                disabled={disabled}
+                onClick={() => {
+                  setConfirmCustomer(false);
+                  onAssociate(meter.id, customer);
+                }}
+                size="sm"
+                variant="danger"
+              >
+                Confirmar proposta
+              </Button>
+            </div>
+          ) : (
+            <Button disabled={disabled || !customer.trim()} type="submit">{view.customer ? "Propor troca" : "Associar"}</Button>
+          )}
         </form>
         <div>
           {confirmToggle ? (

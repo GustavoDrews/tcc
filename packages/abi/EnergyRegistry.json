@@ -6,6 +6,19 @@
   },
   {
     "type": "function",
+    "name": "CUSTOMER_CHANGE_NOTICE",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "MAX_DESCRIPTION_LENGTH",
     "inputs": [],
     "outputs": [
@@ -71,7 +84,38 @@
   },
   {
     "type": "function",
+    "name": "acceptMeterCustomerChange",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "newCustomer",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "activateMeter",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "applyMeterCustomerChange",
     "inputs": [
       {
         "name": "meterId",
@@ -90,6 +134,11 @@
         "name": "meterId",
         "type": "uint256",
         "internalType": "uint256"
+      },
+      {
+        "name": "version",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "outputs": [],
@@ -101,6 +150,11 @@
     "inputs": [
       {
         "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "intervalSeconds",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -152,6 +206,19 @@
       }
     ],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "cancelMeterCustomerChange",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
@@ -448,6 +515,42 @@
         "name": "",
         "type": "uint256[]",
         "internalType": "uint256[]"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getCustomerChange",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "internalType": "struct EnergyRegistry.CustomerChange",
+        "components": [
+          {
+            "name": "customer",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "proposedAt",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "effectiveAt",
+            "type": "uint256",
+            "internalType": "uint256"
+          }
+        ]
       }
     ],
     "stateMutability": "view"
@@ -951,6 +1054,24 @@
   },
   {
     "type": "function",
+    "name": "proposeMeterCustomer",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "customer",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "proposeMeterFirmware",
     "inputs": [
       {
@@ -1121,6 +1242,11 @@
         "name": "meterId",
         "type": "uint256",
         "internalType": "uint256"
+      },
+      {
+        "name": "version",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "outputs": [],
@@ -1132,6 +1258,11 @@
     "inputs": [
       {
         "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "intervalSeconds",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -1439,6 +1570,44 @@
         "type": "address",
         "indexed": true,
         "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "CustomerChangeCancelled",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "CustomerChangeProposed",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "customer",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "effectiveAt",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
       }
     ],
     "anonymous": false
@@ -2019,6 +2188,16 @@
   },
   {
     "type": "error",
+    "name": "CustomerChangeNoticeNotElapsed",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "CustomerChangeRequiresNotice",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "CustomerConsentRequired",
     "inputs": []
   },
@@ -2114,6 +2293,11 @@
   },
   {
     "type": "error",
+    "name": "NoPendingCustomerChange",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "NoPendingProposal",
     "inputs": []
   },
@@ -2150,6 +2334,11 @@
   {
     "type": "error",
     "name": "PowerFactorInvalid",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ProposalChanged",
     "inputs": []
   },
   {

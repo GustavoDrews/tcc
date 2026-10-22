@@ -3,6 +3,8 @@ import { Activity } from "lucide-react";
 import {
   BarChart,
   EmptyState,
+  ExportButton,
+  csvDecimal,
   Metric,
   PageHeader,
   Section,
@@ -10,6 +12,7 @@ import {
   formatDate,
   formatDay,
   formatKwh,
+  type CsvExport,
   type LinePoint
 } from "@tcc/ui";
 import type { CustomerMeterView } from "../blockchain/registry";
@@ -130,7 +133,11 @@ export function Consumption({ meters, nowMs = Date.now() }: { meters: Pick<Custo
             )}
           </Section>
 
-          <Section description="Meses sem leitura aparecem como lacuna; o consumo do intervalo é contado no mês da leitura seguinte." title="Histórico mensal">
+          <Section
+            actions={<ExportButton config={historyExport(peak?.id)} rows={history.slice().reverse()} />}
+            description="Meses sem leitura aparecem como lacuna; o consumo do intervalo é contado no mês da leitura seguinte."
+            title="Histórico mensal"
+          >
             <div className="history-layout">
               <div>
                 <BarChart
@@ -173,4 +180,20 @@ export function Consumption({ meters, nowMs = Date.now() }: { meters: Pick<Custo
       )}
     </>
   );
+}
+
+// Mesmas linhas e colunas da tabela "Detalhe por mês", geradas a partir do histórico já calculado.
+function historyExport(peakId: string | undefined): CsvExport<MonthSummary> {
+  return {
+    fileName: "lumen-historico-consumo",
+    columns: [
+      { header: "Mês", value: (month) => monthLabel(month.key, true) },
+      { header: "Consumo (kWh)", value: (month) => (month.consumptionWh === null ? null : csvDecimal(month.consumptionWh, 3)) },
+      { header: "Base (kWh)", value: (month) => (month.baseline ? csvDecimal(month.baseline.energyWh, 3) : null) },
+      { header: "Data da base", value: (month) => (month.baseline ? formatDay(month.baseline.timestamp) : "") },
+      { header: "Fechamento (kWh)", value: (month) => (month.closing ? csvDecimal(month.closing.energyWh, 3) : null) },
+      { header: "Data do fechamento", value: (month) => (month.closing ? formatDay(month.closing.timestamp) : "") },
+      { header: "Observação", value: (month) => monthNote(month) || (peakId === month.id ? "Pico do período" : "") }
+    ]
+  };
 }

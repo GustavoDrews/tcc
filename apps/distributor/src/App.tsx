@@ -50,6 +50,9 @@ const writeLabels: Record<RegistryWrite["functionName"], string> = {
   activateMeter: "Ativação de medidor",
   deactivateMeter: "Desativação de medidor",
   setMeterCustomer: "Associação de cliente",
+  proposeMeterCustomer: "Proposta de troca de cliente",
+  applyMeterCustomerChange: "Troca de cliente",
+  cancelMeterCustomerChange: "Cancelamento de troca de cliente",
   setMeterFirmware: "Firmware do medidor",
   setMeterReportInterval: "Intervalo de envio",
   proposeMeterFirmware: "Proposta de firmware",
@@ -334,7 +337,11 @@ export default function App() {
       setTransaction({ phase: "error", message: "Informe um endereço Ethereum válido para o cliente." });
       return;
     }
-    void runAdminWrite({ functionName: "setMeterCustomer", args: [meterId, getAddress(customerText.trim())] });
+    const customer = getAddress(customerText.trim());
+    const current = snapshot?.meters.find((view) => view.meter.id === meterId)?.customer ?? null;
+    // Medidor com cliente: a troca passa pelo aviso público do contrato (setMeterCustomer reverteria).
+    const functionName = current && current !== customer ? "proposeMeterCustomer" : "setMeterCustomer";
+    void runAdminWrite({ functionName, args: [meterId, customer] });
   }
 
   const shownHash = "hash" in transaction ? transaction.hash : undefined;
@@ -451,6 +458,7 @@ export default function App() {
             loading={initialLoading}
             meters={meters}
             onAssociate={associateCustomer}
+            onCustomerChange={(meterId, action) => void runAdminWrite({ functionName: action === "apply" ? "applyMeterCustomerChange" : "cancelMeterCustomerChange", args: [meterId] })}
             onOpenFirmware={() => setPage("firmware")}
             onSetActive={(meterId, active) => void runAdminWrite({ functionName: active ? "activateMeter" : "deactivateMeter", args: [meterId] })}
             snapshot={snapshot}

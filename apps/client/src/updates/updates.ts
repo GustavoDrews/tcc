@@ -1,11 +1,17 @@
 import type { CustomerMeterView } from "../blockchain/registry";
 
-export function hasPendingDecision(view: Pick<CustomerMeterView, "firmwareProposal" | "intervalProposal">): boolean {
-  return view.firmwareProposal.version !== 0n || view.intervalProposal.exists;
+type PendingView = Pick<CustomerMeterView, "firmwareProposal" | "intervalProposal" | "customerChange">;
+
+export function hasCustomerChange(view: Pick<CustomerMeterView, "customerChange">): boolean {
+  return !/^0x0+$/.test(view.customerChange.customer);
 }
 
-export function pendingDecisionCount(meters: readonly Pick<CustomerMeterView, "firmwareProposal" | "intervalProposal">[]): number {
-  return meters.reduce((count, view) => count + (view.firmwareProposal.version !== 0n ? 1 : 0) + (view.intervalProposal.exists ? 1 : 0), 0);
+export function hasPendingDecision(view: PendingView): boolean {
+  return view.firmwareProposal.version !== 0n || view.intervalProposal.exists || hasCustomerChange(view);
+}
+
+export function pendingDecisionCount(meters: readonly PendingView[]): number {
+  return meters.reduce((count, view) => count + (view.firmwareProposal.version !== 0n ? 1 : 0) + (view.intervalProposal.exists ? 1 : 0) + (hasCustomerChange(view) ? 1 : 0), 0);
 }
 
 // Tempo restante até uma atualização de segurança poder ser aplicada, pelo relógio do registro.

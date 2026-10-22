@@ -44,8 +44,10 @@ cancelMeterProposals                                                          ap
 |---|---|
 | Medidor com cliente não aceita `setMeterFirmware`/`setMeterReportInterval` (`CustomerConsentRequired`) | contrato |
 | Só a carteira em `customerForMeter` aprova ou recusa (`NotMeterCustomer`) | contrato |
+| A decisão leva a versão (ou o intervalo) que o cliente viu; se a distribuidora substituiu a proposta, reverte com `ProposalChanged` | contrato + dApp Client |
+| Trocar um cliente já associado exige `proposeMeterCustomer` e 7 dias de aviso público (ou a anuência do cliente atual); a distribuidora não consegue colocar uma carteira própria como cliente para aprovar a própria proposta sem esse aviso | contrato + dApps |
 | Versão comum: só muda com aprovação; nunca fica aplicável por prazo | contrato |
-| Versão de segurança (`securityVersion` maior que o vigente): não recusável (`SecurityUpdateMandatory`); aplicável por qualquer conta após `SECURITY_UPDATE_NOTICE` = 7 dias (`NoticePeriodNotElapsed` antes) | contrato |
+| Versão de segurança (`securityVersion` maior que o vigente) **ou substituta de uma versão vigente suspensa**: não recusável (`SecurityUpdateMandatory`); aplicável por qualquer conta após `SECURITY_UPDATE_NOTICE` = 7 dias (`NoticePeriodNotElapsed` antes) | contrato |
 | Intervalo de envio: sempre exige aprovação | contrato |
 | Versão revogada entre proposta e aprovação é recusada na aplicação | contrato (`_applyFirmware` revalida) |
 | Cada versão tem notas públicas (`description`, até 160 bytes), exibidas ao cliente antes da decisão | contrato + dApps |
@@ -108,7 +110,7 @@ Os testes automatizados estão na §8. O resultado em hardware está na §9.
 - O servidor OTA não autentica o cliente e serve qualquer versão publicada a quem a pedir; o binário não é segredo.
 - O critério de saúde é alcançar o Oracle: uma imagem correta instalada enquanto o Oracle está fora do ar por mais de 10 min também é revertida e marcada como falha. Para tentar de novo, publique o build com outro número de versão.
 - O dApp não mostra que uma versão foi revertida: o medidor fica em "Atualização pendente" com a versão anterior em execução. O motivo aparece só no serial.
-- **Descentralização limitada:** o consentimento é imposto pelo contrato e decidido pela carteira do cliente, mas a chain é um Anvil controlado pelo operador, e o owner controla o catálogo (registrar, liberar, suspender). Suspender uma versão vigente bloqueia as leituras do medidor até ele passar para outra versão, e isso também depende da aprovação do cliente (ou do aviso, se for de segurança).
+- **Descentralização limitada:** o consentimento é imposto pelo contrato e decidido pela carteira do cliente, mas a chain é um Anvil controlado pelo operador, e o owner controla o catálogo (registrar, liberar, suspender). Suspender uma versão vigente bloqueia as leituras do medidor até ele passar para outra versão. Por isso a substituta proposta para um medidor com a versão vigente suspensa é obrigatória: o cliente pode aprovar antes, mas não recusar, e ela pode ser aplicada após o aviso de 7 dias. Sem essa regra, uma recusa deixaria o medidor sem registrar leituras indefinidamente. As leituras ficam bloqueadas durante o aviso; o contador cumulativo preserva a energia do intervalo.
 - A exceção de segurança é uma escolha de política: um cliente não pode bloquear indefinidamente uma correção de segurança, mas a vê com 7 dias de antecedência e com notas públicas.
 - Os builds OTA devem ser `SIMULATION` ou `REAL`: um build `SENSOR_TEST` nunca consulta o Oracle e seria revertido no boot seguinte.
 

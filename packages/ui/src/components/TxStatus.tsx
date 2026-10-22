@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { CircleCheck, CircleX, Copy, LoaderCircle, TriangleAlert } from "lucide-react";
+import { CircleCheck, CircleX, LoaderCircle, TriangleAlert } from "lucide-react";
+import { CopyButton } from "./CopyButton";
 import type { Hash } from "viem";
 
 // preparing = simulação; submitted/confirming = hash existe mas ainda sem receipt; só confirmed é sucesso.
@@ -34,7 +34,6 @@ interface TxStatusProps {
 }
 
 export function TxStatus({ state, labels, onDismiss }: TxStatusProps) {
-  const [copied, setCopied] = useState<"" | "ok" | "fail">("");
   if (state.phase === "idle") return null;
 
   const message = state.phase === "error" || state.phase === "reverted"
@@ -44,15 +43,6 @@ export function TxStatus({ state, labels, onDismiss }: TxStatusProps) {
   const tone = state.phase === "confirmed" ? "success" : state.phase === "error" || state.phase === "reverted" ? "danger" : "info";
   const Icon = state.phase === "confirmed" ? CircleCheck : state.phase === "reverted" ? CircleX : state.phase === "error" ? TriangleAlert : LoaderCircle;
 
-  async function copy(value: Hash) {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied("ok");
-    } catch {
-      setCopied("fail");
-    }
-  }
-
   return (
     <div className={`ui-tx ui-tone-${tone}`} role={tone === "danger" ? "alert" : "status"} data-phase={state.phase}>
       <Icon aria-hidden className={tone === "info" ? "ui-spin" : undefined} size={18} />
@@ -61,10 +51,7 @@ export function TxStatus({ state, labels, onDismiss }: TxStatusProps) {
         {hash && (
           <div className="ui-tx-hash">
             <code title={hash}>{hash}</code>
-            <button className="ui-link-button" onClick={() => void copy(hash)} type="button">
-              <Copy aria-hidden size={14} /> {copied === "ok" ? "Copiado" : "Copiar código"}
-            </button>
-            {copied === "fail" && <small>Não foi possível copiar.</small>}
+            <CopyButton value={hash} />
           </div>
         )}
       </div>

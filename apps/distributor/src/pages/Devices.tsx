@@ -1,7 +1,8 @@
 import { Cpu } from "lucide-react";
-import { Badge, DataTable, EmptyState, PageHeader, Section, bytes32ToText, formatBytes32, formatDate, type Column } from "@tcc/ui";
+import { Badge, DataTable, EmptyState, PageHeader, Section, bytes32ToText, formatBytes32, formatDate, type Column, type CsvExport } from "@tcc/ui";
 import type { MeterView } from "../blockchain/registry";
 import { formatFirmwareVersion } from "../meters/firmware";
+import { enrollmentFilter, firmwareVersionFilter, meterStatusFilter, runningFilter } from "../meters/filters";
 import { issueLabels, meterStatus, statusSummary } from "../meters/meterStatus";
 
 interface DevicesProps {
@@ -27,6 +28,24 @@ const columns: Array<Column<MeterView>> = [
   { key: "last", header: "Última leitura", priority: "low", render: ({ readings }) => readings.length ? formatDate(readings[readings.length - 1].timestamp) : <span className="ui-muted">Sem leitura</span> }
 ];
 
+const deviceId = ({ meter }: MeterView) => bytes32ToText(meter.deviceId) ?? meter.deviceId;
+const provisioned = ({ meter }: MeterView) => !/^0x0+$/.test(meter.publicKey);
+
+const devicesExport: CsvExport<MeterView> = {
+  fileName: "lumen-dispositivos",
+  columns: [
+    { header: "Medidor", value: ({ meter }) => meter.id },
+    { header: "ID do dispositivo", value: deviceId },
+    { header: "Chave de assinatura", value: (view) => (provisioned(view) ? view.meter.publicKey : "Aguardando ativação") },
+    { header: "Versão vigente", value: ({ firmware }) => (firmware ? formatFirmwareVersion(firmware.version) : "Não definida") },
+    { header: "Versão suspensa", value: ({ firmware }) => (firmware && !firmware.authorized ? "Sim" : "Não") },
+    { header: "Em execução", value: ({ runningFirmwareVersion }) => (runningFirmwareVersion ? formatFirmwareVersion(runningFirmwareVersion) : "Não informada") },
+    { header: "Impressão digital do firmware", value: ({ firmware }) => firmware?.firmwareHash ?? "" },
+    { header: "Status", value: (view) => statusSummary(meterStatus(view)).label },
+    { header: "Última leitura", value: ({ readings }) => (readings.length ? formatDate(readings[readings.length - 1].timestamp) : "") }
+  ]
+};
+
 export function Devices({ meters }: DevicesProps) {
   return (
     <>
@@ -40,8 +59,10 @@ export function Devices({ meters }: DevicesProps) {
           columns={columns}
           empty={<EmptyState icon={<Cpu size={20} />} title="Nenhum dispositivo registrado" />}
           rowKey={({ meter }) => meter.id.toString()}
+          exportCsv={devicesExport}
+          filters={[meterStatusFilter, enrollmentFilter, firmwareVersionFilter(meters), runningFilter]}
           rows={meters}
-          search={{ placeholder: "Buscar ID do dispositivo", text: ({ meter }) => bytes32ToText(meter.deviceId) ?? meter.deviceId }}
+          search={{ placeholder: "Buscar ID do dispositivo", text: deviceId }}
         />
       </Section>
     </>

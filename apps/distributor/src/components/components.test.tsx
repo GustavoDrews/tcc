@@ -102,6 +102,10 @@ describe("MeterWizard", () => {
 
     await screen.findByText("Medidor #4 registrado e configurado");
     expect(calls.map((call) => call.functionName)).toEqual(["registerMeter", "setMeterFirmware", "setMeterCustomer"]);
+    // Cada etapa confirmada mostra o hash com botão de copiar (só leitura: nenhuma escrita extra).
+    await user.click(screen.getAllByRole("button", { name: "Copiar código" })[0]);
+    expect(await navigator.clipboard.readText()).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(calls).toHaveLength(3);
     expect(calls[1].args).toEqual([4n, 1n]);
     // Mesmo configurado, o texto deixa claro que só fica operacional após o enrollment.
     expect(screen.getByText(/passa a operacional depois que o dispositivo for ativado/)).toBeTruthy();
@@ -218,6 +222,7 @@ describe("status operacional nas telas", () => {
         loading={false}
         meters={meters}
         onAssociate={() => undefined}
+        onCustomerChange={() => undefined}
         onOpenFirmware={() => undefined}
         onSetActive={() => undefined}
         snapshot={snapshotWith({ meters })}
@@ -231,6 +236,38 @@ describe("status operacional nas telas", () => {
     expect(within(rows[2]).getByText("Aguardando ativação")).toBeTruthy();
     expect(within(rows[3]).getByRole("button", { name: "Propor firmware" })).toBeTruthy();
     expect(within(rows[3]).queryByRole("button", { name: "Concluir configuração" })).toBeNull();
+  });
+
+  it("troca de cliente em aviso: mostra a nova carteira e só permite aplicar após o prazo", async () => {
+    const user = userEvent.setup();
+    const NEW = "0x00000000000000000000000000000000000000Ab";
+    const meters = [meterView({ id: 1n, customerChange: { customer: NEW, proposedAt: 100n, effectiveAt: 1_000n } })];
+    const changes: Array<[bigint, string]> = [];
+    const renderAt = (chainTimestamp: bigint) => render(
+      <Meters
+        actions={actionsWith().actions}
+        disabled={false}
+        loading={false}
+        meters={meters}
+        onAssociate={() => undefined}
+        onCustomerChange={(meterId, action) => changes.push([meterId, action])}
+        onOpenFirmware={() => undefined}
+        onSetActive={() => undefined}
+        snapshot={snapshotWith({ meters, chainTimestamp })}
+      />
+    );
+    const { unmount } = renderAt(999n);
+    await user.click(screen.getByRole("button", { name: "Detalhes" }));
+    expect(screen.getByText("Troca de cliente em aviso")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Aplicar troca" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Propor troca" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Cancelar troca" }));
+    unmount();
+
+    renderAt(1_000n);
+    await user.click(screen.getByRole("button", { name: "Detalhes" }));
+    await user.click(screen.getByRole("button", { name: "Aplicar troca" }));
+    expect(changes).toEqual([[1n, "cancel"], [1n, "apply"]]);
   });
 
   it("dashboard conta apenas medidores realmente operacionais", () => {
@@ -367,6 +404,7 @@ describe("Assistente de tarifa em R$/kWh", () => {
   it("converte 0,98 R$/kWh pela cotação, preenche wei/Wh e só grava após confirmar", async () => {
     const user = userEvent.setup();
     const onSetTariff = renderBills(quoteAged(30n));
+    await user.click(screen.getByRole("button", { name: "Alterar tarifa" }));
     const convert = await screen.findByRole("button", { name: "Converter para wei/Wh" });
     await waitFor(() => expect((convert as HTMLButtonElement).disabled).toBe(false));
     expect((screen.getByLabelText(/Referência em R\$\/kWh/) as HTMLInputElement).value).toBe("0,98");
@@ -376,11 +414,29 @@ describe("Assistente de tarifa em R$/kWh", () => {
     await user.click(screen.getByRole("button", { name: "Salvar tarifa" }));
     expect(screen.getByText(/≈ R\$ 0,98\/kWh/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Confirmar" }));
+    expect(onSetTariff).toHaveBeenCalledTimes(1);
     expect(onSetTariff).toHaveBeenCalledWith(81_666_666_667n);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("abrir, cancelar a confirmação e fechar o diálogo de tarifa não grava nada", async () => {
+    const user = userEvent.setup();
+    const onSetTariff = renderBills(quoteAged(30n));
+    await user.click(screen.getByRole("button", { name: "Alterar tarifa" }));
+    const field = screen.getByLabelText(/Wei por Wh/);
+    await user.clear(field);
+    await user.type(field, "250");
+    await user.click(screen.getByRole("button", { name: "Salvar tarifa" }));
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    await user.click(screen.getByRole("button", { name: "Fechar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onSetTariff).not.toHaveBeenCalled();
   });
 
   it("cotação desatualizada não gera sugestão de tarifa", async () => {
+    const user = userEvent.setup();
     renderBills(quoteAged(20n * 60n));
+    await user.click(screen.getByRole("button", { name: "Alterar tarifa" }));
     expect(await screen.findByText("Conversão indisponível sem cotação ETH/BRL atualizada.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Converter para wei/Wh" }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -424,7 +480,7 @@ describe("Mês de referência na geração de cobranças", () => {
     render(<Bills actions={actions} bills={snapshot.bills} disabled={false} meters={meters} onCreateBill={onCreateBill} onSetTariff={vi.fn()} snapshot={snapshot} tariffWeiPerWh={snapshot.tariffWeiPerWh} />);
     expect(within(screen.getByRole("row", { name: /#1/ })).getByText("09/2026")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Cobrança individual" }));
-    await user.selectOptions(screen.getByLabelText(/^Medidor/), "1");
+    await user.selectOptions(within(screen.getByRole("dialog")).getByLabelText(/^Medidor/), "1");
     expect((screen.getByLabelText(/Mês de referência/) as HTMLSelectElement).value).toBe("2026-10");
     const summary = screen.getByRole("region", { name: "Resumo da cobrança" });
     expect(within(summary).getByText("Ref. 10/2026")).toBeTruthy();
@@ -436,15 +492,18 @@ describe("Mês de referência na geração de cobranças", () => {
     expect(onCreateBill).toHaveBeenCalledWith(1n, 1n, 2n, expect.any(BigInt));
 
     await user.click(screen.getByRole("button", { name: "Cobrança individual" }));
-    await user.selectOptions(screen.getByLabelText(/^Medidor/), "1");
+    await user.selectOptions(within(screen.getByRole("dialog")).getByLabelText(/^Medidor/), "1");
     await user.selectOptions(screen.getByLabelText(/Mês de referência/), "2026-09");
     expect(screen.getByRole("alert").textContent).toBe("Sem leitura nova");
     expect((screen.getByRole("button", { name: "Gerar cobrança" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("tarifa: referência em R$/kWh e wei por Wh lado a lado", () => {
+  it("tarifa: referência em R$/kWh e wei por Wh lado a lado", async () => {
+    const user = userEvent.setup();
     const { actions } = actionsWith();
     render(<Bills actions={actions} bills={[]} disabled={false} meters={[]} onCreateBill={vi.fn()} onSetTariff={vi.fn()} snapshot={snapshotWith()} tariffWeiPerWh={100n} />);
+    expect(screen.getByText(/Tarifa vigente:/).textContent).toContain("100 wei");
+    await user.click(screen.getByRole("button", { name: "Alterar tarifa" }));
     const grid = screen.getByLabelText(/Referência em R\$\/kWh/).closest(".tariff-grid")!;
     expect(within(grid as HTMLElement).getByLabelText(/Wei por Wh/)).toBeTruthy();
   });

@@ -1,4 +1,4 @@
-import type { Bill, EnergyReading, Firmware, FirmwareProposal, IntervalProposal, Meter } from "@tcc/types/src/index";
+import type { Bill, EnergyReading, Firmware, CustomerChange, FirmwareProposal, IntervalProposal, Meter } from "@tcc/types/src/index";
 import { BaseError, ContractFunctionRevertedError, encodeAbiParameters, encodeErrorResult, encodeEventTopics, stringToHex, type Address, type Hash, type TransactionReceipt } from "viem";
 import { energyRegistryAbi } from "../blockchain/clients";
 import type { MeterView } from "../blockchain/registry";
@@ -39,6 +39,7 @@ export function meterView(options: {
   firmwareProposal?: Partial<FirmwareProposal>;
   intervalProposal?: Partial<IntervalProposal>;
   customerSinceReadingIndex?: bigint;
+  customerChange?: Partial<CustomerChange>;
 }): MeterView {
   const fw = options.firmware === undefined ? firmware(1n) : options.firmware;
   const meter: Meter = {
@@ -63,7 +64,8 @@ export function meterView(options: {
     reportIntervalSeconds: options.reportIntervalSeconds ?? 0n,
     firmwareProposal: { version: 0n, proposedAt: 0n, enforceableAt: 0n, ...options.firmwareProposal },
     intervalProposal: { intervalSeconds: 0n, proposedAt: 0n, exists: false, ...options.intervalProposal },
-    customerSinceReadingIndex: options.customerSinceReadingIndex ?? 0n
+    customerSinceReadingIndex: options.customerSinceReadingIndex ?? 0n,
+    customerChange: { customer: "0x0000000000000000000000000000000000000000", proposedAt: 0n, effectiveAt: 0n, ...options.customerChange }
   };
 }
 

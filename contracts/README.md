@@ -162,10 +162,10 @@ Fluxo administrativo:
 registerFirmware(version, hash, securityVersion, description) -> authorizeFirmware
   medidor sem cliente: setMeterFirmware / setMeterReportInterval (aplica direto)
   medidor com cliente: proposeMeterFirmware / proposeMeterReportInterval -> cliente approve*/reject*
-                       segurança (nível maior): não recusável; enforceMeterFirmware por qualquer conta após 7 dias
+                       segurança (nível maior) ou substituta de versão vigente suspensa: não recusável; enforceMeterFirmware por qualquer conta após 7 dias
 ```
 
-O consentimento do cliente é imposto pelo contrato: com cliente associado, as funções diretas revertem com `CustomerConsentRequired`, e só `customerForMeter[meterId]` decide (`NotMeterCustomer`). Trocar o cliente do medidor (`setMeterCustomer`) para outra carteira cancela as propostas pendentes de firmware e de período, inclusive de segurança, cujo aviso de 7 dias recomeça numa nova proposta, e emite `MeterProposalsCancelled` se havia alguma; reatribuir o mesmo cliente não cancela nada. Propostas: `getFirmwareProposal`, `getIntervalProposal`; constantes `SECURITY_UPDATE_NOTICE` (7 dias) e `MAX_DESCRIPTION_LENGTH` (160 bytes). Detalhes: [`docs/ota-remoto.md`](../docs/ota-remoto.md#21-governança-e-consentimento-do-cliente).
+O consentimento do cliente é imposto pelo contrato: com cliente associado, as funções diretas revertem com `CustomerConsentRequired`, e só `customerForMeter[meterId]` decide (`NotMeterCustomer`). `setMeterCustomer` só associa o primeiro cliente (ou reafirma o atual); trocar um cliente já associado exige `proposeMeterCustomer`, que fica em aviso público por `CUSTOMER_CHANGE_NOTICE` (7 dias) antes de `applyMeterCustomerChange` (qualquer conta), salvo se o cliente atual aceitar antes (`acceptMeterCustomerChange(meterId, novaCarteira)`, que reverte com `ProposalChanged` se a troca foi substituída depois que ele a viu); o owner pode retirar a troca (`cancelMeterCustomerChange`) e a pendente é lida por `getCustomerChange`. Sem esse aviso, a distribuidora poderia associar uma carteira própria, aprovar a própria proposta e devolver o medidor no mesmo bloco. Quando a troca vale, as propostas pendentes de firmware e de período, inclusive de segurança, cujo aviso de 7 dias recomeça numa nova proposta, e emite `MeterProposalsCancelled` se havia alguma; reatribuir o mesmo cliente não cancela nada. Propostas: `getFirmwareProposal`, `getIntervalProposal`; constantes `SECURITY_UPDATE_NOTICE` (7 dias) e `MAX_DESCRIPTION_LENGTH` (160 bytes). Detalhes: [`docs/ota-remoto.md`](../docs/ota-remoto.md#21-governança-e-consentimento-do-cliente).
 
 O `foundry.toml` liga o otimizador padrão do solc (`optimizer_runs = 200`). Ele não altera o código-fonte e mantém o bytecode (~15 KB) longe do limite EIP-170 de 24.576 bytes.
 
@@ -191,8 +191,8 @@ setMeterReportInterval(uint256 meterId, uint256 intervalSeconds) // owner
 reportRunningFirmware(uint256 meterId, uint256 version)          // Oracle
 proposeMeterFirmware(uint256 meterId, uint256 version)            // owner, medidor com cliente
 proposeMeterReportInterval(uint256 meterId, uint256 intervalSeconds) // owner, medidor com cliente
-approveMeterFirmware / rejectMeterFirmware(uint256 meterId)       // cliente do medidor
-approveMeterReportInterval / rejectMeterReportInterval(uint256 meterId) // cliente do medidor
+approveMeterFirmware / rejectMeterFirmware(uint256 meterId, uint256 version)                  // cliente do medidor
+approveMeterReportInterval / rejectMeterReportInterval(uint256 meterId, uint256 intervalSeconds) // cliente do medidor
 enforceMeterFirmware(uint256 meterId)                             // qualquer conta, só segurança após o aviso
 cancelMeterProposals(uint256 meterId)                             // owner
 getFirmware(uint256 version)
@@ -295,7 +295,7 @@ Depois disso, leituras com `tamperDetected = false` são rejeitadas. O sensor f�
 
 ## Cobranças e pagamento em ETH
 
-`setMeterCustomer(meterId, customer)` associa a carteira do cliente pelo administrador. Ao substituir um cliente por outro, `customerSinceReadingIndex(meterId)` passa a apontar para a última leitura aceita antes da troca (a "leitura de entrada"), e `createBill` rejeita com `ReadingsBeforeCustomerPeriod` qualquer cobrança que comece antes dela: o consumo do titular anterior não pode ser cobrado do novo, então deve ser cobrado antes da troca. O primeiro cliente assume as leituras de instalação (índice 0). `setTariff(weiPerWh)` define uma tarifa global inteira em wei/Wh. Cada cobrança registra o cliente e congela a tarifa vigente, além dos índices/timestamps das leituras, consumo Wh, valor wei, vencimento e estado/timestamps de pagamento.
+`setMeterCustomer(meterId, customer)` associa a carteira do primeiro cliente pelo administrador; trocas posteriores passam por `proposeMeterCustomer` e pelo aviso de 7 dias (ver acima). Quando a troca vale (aceita pelo cliente atual ou aplicada após o aviso), `customerSinceReadingIndex(meterId)` passa a apontar para a última leitura aceita antes dela (a "leitura de entrada"), e `createBill` rejeita com `ReadingsBeforeCustomerPeriod` qualquer cobrança que comece antes dela: o consumo do titular anterior, inclusive o lido durante o aviso, não pode ser cobrado do novo, então deve ser cobrado antes de a troca valer. O primeiro cliente assume as leituras de instalação (índice 0). `setTariff(weiPerWh)` define uma tarifa global inteira em wei/Wh. Cada cobrança registra o cliente e congela a tarifa vigente, além dos índices/timestamps das leituras, consumo Wh, valor wei, vencimento e estado/timestamps de pagamento.
 
 `createBill(meterId, startReadingIndex, endReadingIndex, dueDate)` calcula consumo diretamente das leituras existentes (`energia final - energia inicial`). O índice final deve ser posterior ao inicial, o consumo precisa ser positivo e o intervalo não pode se sobrepor a outra cobrança do mesmo medidor (regra abaixo). O contador é persistido na NVS do ESP32 e `recordReading` rejeita decréscimo, então o histórico on-chain é sempre não decrescente.
 

@@ -11,6 +11,7 @@ import type { CustomerMeterView } from "../blockchain/registry";
 import { Bills } from "../pages/Bills";
 import { Consumption } from "../pages/Consumption";
 import { Home } from "../pages/Home";
+import { MyMeters } from "../pages/MyMeters";
 import { BillStatement } from "./BillStatement";
 
 afterEach(cleanup);
@@ -33,7 +34,8 @@ function meterView(readings: EnergyReading[], id = 1n): CustomerMeterView {
     reportIntervalSeconds: 0n,
     firmwareProposal: { version: 0n, proposedAt: 0n, enforceableAt: 0n },
     proposedFirmware: null,
-    intervalProposal: { intervalSeconds: 0n, proposedAt: 0n, exists: false }
+    intervalProposal: { intervalSeconds: 0n, proposedAt: 0n, exists: false },
+    customerChange: { customer: "0x0000000000000000000000000000000000000000", proposedAt: 0n, effectiveAt: 0n }
   };
 }
 
@@ -256,5 +258,56 @@ describe("Início (cliente)", () => {
     const next = screen.getByRole("region", { name: "Próxima cobrança" });
     expect(within(next).queryByText(/Total em aberto/)).toBeNull();
     expect(within(next).getByText("Esta é a única cobrança em aberto.")).toBeTruthy();
+  });
+});
+
+function captureCsv() {
+  const blobs: Blob[] = [];
+  Object.assign(URL, { createObjectURL: (blob: Blob) => { blobs.push(blob); return "blob:csv"; }, revokeObjectURL: () => undefined });
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+  return () => new Promise<string[]>((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve((reader.result as string).trim().split("\r\n"));
+    reader.readAsText(blobs.at(-1)!);
+  });
+}
+
+describe("Cliente: filtros e exportação locais", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("cobranças: filtra por referência e exporta só as filtradas, sem pagar nada", async () => {
+    const user = userEvent.setup();
+    const read = captureCsv();
+    const onPay = vi.fn();
+    const older = { ...bill, id: 1n, periodStart: meter.readings[0].timestamp, periodEnd: meter.readings[1].timestamp, paid: true, paidAt: 5n };
+    render(<Bills bills={[bill, older]} chainId={31337} onPay={onPay} onStatement={vi.fn()} paying={false} wallet={{ address: CUSTOMER, chainId: 31337 }} />);
+    await user.selectOptions(screen.getByLabelText("Referência"), "02/2026");
+    expect(screen.getAllByRole("row")).toHaveLength(2);
+    await user.click(screen.getByRole("button", { name: "Exportar para Excel" }));
+    const lines = await read();
+    expect(lines).toHaveLength(2);
+    expect(lines[1].split(";").slice(0, 3)).toEqual(["1", "1", "02/2026"]);
+    expect(onPay).not.toHaveBeenCalled();
+  });
+
+  it("histórico mensal: exporta as mesmas linhas da tabela", async () => {
+    const user = userEvent.setup();
+    const read = captureCsv();
+    render(<Consumption meters={[meter]} nowMs={Date.parse("2026-03-25T12:00:00-03:00")} />);
+    const rows = within(screen.getByRole("table", { name: "Histórico mensal de consumo" })).getAllByRole("row").slice(1);
+    await user.click(screen.getByRole("button", { name: "Exportar para Excel" }));
+    const lines = await read();
+    expect(lines).toHaveLength(rows.length + 1);
+    expect(lines[1].split(";").slice(0, 2)).toEqual(["março de 2026", "0,52"]);
+  });
+
+  it("medidor: dados técnicos ficam em 'Detalhes técnicos', sem perder os códigos das leituras", () => {
+    render(<MyMeters meters={[meter]} />);
+    const details = screen.getByText("Detalhes técnicos").closest("details")!;
+    expect(details.open).toBe(false);
+    expect(within(details).getByText("Nº da última leitura")).toBeTruthy();
+    expect(within(details).getAllByRole("row")).toHaveLength(meter.readings.length + 1);
   });
 });

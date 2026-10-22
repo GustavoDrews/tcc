@@ -53,7 +53,7 @@ contract DemoScenarioTest is Test, SeedScript {
         assertEq(registry.getFirmwareProposal(3).version, 0);
 
         vm.prank(DEFAULT_CLIENT_A);
-        registry.approveMeterFirmware(1);
+        registry.approveMeterFirmware(1, 10_100);
         assertEq(registry.getMeter(1).firmwareVersion, 10_100);
     }
 

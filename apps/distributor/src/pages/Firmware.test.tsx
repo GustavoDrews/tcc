@@ -142,6 +142,19 @@ describe("Firmware (distribuidora)", () => {
     expect(within(dialog).getByText(/o cliente não poderá recusar/)).toBeTruthy();
   });
 
+  it("versão vigente suspensa: a substituta é proposta como obrigatória", async () => {
+    const user = userEvent.setup();
+    const suspended = [meterView({ id: 1n, firmware: firmware(10000n, false), runningFirmwareVersion: 10000n })];
+    const writes: Array<{ action: RegistryWrite; labels: TxLabels }> = [];
+    render(<Firmware disabled={false} loadHistory={async () => []} loading={false} meters={suspended} onWrite={(action, labels) => { writes.push({ action, labels }); }} snapshot={{ ...snapshot, meters: suspended }} />);
+    await user.click(screen.getByRole("button", { name: "Gerenciar" }));
+    const dialog = screen.getByRole("dialog");
+    await user.selectOptions(within(dialog).getByLabelText(/^Versão/), "10100");
+    expect(within(dialog).getByText(/A versão vigente está suspensa, então a substituta é obrigatória/)).toBeTruthy();
+    await user.click(within(dialog).getAllByRole("button", { name: "Enviar proposta" })[0]);
+    expect(writes[0].labels.confirmed).toContain("Substituição obrigatória");
+  });
+
   it("proposta pendente: mostra prazo do aviso, permite cancelar e propor intervalo", async () => {
     const user = userEvent.setup();
     const writes = renderPage();
@@ -189,5 +202,24 @@ describe("Firmware (distribuidora)", () => {
     for (const name of ["Nova versão", "Liberar", "Suspender"]) {
       for (const button of screen.getAllByRole("button", { name })) expect((button as HTMLButtonElement).disabled).toBe(true);
     }
+  });
+});
+
+describe("Firmware: filtros locais", () => {
+  it("filtra catálogo por disponibilidade e medidores por situação e proposta, sem escrever", async () => {
+    const user = userEvent.setup();
+    const writes = renderPage();
+    const catalogTable = () => screen.getByRole("table", { name: "Versões de firmware" });
+    await user.selectOptions(screen.getByLabelText("Disponibilidade"), "not-authorized");
+    expect(within(catalogTable()).getAllByRole("row")).toHaveLength(2);
+    expect(within(catalogTable()).getByText("Notas da versão 10300")).toBeTruthy();
+
+    const perMeter = () => screen.getByRole("table", { name: "Firmware por medidor" });
+    await user.selectOptions(screen.getByLabelText("Proposta"), "firmware");
+    expect(within(perMeter()).getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[0].textContent)).toEqual(["#2"]);
+    await user.selectOptions(screen.getByLabelText("Proposta"), "none");
+    await user.selectOptions(screen.getByLabelText("Situação"), "updated");
+    expect(within(perMeter()).getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[0].textContent)).toEqual(["#1"]);
+    expect(writes).toHaveLength(0);
   });
 });
