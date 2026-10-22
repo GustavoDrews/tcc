@@ -16,7 +16,7 @@ import {
   formatReportInterval
 } from "@tcc/ui";
 import type { CustomerMeterView, MeterDecision, UpdateEvent } from "../blockchain/registry";
-import { hasPendingDecision, timeUntil } from "../updates/updates";
+import { hasCustomerChange, hasPendingDecision, timeUntil } from "../updates/updates";
 
 interface UpdatesProps {
   meters: CustomerMeterView[];
@@ -149,6 +149,29 @@ function MeterUpdates({ view, now, busy, onDecide, loadHistory }: { view: Custom
             pelo consumo; envios mais frequentes deixam o acompanhamento mais detalhado.
           </p>
           {decisionButtons("approveMeterReportInterval", "rejectMeterReportInterval", "Aprovar frequência")}
+        </div>
+      )}
+
+      {hasCustomerChange(view) && (
+        <div className="update-card update-card-security">
+          <div className="update-card-head">
+            <ShieldAlert aria-hidden size={18} />
+            <strong>Transferência do medidor para outra carteira</strong>
+          </div>
+          <KeyValueList
+            items={[
+              { label: "Nova carteira", value: view.customerChange.customer, mono: true },
+              { label: "Proposta em", value: formatDate(view.customerChange.proposedAt) },
+              { label: "Vale a partir de", value: formatDate(view.customerChange.effectiveAt) }
+            ]}
+          />
+          <Notice tone="warning">
+            A distribuidora propôs transferir este medidor. Sem a sua anuência, a transferência só vale após o aviso
+            {now < view.customerChange.effectiveAt ? ` (faltam ${timeUntil(view.customerChange.effectiveAt, now)})` : ""}. Se você não
+            reconhece esta mudança, entre em contato com a distribuidora antes do prazo. Depois dela, a nova carteira passa a
+            decidir sobre as atualizações deste medidor.
+          </Notice>
+          {decisionButtons("acceptMeterCustomerChange", null, "Aceitar transferência agora")}
         </div>
       )}
 

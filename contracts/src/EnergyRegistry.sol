@@ -17,6 +17,8 @@ contract EnergyRegistry {
     uint256 public constant MAX_REPORT_INTERVAL = 7 days;
     /// @notice Aviso público antes que uma atualização de segurança possa ser aplicada sem aprovação do cliente.
     uint256 public constant SECURITY_UPDATE_NOTICE = 7 days;
+    /// @notice Aviso público antes que a troca do cliente de um medidor valha sem a anuência do cliente atual.
+    uint256 public constant CUSTOMER_CHANGE_NOTICE = 7 days;
     /// @notice Tamanho máximo, em bytes, da descrição de uma versão de firmware.
     uint256 public constant MAX_DESCRIPTION_LENGTH = 160;
 
@@ -108,6 +110,12 @@ contract EnergyRegistry {
     error NoticePeriodNotElapsed();
     /// @notice A versão proposta já é a ativa no medidor.
     error FirmwareAlreadyActive();
+    /// @notice O medidor já tem cliente: a troca exige `proposeMeterCustomer` e aviso (ou anuência do cliente atual).
+    error CustomerChangeRequiresNotice();
+    /// @notice Não há troca de cliente pendente para o medidor.
+    error NoPendingCustomerChange();
+    /// @notice O aviso da troca de cliente ainda não terminou.
+    error CustomerChangeNoticeNotElapsed();
 
     /// @notice Estado de um medidor e de sua identidade de dispositivo.
     /// @dev `lastSequence`, `lastTimestamp` e `lastEnergyWh` guardam a última leitura aceita e sustentam as
@@ -143,6 +151,14 @@ contract EnergyRegistry {
         uint256 version;
         uint256 proposedAt;
         uint256 enforceableAt;
+    }
+
+    /// @notice Troca de cliente proposta pela distribuidora, pública durante `CUSTOMER_CHANGE_NOTICE`.
+    /// @dev `customer == address(0)` significa que não há troca pendente.
+    struct CustomerChange {
+        address customer;
+        uint256 proposedAt;
+        uint256 effectiveAt;
     }
 
     /// @notice Mudança de período de envio proposta pela distribuidora, aguardando a decisão do cliente.
@@ -217,6 +233,7 @@ contract EnergyRegistry {
     mapping(uint256 => uint256) public runningFirmwareVersion;
     mapping(uint256 => FirmwareProposal) private firmwareProposals;
     mapping(uint256 => IntervalProposal) private intervalProposals;
+    mapping(uint256 => CustomerChange) private customerChanges;
     // Maior endReadingIndex já cobrado por medidor (0 sem cobranças). Uma cobrança que começa nesse índice ou
     // depois dele não pode se sobrepor a nenhuma outra, o que dispensa a varredura no faturamento normal.
     mapping(uint256 => uint256) private billedUntilReadingIndex;
@@ -282,6 +299,10 @@ contract EnergyRegistry {
     event TamperDetected(uint256 indexed meterId, uint256 timestamp);
     /// @notice Cliente associado (ou substituído) no medidor.
     event CustomerAssigned(uint256 indexed meterId, address indexed customer);
+    /// @notice Troca de cliente proposta; vale em `effectiveAt` ou antes, se o cliente atual aceitar.
+    event CustomerChangeProposed(uint256 indexed meterId, address indexed customer, uint256 effectiveAt);
+    /// @notice Owner retirou a troca de cliente pendente.
+    event CustomerChangeCancelled(uint256 indexed meterId);
     /// @notice Tarifa alterada; cobranças já criadas mantêm a tarifa anterior.
     event TariffUpdated(uint256 weiPerWh);
     /// @notice Cobrança criada.
@@ -434,27 +455,57 @@ contract EnergyRegistry {
         emit DeviceIdentityUpdated(meterId, deviceIdentity);
     }
 
-    /// @notice Associa (ou substitui) o cliente do medidor.
-    /// @dev A partir daqui, firmware e período de envio só mudam por proposta aprovada pelo cliente.
-    ///      Trocar para um cliente diferente cancela as propostas pendentes (inclusive de segurança, cujo aviso de
-    ///      7 dias recomeça numa nova proposta) e emite `MeterProposalsCancelled` uma vez, se havia alguma. Firmware
-    ///      ativo e período vigente não mudam; reatribuir o mesmo cliente não cancela nada.
+    /// @notice Associa o primeiro cliente do medidor (ou reafirma o atual, sem efeito).
+    /// @dev A partir daqui, firmware e período de envio só mudam por proposta aprovada pelo cliente. Trocar um
+    ///      cliente já associado passa por `proposeMeterCustomer`: sem isso, a distribuidora poderia associar
+    ///      uma carteira própria, aprovar a própria proposta e devolver o medidor ao cliente no mesmo bloco.
     /// @param meterId Medidor existente.
     /// @param customer Carteira do cliente; não pode ser zero.
     function setMeterCustomer(uint256 meterId, address customer) external onlyOwner {
         _meterOrRevert(meterId);
         if (customer == address(0)) revert ZeroAddress();
-        // Uma proposta feita para o cliente anterior não pode ser decidida pelo novo.
-        if (customer != customerForMeter[meterId]) {
-            bool hadProposal = firmwareProposals[meterId].version != 0 || intervalProposals[meterId].exists;
-            if (hadProposal) {
-                delete firmwareProposals[meterId];
-                delete intervalProposals[meterId];
-                emit MeterProposalsCancelled(meterId);
-            }
-        }
-        customerForMeter[meterId] = customer;
-        emit CustomerAssigned(meterId, customer);
+        address current = customerForMeter[meterId];
+        if (current != address(0) && current != customer) revert CustomerChangeRequiresNotice();
+        _assignCustomer(meterId, customer);
+    }
+
+    /// @notice Propõe trocar o cliente do medidor; substitui qualquer troca pendente.
+    /// @dev A troca vale após `CUSTOMER_CHANGE_NOTICE` (`applyMeterCustomerChange`, qualquer conta) ou antes, se o
+    ///      cliente atual aceitar (`acceptMeterCustomerChange`, ex.: mudança de titularidade combinada). O aviso torna
+    ///      pública, com antecedência, qualquer troca que o cliente atual não aceitou.
+    /// @param meterId Medidor com cliente associado.
+    /// @param customer Nova carteira; não pode ser zero nem o cliente atual.
+    function proposeMeterCustomer(uint256 meterId, address customer) external onlyOwner {
+        _meterOrRevert(meterId);
+        if (customer == address(0)) revert ZeroAddress();
+        address current = customerForMeter[meterId];
+        if (current == address(0)) revert CustomerNotAssigned();
+        if (customer == current) revert CustomerChangeRequiresNotice();
+        uint256 effectiveAt = block.timestamp + CUSTOMER_CHANGE_NOTICE;
+        customerChanges[meterId] =
+            CustomerChange({customer: customer, proposedAt: block.timestamp, effectiveAt: effectiveAt});
+        emit CustomerChangeProposed(meterId, customer, effectiveAt);
+    }
+
+    /// @notice O cliente atual aceita a troca pendente, que passa a valer imediatamente.
+    function acceptMeterCustomerChange(uint256 meterId) external {
+        _onlyMeterCustomer(meterId);
+        _applyPendingCustomerChange(meterId);
+    }
+
+    /// @notice Aplica a troca pendente depois do aviso. Qualquer conta pode chamar.
+    function applyMeterCustomerChange(uint256 meterId) external {
+        _meterOrRevert(meterId);
+        if (block.timestamp < _pendingCustomerChange(meterId).effectiveAt) revert CustomerChangeNoticeNotElapsed();
+        _applyPendingCustomerChange(meterId);
+    }
+
+    /// @notice Retira a troca de cliente pendente.
+    function cancelMeterCustomerChange(uint256 meterId) external onlyOwner {
+        _meterOrRevert(meterId);
+        _pendingCustomerChange(meterId);
+        delete customerChanges[meterId];
+        emit CustomerChangeCancelled(meterId);
     }
 
     /// @notice Define a tarifa usada nas próximas cobranças.
@@ -854,6 +905,12 @@ contract EnergyRegistry {
         return firmwareProposals[meterId];
     }
 
+    /// @notice Retorna a troca de cliente pendente (`customer == address(0)` se não houver).
+    function getCustomerChange(uint256 meterId) external view returns (CustomerChange memory) {
+        _meterOrRevert(meterId);
+        return customerChanges[meterId];
+    }
+
     /// @notice Retorna a proposta de período pendente (`exists == false` se não houver).
     function getIntervalProposal(uint256 meterId) external view returns (IntervalProposal memory) {
         _meterOrRevert(meterId);
@@ -984,6 +1041,36 @@ contract EnergyRegistry {
     function _pendingFirmware(uint256 meterId) internal view returns (FirmwareProposal storage proposal) {
         proposal = firmwareProposals[meterId];
         if (proposal.version == 0) revert NoPendingProposal();
+    }
+
+    /// @dev Retorna a troca de cliente pendente ou reverte com `NoPendingCustomerChange`.
+    function _pendingCustomerChange(uint256 meterId) internal view returns (CustomerChange storage change) {
+        change = customerChanges[meterId];
+        if (change.customer == address(0)) revert NoPendingCustomerChange();
+    }
+
+    /// @dev Consome a troca pendente e associa o novo cliente.
+    function _applyPendingCustomerChange(uint256 meterId) internal {
+        address customer = _pendingCustomerChange(meterId).customer;
+        delete customerChanges[meterId];
+        _assignCustomer(meterId, customer);
+    }
+
+    /// @dev Associa o cliente. Trocar para um cliente diferente cancela as propostas pendentes (inclusive de
+    ///      segurança, cujo aviso de 7 dias recomeça numa nova proposta) e emite `MeterProposalsCancelled` uma vez,
+    ///      se havia alguma: uma proposta feita para o cliente anterior não pode ser decidida pelo novo. Firmware
+    ///      ativo e período vigente não mudam.
+    function _assignCustomer(uint256 meterId, address customer) internal {
+        if (customer != customerForMeter[meterId]) {
+            bool hadProposal = firmwareProposals[meterId].version != 0 || intervalProposals[meterId].exists;
+            if (hadProposal) {
+                delete firmwareProposals[meterId];
+                delete intervalProposals[meterId];
+                emit MeterProposalsCancelled(meterId);
+            }
+        }
+        customerForMeter[meterId] = customer;
+        emit CustomerAssigned(meterId, customer);
     }
 
     /// @dev Retorna a proposta de período pendente ou reverte com `NoPendingProposal`.

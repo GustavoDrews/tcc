@@ -33,7 +33,8 @@ function meterView(readings: EnergyReading[], id = 1n): CustomerMeterView {
     reportIntervalSeconds: 0n,
     firmwareProposal: { version: 0n, proposedAt: 0n, enforceableAt: 0n },
     proposedFirmware: null,
-    intervalProposal: { intervalSeconds: 0n, proposedAt: 0n, exists: false }
+    intervalProposal: { intervalSeconds: 0n, proposedAt: 0n, exists: false },
+    customerChange: { customer: "0x0000000000000000000000000000000000000000", proposedAt: 0n, effectiveAt: 0n }
   };
 }
 

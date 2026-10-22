@@ -218,6 +218,7 @@ describe("status operacional nas telas", () => {
         loading={false}
         meters={meters}
         onAssociate={() => undefined}
+        onCustomerChange={() => undefined}
         onOpenFirmware={() => undefined}
         onSetActive={() => undefined}
         snapshot={snapshotWith({ meters })}
@@ -231,6 +232,38 @@ describe("status operacional nas telas", () => {
     expect(within(rows[2]).getByText("Aguardando ativação")).toBeTruthy();
     expect(within(rows[3]).getByRole("button", { name: "Propor firmware" })).toBeTruthy();
     expect(within(rows[3]).queryByRole("button", { name: "Concluir configuração" })).toBeNull();
+  });
+
+  it("troca de cliente em aviso: mostra a nova carteira e só permite aplicar após o prazo", async () => {
+    const user = userEvent.setup();
+    const NEW = "0x00000000000000000000000000000000000000Ab";
+    const meters = [meterView({ id: 1n, customerChange: { customer: NEW, proposedAt: 100n, effectiveAt: 1_000n } })];
+    const changes: Array<[bigint, string]> = [];
+    const renderAt = (chainTimestamp: bigint) => render(
+      <Meters
+        actions={actionsWith().actions}
+        disabled={false}
+        loading={false}
+        meters={meters}
+        onAssociate={() => undefined}
+        onCustomerChange={(meterId, action) => changes.push([meterId, action])}
+        onOpenFirmware={() => undefined}
+        onSetActive={() => undefined}
+        snapshot={snapshotWith({ meters, chainTimestamp })}
+      />
+    );
+    const { unmount } = renderAt(999n);
+    await user.click(screen.getByRole("button", { name: "Detalhes" }));
+    expect(screen.getByText("Troca de cliente em aviso")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Aplicar troca" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Propor troca" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Cancelar troca" }));
+    unmount();
+
+    renderAt(1_000n);
+    await user.click(screen.getByRole("button", { name: "Detalhes" }));
+    await user.click(screen.getByRole("button", { name: "Aplicar troca" }));
+    expect(changes).toEqual([[1n, "cancel"], [1n, "apply"]]);
   });
 
   it("dashboard conta apenas medidores realmente operacionais", () => {

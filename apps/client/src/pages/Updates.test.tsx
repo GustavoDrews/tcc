@@ -24,6 +24,7 @@ function view(id: bigint, overrides: Partial<CustomerMeterView> = {}): CustomerM
     firmwareProposal: { version: 0n, proposedAt: 0n, enforceableAt: 0n },
     proposedFirmware: null,
     intervalProposal: { intervalSeconds: 0n, proposedAt: 0n, exists: false },
+    customerChange: { customer: "0x0000000000000000000000000000000000000000", proposedAt: 0n, effectiveAt: 0n },
     ...overrides
   };
 }
@@ -90,6 +91,20 @@ describe("Atualizações (cliente)", () => {
     await user.click(screen.getByRole("button", { name: "Aplicar agora" }));
     await user.click(screen.getByRole("button", { name: "Confirmar aprovação" }));
     expect(decisions).toEqual([["enforceMeterFirmware", 2n]]);
+  });
+
+  it("transferência do medidor: mostra a nova carteira e o prazo, conta como pendência e permite aceitar", async () => {
+    const user = userEvent.setup();
+    const transfer = view(4n, { customerChange: { customer: "0x00000000000000000000000000000000000000Ab", proposedAt: NOW - 60n, effectiveAt: NOW + 2n * 86_400n } });
+    expect(pendingDecisionCount([transfer])).toBe(1);
+    const decisions = renderPage([transfer]);
+    const card = screen.getByText("Transferência do medidor para outra carteira").closest(".update-card") as HTMLElement;
+    expect(within(card).getByText("0x00000000000000000000000000000000000000Ab")).toBeTruthy();
+    expect(within(card).getByText(/faltam 2 dia\(s\)/)).toBeTruthy();
+    expect(within(card).queryByRole("button", { name: "Recusar" })).toBeNull();
+    await user.click(within(card).getByRole("button", { name: "Aceitar transferência agora" }));
+    await user.click(within(card).getByRole("button", { name: "Confirmar aprovação" }));
+    expect(decisions).toEqual([["acceptMeterCustomerChange", 4n]]);
   });
 
   it("sem proposta: informa que não há pendências", () => {

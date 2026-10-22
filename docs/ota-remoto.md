@@ -44,6 +44,7 @@ cancelMeterProposals                                                          ap
 |---|---|
 | Medidor com cliente não aceita `setMeterFirmware`/`setMeterReportInterval` (`CustomerConsentRequired`) | contrato |
 | Só a carteira em `customerForMeter` aprova ou recusa (`NotMeterCustomer`) | contrato |
+| Trocar um cliente já associado exige `proposeMeterCustomer` e 7 dias de aviso público (ou a anuência do cliente atual); a distribuidora não consegue colocar uma carteira própria como cliente para aprovar a própria proposta sem esse aviso | contrato + dApps |
 | Versão comum: só muda com aprovação; nunca fica aplicável por prazo | contrato |
 | Versão de segurança (`securityVersion` maior que o vigente): não recusável (`SecurityUpdateMandatory`); aplicável por qualquer conta após `SECURITY_UPDATE_NOTICE` = 7 dias (`NoticePeriodNotElapsed` antes) | contrato |
 | Intervalo de envio: sempre exige aprovação | contrato |
