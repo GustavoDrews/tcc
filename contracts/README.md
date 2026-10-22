@@ -295,7 +295,7 @@ Depois disso, leituras com `tamperDetected = false` são rejeitadas. O sensor f�
 
 ## Cobranças e pagamento em ETH
 
-`setMeterCustomer(meterId, customer)` associa a carteira do cliente pelo administrador. `setTariff(weiPerWh)` define uma tarifa global inteira em wei/Wh. Cada cobrança registra o cliente e congela a tarifa vigente, além dos índices/timestamps das leituras, consumo Wh, valor wei, vencimento e estado/timestamps de pagamento.
+`setMeterCustomer(meterId, customer)` associa a carteira do cliente pelo administrador. Ao substituir um cliente por outro, `customerSinceReadingIndex(meterId)` passa a apontar para a última leitura aceita antes da troca (a "leitura de entrada"), e `createBill` rejeita com `ReadingsBeforeCustomerPeriod` qualquer cobrança que comece antes dela: o consumo do titular anterior não pode ser cobrado do novo, então deve ser cobrado antes da troca. O primeiro cliente assume as leituras de instalação (índice 0). `setTariff(weiPerWh)` define uma tarifa global inteira em wei/Wh. Cada cobrança registra o cliente e congela a tarifa vigente, além dos índices/timestamps das leituras, consumo Wh, valor wei, vencimento e estado/timestamps de pagamento.
 
 `createBill(meterId, startReadingIndex, endReadingIndex, dueDate)` calcula consumo diretamente das leituras existentes (`energia final - energia inicial`). O índice final deve ser posterior ao inicial, o consumo precisa ser positivo e o intervalo não pode se sobrepor a outra cobrança do mesmo medidor (regra abaixo). O contador é persistido na NVS do ESP32 e `recordReading` rejeita decréscimo, então o histórico on-chain é sempre não decrescente.
 

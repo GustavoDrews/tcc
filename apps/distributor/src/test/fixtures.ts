@@ -38,6 +38,7 @@ export function meterView(options: {
   reportIntervalSeconds?: bigint;
   firmwareProposal?: Partial<FirmwareProposal>;
   intervalProposal?: Partial<IntervalProposal>;
+  customerSinceReadingIndex?: bigint;
 }): MeterView {
   const fw = options.firmware === undefined ? firmware(1n) : options.firmware;
   const meter: Meter = {
@@ -61,7 +62,8 @@ export function meterView(options: {
     runningFirmwareVersion: options.runningFirmwareVersion ?? 0n,
     reportIntervalSeconds: options.reportIntervalSeconds ?? 0n,
     firmwareProposal: { version: 0n, proposedAt: 0n, enforceableAt: 0n, ...options.firmwareProposal },
-    intervalProposal: { intervalSeconds: 0n, proposedAt: 0n, exists: false, ...options.intervalProposal }
+    intervalProposal: { intervalSeconds: 0n, proposedAt: 0n, exists: false, ...options.intervalProposal },
+    customerSinceReadingIndex: options.customerSinceReadingIndex ?? 0n
   };
 }
 

@@ -387,7 +387,9 @@ contract EnergyRegistryTest is Test {
         vm.expectRevert(EnergyRegistry.CustomerNotAssigned.selector);
         registry.createBill(meterId, 0, 1, dueDate);
 
+        // O primeiro cliente assume as leituras de instalação, mesmo associado depois delas.
         registry.setMeterCustomer(meterId, customer);
+        assertEq(registry.customerSinceReadingIndex(meterId), 0);
         vm.expectRevert(EnergyRegistry.TariffNotSet.selector);
         registry.createBill(meterId, 0, 1, dueDate);
 
@@ -724,12 +726,17 @@ contract EnergyRegistryTest is Test {
         uint256 dueDate = _prepareBillableReadings(meterId, 5);
         registry.createBill(meterId, 0, 2, dueDate);
 
-        // O consumo já cobrado continua cobrado mesmo com nova tarifa e novo cliente.
+        // O consumo já cobrado continua cobrado mesmo com nova tarifa.
         registry.setTariff(TARIFF_WEI_PER_WH * 2);
-        registry.setMeterCustomer(meterId, stranger);
         _expectOverlapRejected(1, 3, dueDate);
+        registry.createBill(meterId, 2, 4, dueDate);
 
-        uint256 billId = registry.createBill(meterId, 2, 4, dueDate);
+        // Novo cliente: só as leituras a partir da entrada dele (índice 4, a última antes da troca) são cobráveis.
+        registry.setMeterCustomer(meterId, stranger);
+        vm.expectRevert(EnergyRegistry.ReadingsBeforeCustomerPeriod.selector);
+        registry.createBill(meterId, 1, 3, dueDate);
+        _recordReadingFor(meterId, 2000, block.timestamp + 10);
+        uint256 billId = registry.createBill(meterId, 4, 5, dueDate);
         EnergyRegistry.Bill memory bill = registry.getBill(billId);
         assertEq(bill.customer, stranger);
         assertEq(bill.tariffWeiPerWh, TARIFF_WEI_PER_WH * 2);
@@ -1124,5 +1131,33 @@ contract EnergyRegistryTest is Test {
         vm.stopPrank();
         assertEq(registry.getMeter(meterId).firmwareVersion, 2);
         assertEq(registry.reportIntervalSeconds(meterId), 600);
+    }
+
+    // ---- Cobrança restrita ao período do cliente (SC-4) ----
+
+    function test_BillCannotChargeNewCustomerForPreviousCustomerConsumption() public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 3);
+        assertEq(registry.customerSinceReadingIndex(meterId), 0);
+
+        // Troca de titular com leituras 1 e 2 ainda não cobradas: elas pertencem ao cliente anterior.
+        registry.setMeterCustomer(meterId, NEW_CUSTOMER);
+        assertEq(registry.customerSinceReadingIndex(meterId), 2);
+        vm.expectRevert(EnergyRegistry.ReadingsBeforeCustomerPeriod.selector);
+        registry.createBill(meterId, 0, 2, dueDate);
+        vm.expectRevert(EnergyRegistry.ReadingsBeforeCustomerPeriod.selector);
+        registry.createBill(meterId, 1, 2, dueDate);
+
+        // Do índice de entrada em diante, o consumo é do novo cliente.
+        _recordReadingFor(meterId, 2000, block.timestamp + 10);
+        uint256 billId = registry.createBill(meterId, 2, 3, dueDate);
+        assertEq(registry.getBill(billId).customer, NEW_CUSTOMER);
+        assertEq(registry.getBill(billId).consumptionWh, 2000 - 1200);
+    }
+
+    function test_ReassigningSameCustomerKeepsBillableReadings() public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 3);
+        registry.setMeterCustomer(meterId, customer);
+        assertEq(registry.customerSinceReadingIndex(meterId), 0);
+        registry.createBill(meterId, 0, 2, dueDate);
     }
 }

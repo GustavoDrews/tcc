@@ -280,6 +280,25 @@
   },
   {
     "type": "function",
+    "name": "customerSinceReadingIndex",
+    "inputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "deactivateMeter",
     "inputs": [
       {
@@ -2136,6 +2155,11 @@
   {
     "type": "error",
     "name": "PublicKeyAlreadyRegistered",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ReadingsBeforeCustomerPeriod",
     "inputs": []
   },
   {

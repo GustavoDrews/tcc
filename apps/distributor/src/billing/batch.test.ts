@@ -17,6 +17,15 @@ describe("planNextBill", () => {
     expect(plan).toMatchObject({ eligible: true, startIndex: 2n, endIndex: 3n, consumptionWh: 50n });
   });
 
+  it("cliente trocado: começa na leitura de entrada do cliente atual, mesmo sem cobrança do anterior", () => {
+    const view = meterView({ id: 1n, energies: [100n, 130n, 400n, 450n], customerSinceReadingIndex: 2n });
+    expect(planNextBill(view, [], TARIFF)).toMatchObject({ eligible: true, startIndex: 2n, endIndex: 3n, consumptionWh: 50n });
+    // Cobranças posteriores à entrada continuam definindo o início.
+    expect(planNextBill(meterView({ id: 1n, energies: [100n, 130n, 400n, 450n, 500n], customerSinceReadingIndex: 2n }), [bill(1n, 1n, 2n, 3n)], TARIFF))
+      .toMatchObject({ startIndex: 3n, endIndex: 4n });
+    expect(planNextBill(meterView({ id: 1n, energies: [100n, 130n, 400n], customerSinceReadingIndex: 2n }), [], TARIFF).reason).toBe("insufficient-readings");
+  });
+
   it("marca inelegíveis com o motivo que o contrato reverteria", () => {
     expect(planNextBill(meterView({ id: 1n, energies: [1n, 2n], customer: null }), [], TARIFF).reason).toBe("no-customer");
     expect(planNextBill(meterView({ id: 1n, energies: [1n, 2n] }), [], 0n).reason).toBe("no-tariff");
