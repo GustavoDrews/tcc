@@ -176,10 +176,27 @@
   .hero-value, .ui-metric-hero .ui-metric-value { font-size: 28px; }
 }
 
+/* Segunda via e recibo cabem numa folha A4: layout compacto e sem quebra de página. */
+@page { margin: 10mm; size: A4; }
 @media print {
+  body:has(.statement-dialog) { background: #fff; }
   .statement-dialog { border-radius: 0; }
-  .statement { font-size: 12px; }
-  .statement code { font-size: 10.5px; }
+  .statement-dialog .ui-dialog-header { display: none; }
+  .statement-dialog .ui-dialog-body { padding: 0; }
+  .statement { break-inside: avoid; font-size: 11px; gap: 10px; }
+  .statement code { font-size: 9.5px; }
+  .statement h4 { font-size: 12px; margin-bottom: 4px; }
+  .statement-head { padding-bottom: 8px; }
+  .statement-head h3 { font-size: 17px; }
+  .statement-total > div { padding: 8px 12px; }
+  .statement-total strong { font-size: 15px; }
+  .statement-brl, .statement-qr { padding: 8px 12px; }
+  .statement-qr { grid-template-columns: 112px 1fr; }
+  .statement-qr img, .statement-qr-placeholder { width: 112px; }
+  .statement-table td { padding: 4px 8px; }
+  .statement-note { font-size: 11px; margin-top: 4px; }
+  .statement-grid { gap: 6px 24px; }
+  .statement-foot { padding-top: 8px; }
 }
 
 /* Atualizações do medidor */
