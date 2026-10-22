@@ -162,7 +162,7 @@ describe("Cadastro com firmware contra EnergyRegistry real (Anvil)", () => {
 
     // O cliente decide com a própria carteira (conta desbloqueada do Anvil).
     const customerClient = createWalletClient({ account: chain.accounts[1], chain: anvil, transport: http(chain.config.rpcUrl) });
-    const approval = await customerClient.writeContract({ address: chain.config.registryAddress, abi: energyRegistryAbi, functionName: "approveMeterFirmware", args: [meterId] });
+    const approval = await customerClient.writeContract({ address: chain.config.registryAddress, abi: energyRegistryAbi, functionName: "approveMeterFirmware", args: [meterId, 10500n] });
     await publicClient.waitForTransactionReceipt({ hash: approval });
 
     view = (await loadRegistrySnapshot(publicClient, chain.config)).meters.find((entry) => entry.meter.id === meterId)!;

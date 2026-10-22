@@ -111,6 +111,76 @@ describe("DataTable", () => {
     expect(screen.getByTestId("count").textContent).toBe("6");
   });
 
+  it("combina filtros, mostra a contagem, limpa e volta à primeira página", async () => {
+    const user = userEvent.setup();
+    const rows: Row[] = Array.from({ length: 12 }, (_, index) => ({ id: String(index + 1), name: `Medidor ${index + 1}`, amount: BigInt(index), eligible: index % 3 !== 0 }));
+    render(
+      <DataTable
+        caption="Medidores"
+        columns={columns}
+        empty={<EmptyState title="Nada" />}
+        filters={[
+          { label: "Elegível", options: [{ value: "yes", label: "Sim" }], predicate: (row, value) => row.eligible === (value === "yes") },
+          { label: "Par", options: [{ value: "even", label: "Par" }], predicate: (row) => Number(row.id) % 2 === 0 }
+        ]}
+        pageSize={5}
+        rowKey={(row) => row.id}
+        rows={rows}
+      />
+    );
+    await user.click(screen.getByRole("button", { name: "Próxima página" }));
+    await user.selectOptions(screen.getByLabelText("Elegível"), "yes");
+    await user.selectOptions(screen.getByLabelText("Par"), "even");
+    // Elegíveis (índice % 3 ≠ 0) e id par: 2, 6, 8, 12.
+    expect(screen.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[0].textContent)).toEqual(["Medidor 2", "Medidor 6", "Medidor 8", "Medidor 12"]);
+    expect(screen.getByText("4 de 12")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    expect(screen.getByText("1–5 de 12")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Limpar filtros" })).toBeNull();
+  });
+
+  it("exporta todas as linhas filtradas e ordenadas, não só a página atual", async () => {
+    const user = userEvent.setup();
+    const blobs: Blob[] = [];
+    Object.assign(URL, { createObjectURL: (blob: Blob) => { blobs.push(blob); return "blob:csv"; }, revokeObjectURL: () => undefined });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const rows: Row[] = Array.from({ length: 12 }, (_, index) => ({ id: String(index + 1), name: `Medidor ${index + 1}`, amount: BigInt(index), eligible: true }));
+    render(
+      <DataTable
+        caption="Medidores"
+        columns={columns}
+        empty={<EmptyState title="Nada" />}
+        exportCsv={{ fileName: "teste", columns: [{ header: "ID", value: (row) => row.id }, { header: "Valor", value: (row) => row.amount }] }}
+        initialSort={{ key: "amount", direction: "desc" }}
+        pageSize={5}
+        rowKey={(row) => row.id}
+        rows={rows}
+        search={{ placeholder: "Buscar", text: (row) => row.name }}
+      />
+    );
+    await user.type(screen.getByPlaceholderText("Buscar"), "Medidor 1");
+    await user.click(screen.getByRole("button", { name: "Exportar para Excel" }));
+    const text = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.readAsText(blobs[0]);
+    });
+    expect(text.trim().split("\r\n")).toEqual(["ID;Valor", "12;11", "11;10", "10;9", "1;0"]);
+    expect((click.mock.contexts[0] as HTMLAnchorElement).download).toMatch(/^teste-\d{4}-\d{2}-\d{2}\.csv$/);
+    click.mockRestore();
+  });
+
+  it("no celular: seletor 'Ordenar por' ordena e cada célula leva o rótulo da coluna para o cartão", async () => {
+    const user = userEvent.setup();
+    render(<SelectableTable />);
+    await user.selectOptions(screen.getByLabelText("Ordenar por"), "amount:desc");
+    expect(screen.getByRole("columnheader", { name: /Valor/ }).getAttribute("aria-sort")).toBe("descending");
+    const firstRow = screen.getAllByRole("row")[1];
+    expect(within(firstRow).getAllByRole("cell")[2].textContent).toBe((4n * 10n ** 20n).toString());
+    expect(within(firstRow).getAllByRole("cell").map((cell) => cell.getAttribute("data-label"))).toEqual(["Selecionar", "Nome", "Valor"]);
+    expect(screen.getByRole("table").classList.contains("ui-table-responsive")).toBe(true);
+  });
+
   it("mostra o estado vazio quando não há linhas", () => {
     render(<DataTable caption="Vazio" columns={columns} empty={<EmptyState title="Nada aqui" />} rowKey={(row) => row.id} rows={[]} />);
     expect(screen.getByText("Nada aqui")).toBeTruthy();

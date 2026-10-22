@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { CircleCheck, CircleX, Clock, LoaderCircle, MinusCircle } from "lucide-react";
 import {
   Button,
+  CopyButton,
   Dialog,
   EmptyState,
   Field,
@@ -237,9 +238,10 @@ export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose
                   type="radio"
                   value={firmware.version.toString()}
                 />
-                <span>
+                <span className="choice-body">
                   <strong>{formatFirmwareVersion(firmware.version)}</strong>
-                  <small>{firmware.description} · nível de segurança {firmware.securityVersion.toString()} · registrada em {formatDate(firmware.registeredAt)}</small>
+                  <span className="choice-notes">{firmware.description}</span>
+                  <small>Nível de segurança {firmware.securityVersion.toString()} · registrada em {formatDate(firmware.registeredAt)}</small>
                 </span>
               </label>
             ))}
@@ -352,7 +354,12 @@ function StepRow({ label, status }: { label: string; status: StepStatus }) {
       <div>
         <strong>{label}</strong>
         <span>{detail}</span>
-        {hash && <code title={hash}>{formatBytes32(hash)}</code>}
+        {hash && (
+          <span className="step-hash">
+            <code title={hash}>{formatBytes32(hash)}</code>
+            <CopyButton value={hash} />
+          </span>
+        )}
       </div>
     </li>
   );

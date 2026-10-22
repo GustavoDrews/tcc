@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { ExportButton, type CsvExport } from "./ExportButton";
 
 export type SortValue = string | number | bigint | boolean | null | undefined;
 
@@ -32,7 +33,12 @@ interface DataTableProps<Row> {
   rows: readonly Row[];
   rowKey: (row: Row) => string;
   search?: { placeholder: string; text: (row: Row) => string };
-  filter?: TableFilter<Row>;
+  // Filtros combinados (E lógico), aplicados localmente sobre as linhas já carregadas.
+  filters?: Array<TableFilter<Row>>;
+  // Rodapé com totais das linhas filtradas (todas as páginas).
+  summary?: (visible: readonly Row[]) => ReactNode;
+  // "Exportar para Excel": CSV das linhas filtradas e ordenadas (todas as páginas), gerado no navegador.
+  exportCsv?: CsvExport<Row>;
   selection?: TableSelection<Row>;
   pageSize?: number;
   empty: ReactNode;
@@ -57,7 +63,9 @@ export function DataTable<Row>({
   rows,
   rowKey,
   search,
-  filter,
+  filters = [],
+  summary,
+  exportCsv,
   selection,
   pageSize = 10,
   empty,
@@ -67,7 +75,7 @@ export function DataTable<Row>({
   rowClassName
 }: DataTableProps<Row>) {
   const [query, setQuery] = useState("");
-  const [filterValue, setFilterValue] = useState("");
+  const [filterValues, setFilterValues] = useState<Record<string, string>>({});
   const [sort, setSort] = useState(initialSort ?? null);
   const [page, setPage] = useState(0);
 
@@ -75,7 +83,7 @@ export function DataTable<Row>({
     const normalized = query.trim().toLowerCase();
     let result = rows.filter((row) =>
       (!normalized || !search || search.text(row).toLowerCase().includes(normalized))
-      && (!filterValue || !filter || filter.predicate(row, filterValue))
+      && filters.every((filter) => !filterValues[filter.label] || filter.predicate(row, filterValues[filter.label]))
     );
     const column = sort && columns.find((entry) => entry.key === sort.key);
     if (sort && column?.sortValue) {
@@ -83,7 +91,8 @@ export function DataTable<Row>({
       result = [...result].sort((a, b) => direction * compareSortValues(column.sortValue!(a), column.sortValue!(b)));
     }
     return result;
-  }, [rows, query, search, filterValue, filter, sort, columns]);
+  }, [rows, query, search, filterValues, filters, sort, columns]);
+  const filtering = Boolean(query.trim()) || Object.values(filterValues).some(Boolean);
 
   const pageCount = Math.max(1, Math.ceil(visible.length / pageSize));
   useEffect(() => {
@@ -120,7 +129,14 @@ export function DataTable<Row>({
     selection.onChange(next);
   }
 
-  const showToolbar = Boolean(search || filter || toolbar);
+  function clearFilters() {
+    setQuery("");
+    setFilterValues({});
+    setPage(0);
+  }
+
+  const sortable = columns.filter((column) => column.sortValue);
+  const showToolbar = Boolean(search || filters.length || toolbar || exportCsv || sortable.length);
   return (
     <div className="ui-table-wrap">
       {showToolbar && (
@@ -140,15 +156,16 @@ export function DataTable<Row>({
               />
             </label>
           )}
-          {filter && (
-            <label className="ui-filter">
+          {filters.map((filter) => (
+            <label className="ui-filter" key={filter.label}>
               <span className="ui-visually-hidden">{filter.label}</span>
               <select
                 onChange={(event) => {
-                  setFilterValue(event.target.value);
+                  const value = event.target.value;
+                  setFilterValues((current) => ({ ...current, [filter.label]: value }));
                   setPage(0);
                 }}
-                value={filterValue}
+                value={filterValues[filter.label] ?? ""}
               >
                 <option value="">{filter.label}: todos</option>
                 {filter.options.map((option) => (
@@ -156,12 +173,43 @@ export function DataTable<Row>({
                 ))}
               </select>
             </label>
+          ))}
+          {sortable.length > 0 && (
+            // No celular o cabeçalho vira cartões e some: a ordenação continua disponível por este seletor.
+            <label className="ui-filter ui-sort-mobile">
+              <span className="ui-visually-hidden">Ordenar por</span>
+              <select
+                onChange={(event) => {
+                  const [key, direction] = event.target.value.split(":");
+                  setSort(key ? { key, direction: direction as "asc" | "desc" } : null);
+                  setPage(0);
+                }}
+                value={sort ? `${sort.key}:${sort.direction}` : ""}
+              >
+                <option value="">Ordenar por…</option>
+                {sortable.flatMap((column) => [
+                  <option key={`${column.key}:asc`} value={`${column.key}:asc`}>{column.header} ↑</option>,
+                  <option key={`${column.key}:desc`} value={`${column.key}:desc`}>{column.header} ↓</option>
+                ])}
+              </select>
+            </label>
           )}
-          {toolbar && <div className="ui-table-toolbar-extra">{toolbar}</div>}
+          {filtering && (
+            <button className="ui-link-button" onClick={clearFilters} type="button">Limpar filtros</button>
+          )}
+          {(toolbar || exportCsv) && (
+            <div className="ui-table-toolbar-extra">
+              {toolbar}
+              {exportCsv && <ExportButton config={exportCsv} rows={visible} />}
+            </div>
+          )}
+          {filtering && rows.length > 0 && (
+            <span aria-live="polite" className="ui-table-count">{visible.length} de {rows.length}</span>
+          )}
         </div>
       )}
       <div className="ui-table-scroll">
-        <table className="ui-table">
+        <table className="ui-table ui-table-responsive">
           <caption className="ui-visually-hidden">{caption}</caption>
           <thead>
             <tr>
@@ -214,7 +262,7 @@ export function DataTable<Row>({
                   } : undefined}
                 >
                   {selection && (
-                    <td className="ui-col-select">
+                    <td className="ui-col-select" data-label="Selecionar">
                       <input
                         aria-label={`Selecionar ${selection.rowLabel(row)}`}
                         checked={selection.selected.has(key)}
@@ -246,6 +294,7 @@ export function DataTable<Row>({
           </tbody>
         </table>
       </div>
+      {summary && visible.length > 0 && <div className="ui-table-summary">{summary(visible)}</div>}
       {visible.length > pageSize && (
         <nav aria-label={`Paginação de ${caption}`} className="ui-pagination">
           <span>

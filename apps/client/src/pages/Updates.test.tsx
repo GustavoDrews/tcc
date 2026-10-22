@@ -40,8 +40,8 @@ const security = view(2n, {
 const history: UpdateEvent[] = [{ kind: "rejected", timestamp: NOW - 500n, hash: `0x${"11".repeat(32)}`, value: 10050n, security: false }];
 
 function renderPage(meters: CustomerMeterView[], now = NOW) {
-  const decisions: Array<[MeterDecision, bigint]> = [];
-  render(<Updates busy={false} loadHistory={async () => history} meters={meters} now={now} onDecide={(decision, meterId) => decisions.push([decision, meterId])} />);
+  const decisions: Array<[MeterDecision, bigint, bigint]> = [];
+  render(<Updates busy={false} loadHistory={async () => history} meters={meters} now={now} onDecide={(decision, meterId, proposed) => decisions.push([decision, meterId, proposed])} />);
   return decisions;
 }
 
@@ -63,13 +63,13 @@ describe("Atualizações (cliente)", () => {
     await user.click(within(card).getByRole("button", { name: "Recusar" }));
     expect(decisions).toEqual([]);
     await user.click(within(card).getByRole("button", { name: "Confirmar recusa" }));
-    expect(decisions).toEqual([["rejectMeterFirmware", 1n]]);
+    expect(decisions).toEqual([["rejectMeterFirmware", 1n, 10100n]]);
 
     const interval = screen.getByText("Nova frequência de envio de leituras").closest(".update-card") as HTMLElement;
     expect(within(interval).getByText("A cada 12 h")).toBeTruthy();
     await user.click(within(interval).getByRole("button", { name: "Aprovar frequência" }));
     await user.click(within(interval).getByRole("button", { name: "Confirmar aprovação" }));
-    expect(decisions[1]).toEqual(["approveMeterReportInterval", 1n]);
+    expect(decisions[1]).toEqual(["approveMeterReportInterval", 1n, 43_200n]);
   });
 
   it("atualização de segurança: não oferece recusa e mostra o prazo do aviso", async () => {
@@ -81,7 +81,7 @@ describe("Atualizações (cliente)", () => {
     expect(within(card).queryByRole("button", { name: "Recusar" })).toBeNull();
     await user.click(within(card).getByRole("button", { name: "Aprovar atualização" }));
     await user.click(within(card).getByRole("button", { name: "Confirmar aprovação" }));
-    expect(decisions).toEqual([["approveMeterFirmware", 2n]]);
+    expect(decisions).toEqual([["approveMeterFirmware", 2n, 10200n]]);
   });
 
   it("versão vigente suspensa: a substituta aparece como obrigatória, sem recusa", () => {
@@ -102,7 +102,7 @@ describe("Atualizações (cliente)", () => {
     const decisions = renderPage([security], NOW + 4n * 86_400n);
     await user.click(screen.getByRole("button", { name: "Aplicar agora" }));
     await user.click(screen.getByRole("button", { name: "Confirmar aprovação" }));
-    expect(decisions).toEqual([["enforceMeterFirmware", 2n]]);
+    expect(decisions).toEqual([["enforceMeterFirmware", 2n, 10200n]]);
   });
 
   it("sem proposta: informa que não há pendências", () => {

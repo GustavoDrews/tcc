@@ -338,20 +338,23 @@ code, .ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
   padding-top: 8px;
 }
 .ui-step-index {
+  font-weight: 700;
   align-items: center;
   border: 1px solid var(--line-strong);
   border-radius: 50%;
   display: inline-flex;
   flex: none;
-  font-size: 11px;
+  font-size: 12px;
   height: 20px;
   justify-content: center;
   width: 20px;
 }
 .ui-stepper .ui-step-current { border-color: var(--accent); color: var(--ink); }
-.ui-stepper .ui-step-current .ui-step-index { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.ui-stepper .ui-step-current .ui-step-index {
+  font-weight: 700; background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .ui-stepper .ui-step-done { border-color: var(--mint-300); color: var(--ink-soft); }
-.ui-stepper .ui-step-done .ui-step-index { background: var(--emerald-100); border-color: var(--mint-300); color: var(--forest-800); }
+.ui-stepper .ui-step-done .ui-step-index {
+  font-weight: 700; background: var(--emerald-100); border-color: var(--mint-300); color: var(--forest-800); }
 
 /* Lista chave/valor */
 .ui-kv { display: grid; gap: 12px 20px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); margin: 0; }
@@ -391,8 +394,10 @@ code, .ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
   padding: 18px 20px 14px;
 }
 .ui-dialog-header h2 { font-size: 17px; font-weight: 650; }
+.ui-dialog-header > button { flex: none; }
 .ui-dialog-header p { color: var(--muted); font-size: 13px; margin-top: 2px; }
 .ui-dialog-body { padding: 20px; }
+.ui-dialog-body > * + * { margin-top: 16px; }
 .ui-dialog-footer {
   border-top: 1px solid var(--line);
   display: flex;
@@ -412,7 +417,11 @@ code, .ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
   padding: 0 0 12px;
 }
 .ui-section-flush .ui-table-toolbar { padding: 14px 20px 12px; }
-.ui-table-toolbar-extra { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.ui-table-toolbar-extra { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.ui-table-count { color: var(--muted); font-size: 13px; width: 100%; }
+.ui-sort-mobile { display: none; }
+.ui-table-summary { border-top: 1px solid var(--line); color: var(--ink-soft); font-size: 14px; padding: 12px 20px; }
+.ui-table-summary strong { color: var(--ink); font-variant-numeric: tabular-nums; }
 .ui-search {
   align-items: center;
   background: var(--surface);
@@ -449,6 +458,8 @@ code, .ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
 .ui-table tbody tr:last-child td { border-bottom: 0; }
 .ui-table-compact td, .ui-table-compact th { padding: 6px 10px; }
 .ui-align-end { text-align: right !important; }
+/* Números e unidades não quebram dentro da célula; a tabela rola dentro do próprio quadro. */
+.ui-table td.ui-align-end { white-space: nowrap; }
 .ui-col-select { width: 40px; }
 .ui-col-select input { accent-color: var(--accent); height: 16px; width: 16px; }
 .ui-sort-button {
@@ -517,7 +528,7 @@ code, .ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
 .ui-chart { margin: 0; }
 .ui-chart svg { display: block; height: auto; overflow: visible; width: 100%; }
 .ui-chart-grid line { stroke: var(--gray-100); }
-.ui-chart-grid text, .ui-chart-label, .ui-chart-unit { fill: var(--muted); font-size: 11px; }
+.ui-chart-grid text, .ui-chart-label, .ui-chart-unit { fill: var(--muted); font-size: 12px; }
 .ui-chart-unit { font-weight: 600; }
 .ui-chart-gap { fill: var(--gray-300); font-size: 14px; }
 .ui-bar { fill: var(--mint-300); }
@@ -528,6 +539,44 @@ code, .ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
 .ui-chart figcaption { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
 
 @media (max-width: 720px) {
+  /* Toque: alvos com pelo menos 40 px no celular. */
+  .ui-button-sm { min-height: 40px; padding: 0 14px; }
+  .ui-icon-button, .ui-theme-toggle { height: 40px; width: 40px; }
+  .ui-link-button { min-height: 32px; }
+
+  /* Diálogo em tela cheia: título e ações ficam visíveis enquanto o conteúdo rola. */
+  .ui-dialog-header { background: var(--surface); position: sticky; top: 0; z-index: 1; }
+  .ui-dialog-footer { background: var(--surface); bottom: 0; position: sticky; }
+
+  /* Tabelas de dados viram cartões: cada célula mostra o rótulo da coluna (data-label), sem rolagem lateral. */
+  .ui-sort-mobile { display: block; }
+  .ui-table-responsive thead { display: none; }
+  .ui-table-responsive, .ui-table-responsive tbody, .ui-table-responsive tr { display: block; width: 100%; }
+  .ui-table-responsive tr { border-bottom: 1px solid var(--line); padding: 12px 16px; }
+  .ui-table-responsive tbody tr:last-child { border-bottom: 0; }
+  /* Grade: rótulo na coluna 1; tudo o que a célula contém (valor, R$, badge, ações) empilha à direita. */
+  .ui-table-responsive td, .ui-table-responsive td.ui-col-low {
+    align-items: center; border: 0; column-gap: 12px; display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr);
+    justify-items: end; min-height: 32px; padding: 4px 0; text-align: right;
+  }
+  .ui-table-responsive td > * { grid-column: 2; }
+  .ui-table-responsive td::before {
+    color: var(--muted); content: attr(data-label); font-size: 13px; grid-column: 1; grid-row: 1 / span 4;
+    justify-self: start; text-align: left;
+  }
+  .ui-table-responsive td[data-label=""]::before { content: none; }
+  .ui-table-responsive td[data-label=""] { display: flex; justify-content: flex-end; padding-top: 8px; }
+  .ui-table-responsive td.ui-table-empty { display: block; }
+  .ui-table-responsive td.ui-table-empty::before { content: none; }
+  .ui-table-responsive .ui-align-end { text-align: right !important; }
+  .ui-table-responsive td > * { min-width: 0; }
+  .ui-table-responsive .ui-row-clickable:hover td { background: transparent; }
+
+  /* Barra de tabela: busca e filtros ocupam a largura, sem rolagem horizontal. */
+  .ui-search { flex-basis: 100%; max-width: none; }
+  .ui-filter { flex: 1 1 150px; }
+  .ui-filter select { width: 100%; }
+  .ui-table-toolbar-extra { margin-left: 0; }
   /* Aviso com ação: a ação desce para baixo do texto em vez de espremer a coluna. */
   .ui-notice { flex-wrap: wrap; }
   .ui-notice-body { flex-basis: calc(100% - 28px); }
