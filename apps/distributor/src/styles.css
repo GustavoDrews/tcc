@@ -94,9 +94,11 @@
 
 .subheading { font-size: 13px; font-weight: 650; margin: 22px 0 10px; }
 .form-stack { display: grid; gap: 14px; }
-.how-it-works { background: var(--surface-muted); border: 1px solid var(--line); border-radius: var(--radius-lg); margin-bottom: 16px; padding: 12px 16px; }
-.how-it-works summary { cursor: pointer; font-weight: 600; }
-.how-it-works ol { display: grid; gap: 6px; margin: 12px 0 0; padding-left: 20px; }
+/* "Como funciona": link discreto sob o título; o passo a passo abre só quando pedido. */
+.how-it-works { margin: -8px 0 18px; }
+.how-it-works summary { color: var(--accent); cursor: pointer; display: inline-block; font-size: 14px; font-weight: 650; }
+.how-it-works[open] { background: var(--surface-muted); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 12px 16px; }
+.how-it-works ol { display: grid; gap: 6px; margin: 12px 0 0; max-width: 90ch; padding-left: 20px; }
 .notes-cell { display: block; max-width: 340px; white-space: normal; }
 .notes-preview { background: var(--surface-muted); border-left: 3px solid var(--accent); margin: 0; padding: 8px 12px; white-space: pre-wrap; }
 .state-cell { display: grid; gap: 2px; justify-items: start; }
@@ -110,7 +112,9 @@
 .inline-form { align-items: flex-end; display: flex; flex-wrap: wrap; gap: 10px; }
 .inline-form .ui-field { flex: 1 1 260px; max-width: 420px; }
 /* Tarifa: dois passos lado a lado (calcular em R$ → gravar em wei/Wh) */
-.tariff-grid { max-width: 1080px; background: var(--surface-muted); border: 1px solid var(--line); border-radius: var(--radius-lg); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tariff-summary { color: var(--ink-soft); margin: -6px 0 16px; }
+.tariff-summary .ui-brl { display: inline; margin-left: 8px; }
+.tariff-grid { background: var(--surface-muted); border: 1px solid var(--line); border-radius: var(--radius-lg); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .tariff-step { align-content: start; display: grid; gap: 6px; padding: 16px 18px; }
 .tariff-step + .tariff-step { border-left: 1px solid var(--line); }
 .tariff-step label { color: var(--ink-soft); font-size: 13px; font-weight: 600; }
@@ -156,6 +160,9 @@
 .choice:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); }
 .choice input { accent-color: var(--accent); margin-top: 3px; }
 .choice strong { display: block; }
+.choice-body { display: grid; gap: 2px; }
+.choice-notes { color: var(--ink-soft); }
+.step-hash { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; }
 .choice small { color: var(--muted); }
 .review { display: grid; gap: 14px; }
 .review .subheading { margin: 4px 0 0; }

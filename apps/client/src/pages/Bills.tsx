@@ -16,7 +16,10 @@ import {
   formatKwh,
   formatReferenceMonth,
   nowSeconds,
-  type Column
+  csvDecimal,
+  formatDate,
+  type Column,
+  type CsvExport
 } from "@tcc/ui";
 import { canOfferPayment } from "../blockchain/customer";
 import type { ConnectedWallet } from "../blockchain/wallet";
@@ -75,11 +78,21 @@ export function Bills({ bills, wallet, chainId, paying, onPay, onStatement }: Bi
           caption="Minhas cobranças"
           columns={columns}
           empty={<EmptyState icon={<Receipt size={20} />} title="Nenhuma cobrança para esta carteira" />}
-          filter={{
-            label: "Status",
-            options: [{ value: "pending", label: "Em aberto" }, { value: "overdue", label: "Vencidas" }, { value: "paid", label: "Pagas" }],
-            predicate: (bill, value) => billState(bill, now) === value
-          }}
+          exportCsv={exportBills(now)}
+          filters={[
+            {
+              label: "Status",
+              options: [{ value: "pending", label: "Em aberto" }, { value: "overdue", label: "Vencidas" }, { value: "paid", label: "Pagas" }],
+              predicate: (bill, value) => billState(bill, now) === value
+            },
+            {
+              // Meses derivados das cobranças já carregadas, do mais recente ao mais antigo.
+              label: "Referência",
+              options: [...new Set([...bills].sort((a, b) => (a.periodEnd > b.periodEnd ? -1 : 1)).map((bill) => formatReferenceMonth(bill.periodEnd)))]
+                .map((month) => ({ value: month, label: month })),
+              predicate: (bill, value) => formatReferenceMonth(bill.periodEnd) === value
+            }
+          ]}
           initialSort={{ key: "id", direction: "desc" }}
           rowKey={(bill) => bill.id.toString()}
           rows={bills}
@@ -90,4 +103,24 @@ export function Bills({ bills, wallet, chainId, paying, onPay, onStatement }: Bi
       </p>
     </>
   );
+}
+
+// Gerado no navegador com as cobranças já carregadas; não consulta o contrato.
+function exportBills(now: bigint): CsvExport<Bill> {
+  return {
+    fileName: "lumen-minhas-cobrancas",
+    columns: [
+      { header: "Cobrança", value: (bill) => bill.id },
+      { header: "Medidor", value: (bill) => bill.meterId },
+      { header: "Referência", value: (bill) => formatReferenceMonth(bill.periodEnd) },
+      { header: "Início do período", value: (bill) => formatDay(bill.periodStart) },
+      { header: "Fim do período", value: (bill) => formatDay(bill.periodEnd) },
+      { header: "Consumo (kWh)", value: (bill) => csvDecimal(bill.consumptionWh, 3) },
+      { header: "Valor (ETH)", value: (bill) => csvDecimal(bill.amountWei, 18) },
+      { header: "Valor (wei)", value: (bill) => bill.amountWei },
+      { header: "Vencimento", value: (bill) => formatDay(bill.dueDate) },
+      { header: "Status", value: (bill) => billStateLabels[billState(bill, now)].label },
+      { header: "Pago em", value: (bill) => (bill.paid ? formatDate(bill.paidAt) : "") }
+    ]
+  };
 }
