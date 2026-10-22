@@ -69,7 +69,7 @@
 .welcome { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); min-height: min(72vh, 640px); overflow: hidden; }
 .loading-line { padding: 24px 0; }
 .appfoot { border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; padding: 14px 24px; text-align: center; }
-.appfoot code { font-size: 11.5px; }
+.appfoot code { font-size: 12px; }
 .footnote { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
 
 /* Início: um painel dividido (consumo | próxima cobrança | medidor), sem caixas aninhadas.
@@ -97,7 +97,9 @@
 /* Histórico: gráfico e tabela lado a lado quando há largura; empilhados abaixo disso. */
 .history-layout { align-items: start; display: grid; gap: 32px; grid-template-columns: minmax(0, 1fr) auto; }
 .history-table td, .history-table th { white-space: nowrap; }
-.history-layout .subheading { margin-top: 0; }
+.history-layout .tech-details { margin-top: 16px; }
+.tech-details summary { color: var(--accent); cursor: pointer; font-size: 14px; font-weight: 650; margin-bottom: 10px; }
+.subheading { margin-top: 0; }
 .month-facts { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .month-facts .ui-metric-value { font-size: 18px; }
 .meter-select { align-items: center; display: flex; gap: 8px; }
@@ -135,7 +137,7 @@
 .statement-grid dd { margin: 0; overflow-wrap: anywhere; }
 .statement-qr { align-items: center; border: 1px solid var(--line); border-radius: var(--radius); display: grid; gap: 16px; grid-template-columns: 148px 1fr; padding: 14px 16px; }
 .statement-qr img, .statement-qr-placeholder { aspect-ratio: 1; width: 148px; }
-.statement-qr code { display: block; font-size: 11.5px; margin-top: 8px; overflow-wrap: anywhere; }
+.statement-qr code { display: block; font-size: 12px; margin-top: 8px; overflow-wrap: anywhere; }
 .statement-foot { border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; padding-top: 12px; }
 
 @media (max-width: 1500px) {
@@ -161,6 +163,7 @@
   .topnav-item[aria-current="page"] { border-top-color: var(--accent); }
   .topnav-item .nav-count { position: absolute; right: 0; top: 4px; }
   .content { padding: 20px 16px 96px; }
+  .wallet-chip { min-height: 40px; }
   .appfoot { padding-bottom: 76px; }
   .home-summary, .month-summary, .history-layout { grid-template-columns: 1fr; }
   .home-summary .summary-block-main { grid-column: auto; grid-row: auto; }
@@ -180,7 +183,7 @@
 }
 
 /* Atualizações do medidor */
-.nav-count { background: var(--accent); border-radius: 999px; color: var(--on-accent); font-size: 11px; font-weight: 700; line-height: 1; margin-left: 4px; padding: 3px 6px; }
+.nav-count { background: var(--accent); border-radius: 999px; color: var(--on-accent); font-size: 12px; font-weight: 700; line-height: 1; margin-left: 4px; padding: 3px 6px; }
 .update-card { border: 1px solid var(--line); border-radius: var(--radius-lg); display: grid; gap: 10px; margin-top: 16px; padding: 14px 16px; }
 .update-card-security { border-color: var(--warning-fg, #b45309); }
 .update-card-head { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }

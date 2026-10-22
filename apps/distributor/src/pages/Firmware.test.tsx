@@ -191,3 +191,22 @@ describe("Firmware (distribuidora)", () => {
     }
   });
 });
+
+describe("Firmware: filtros locais", () => {
+  it("filtra catálogo por disponibilidade e medidores por situação e proposta, sem escrever", async () => {
+    const user = userEvent.setup();
+    const writes = renderPage();
+    const catalogTable = () => screen.getByRole("table", { name: "Versões de firmware" });
+    await user.selectOptions(screen.getByLabelText("Disponibilidade"), "not-authorized");
+    expect(within(catalogTable()).getAllByRole("row")).toHaveLength(2);
+    expect(within(catalogTable()).getByText("Notas da versão 10300")).toBeTruthy();
+
+    const perMeter = () => screen.getByRole("table", { name: "Firmware por medidor" });
+    await user.selectOptions(screen.getByLabelText("Proposta"), "firmware");
+    expect(within(perMeter()).getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[0].textContent)).toEqual(["#2"]);
+    await user.selectOptions(screen.getByLabelText("Proposta"), "none");
+    await user.selectOptions(screen.getByLabelText("Situação"), "updated");
+    expect(within(perMeter()).getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[0].textContent)).toEqual(["#1"]);
+    expect(writes).toHaveLength(0);
+  });
+});

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { Bill } from "@tcc/types/src/index";
-import { Layers, Receipt } from "lucide-react";
+import { Layers, Receipt, SlidersHorizontal } from "lucide-react";
 import {
   Badge,
   BrlEquivalent,
@@ -25,10 +25,14 @@ import {
   formatWh,
   monthId,
   formatWei,
+  csvDecimal,
+  formatDate,
   nowSeconds,
   parseBrlInput,
   useEthBrlQuote,
-  type Column
+  type Column,
+  type CsvExport,
+  type TableFilter
 } from "@tcc/ui";
 import type { AdminActions } from "../App";
 import type { MeterView, RegistrySnapshot } from "../blockchain/registry";
@@ -49,6 +53,7 @@ interface BillsProps {
 export function Bills({ meters, bills, snapshot, tariffWeiPerWh, disabled, actions, onSetTariff, onCreateBill }: BillsProps) {
   const [batchOpen, setBatchOpen] = useState(false);
   const [singleOpen, setSingleOpen] = useState(false);
+  const [tariffOpen, setTariffOpen] = useState(false);
   const now = nowSeconds();
 
   const columns: Array<Column<Bill>> = [
@@ -75,6 +80,7 @@ export function Bills({ meters, bills, snapshot, tariffWeiPerWh, disabled, actio
       <PageHeader
         actions={
           <>
+            <Button disabled={!snapshot} icon={<SlidersHorizontal aria-hidden size={16} />} onClick={() => setTariffOpen(true)}>Alterar tarifa</Button>
             <Button disabled={disabled || !snapshot} onClick={() => setSingleOpen(true)}>Cobrança individual</Button>
             <Button disabled={disabled || !snapshot} icon={<Layers aria-hidden size={16} />} onClick={() => setBatchOpen(true)} variant="primary">
               Gerar em lote
@@ -85,24 +91,41 @@ export function Bills({ meters, bills, snapshot, tariffWeiPerWh, disabled, actio
         title="Cobranças"
       />
 
-      <TariffSection current={tariffWeiPerWh} disabled={disabled} onSave={onSetTariff} />
+      <p className="tariff-summary">
+        Tarifa vigente: <strong>{formatWei(tariffWeiPerWh)}</strong> por Wh<BrlEquivalent amountWei={tariffWeiPerWh * 1000n} unit="/kWh" />
+      </p>
 
       <Section flush title="Cobranças registradas">
         <DataTable
           caption="Cobranças registradas"
           columns={columns}
           empty={<EmptyState icon={<Receipt size={20} />} title="Nenhuma cobrança registrada">Use “Gerar em lote” para cobrar os períodos não faturados.</EmptyState>}
-          filter={{
-            label: "Status",
-            options: [{ value: "pending", label: "Em aberto" }, { value: "overdue", label: "Vencidas" }, { value: "paid", label: "Pagas" }],
-            predicate: (bill, value) => billState(bill, now) === value
-          }}
+          exportCsv={billsExport(now)}
+          filters={billFilters(bills, now)}
           initialSort={{ key: "id", direction: "desc" }}
           rowKey={(bill) => bill.id.toString()}
           rows={bills}
           search={{ placeholder: "Buscar por cobrança, medidor ou cliente", text: (bill) => `#${bill.id} #${bill.meterId} ${bill.customer}` }}
+          summary={(visible) => <BillsSummary bills={visible} />}
         />
       </Section>
+
+      <Dialog
+        description="Aplicada às novas cobranças; cada cobrança guarda a tarifa do momento em que foi criada."
+        onClose={() => setTariffOpen(false)}
+        open={tariffOpen}
+        size="lg"
+        title="Alterar tarifa"
+      >
+        <TariffSection
+          current={tariffWeiPerWh}
+          disabled={disabled}
+          onSave={(wei) => {
+            setTariffOpen(false);
+            onSetTariff(wei);
+          }}
+        />
+      </Dialog>
 
       {snapshot && <BatchBilling actions={actions} disabled={disabled} onClose={() => setBatchOpen(false)} open={batchOpen} snapshot={snapshot} />}
       <SingleBillDialog
@@ -135,7 +158,7 @@ function TariffSection({ current, disabled, onSave }: { current: bigint; disable
   const canConvert = brlPerKwh !== null && status === "fresh" && quote !== null;
 
   return (
-    <Section description="Aplicada às novas cobranças; cada cobrança guarda a tarifa do momento em que foi criada." title="Tarifa">
+    <>
       <div className="tariff-grid">
         <form
           aria-label="Converter tarifa em R$/kWh"
@@ -215,7 +238,78 @@ function TariffSection({ current, disabled, onSave }: { current: bigint; disable
         A cotação só sugere o valor: o contrato guarda a tarifa em wei/Wh e cada cobrança fica fixa em wei ao ser emitida. Uma
         cotação nova muda o equivalente em R$, não a tarifa gravada.
       </p>
-    </Section>
+    </>
+  );
+}
+
+const DAY = 86_400n;
+
+// Opções derivadas das próprias cobranças carregadas: filtrar não consulta o contrato.
+function billFilters(bills: readonly Bill[], now: bigint): Array<TableFilter<Bill>> {
+  const unique = <T,>(values: T[]) => [...new Set(values)];
+  const meterIds = unique(bills.map((bill) => bill.meterId)).sort((a, b) => (a < b ? -1 : 1));
+  const months = unique([...bills].sort((a, b) => (a.periodEnd > b.periodEnd ? -1 : 1)).map((bill) => formatReferenceMonth(bill.periodEnd)));
+  const customers = unique(bills.map((bill) => bill.customer.toLowerCase()));
+  const dueWithin = (bill: Bill, days: bigint) => !bill.paid && bill.dueDate >= now && bill.dueDate <= now + days * DAY;
+  return [
+    {
+      label: "Status",
+      options: [{ value: "pending", label: "Em aberto" }, { value: "overdue", label: "Vencidas" }, { value: "paid", label: "Pagas" }],
+      predicate: (bill, value) => billState(bill, now) === value
+    },
+    {
+      label: "Medidor",
+      options: meterIds.map((id) => ({ value: id.toString(), label: `#${id}` })),
+      predicate: (bill, value) => bill.meterId.toString() === value
+    },
+    {
+      label: "Referência",
+      options: months.map((month) => ({ value: month, label: month })),
+      predicate: (bill, value) => formatReferenceMonth(bill.periodEnd) === value
+    },
+    {
+      label: "Cliente",
+      options: customers.map((customer) => ({ value: customer, label: formatAddress(customer) })),
+      predicate: (bill, value) => bill.customer.toLowerCase() === value
+    },
+    {
+      label: "Vencimento",
+      options: [{ value: "7", label: "Vence em até 7 dias" }, { value: "30", label: "Vence em até 30 dias" }],
+      predicate: (bill, value) => dueWithin(bill, BigInt(value))
+    }
+  ];
+}
+
+function billsExport(now: bigint): CsvExport<Bill> {
+  return {
+    fileName: "lumen-cobrancas",
+    columns: [
+      { header: "Cobrança", value: (bill) => bill.id },
+      { header: "Medidor", value: (bill) => bill.meterId },
+      { header: "Cliente", value: (bill) => bill.customer },
+      { header: "Referência", value: (bill) => formatReferenceMonth(bill.periodEnd) },
+      { header: "Início do período", value: (bill) => formatDay(bill.periodStart) },
+      { header: "Fim do período", value: (bill) => formatDay(bill.periodEnd) },
+      { header: "Consumo (kWh)", value: (bill) => csvDecimal(bill.consumptionWh, 3) },
+      { header: "Tarifa (wei/Wh)", value: (bill) => bill.tariffWeiPerWh },
+      { header: "Valor (ETH)", value: (bill) => csvDecimal(bill.amountWei, 18) },
+      { header: "Valor (wei)", value: (bill) => bill.amountWei },
+      { header: "Vencimento", value: (bill) => formatDay(bill.dueDate) },
+      { header: "Status", value: (bill) => billStateLabels[billState(bill, now)].label },
+      { header: "Pago em", value: (bill) => (bill.paid ? formatDate(bill.paidAt) : "") }
+    ]
+  };
+}
+
+function BillsSummary({ bills }: { bills: readonly Bill[] }) {
+  const total = bills.reduce((sum, bill) => sum + bill.amountWei, 0n);
+  const open = bills.filter((bill) => !bill.paid);
+  const openTotal = open.reduce((sum, bill) => sum + bill.amountWei, 0n);
+  return (
+    <>
+      <strong>{bills.length}</strong> cobrança(s) · total <strong>{formatValue(total)}</strong>
+      {" "}· em aberto <strong>{formatValue(openTotal)}</strong> ({open.length})
+    </>
   );
 }
 

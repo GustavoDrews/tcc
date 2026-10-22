@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Address } from "viem";
 import type { RegistrySnapshot, WritePhase, WriteResult } from "./blockchain/registry";
-import { CUSTOMER, HASH, firmware, meterView, receipt } from "./test/fixtures";
+import { CUSTOMER, HASH, bill, firmware, meterView, receipt } from "./test/fixtures";
 import type { InjectedProvider } from "./types/window";
 
 const registry = vi.hoisted(() => ({
@@ -77,8 +77,15 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   delete window.ethereum;
 });
+
+// Só os métodos de download: o construtor URL continua o real (o viem depende dele).
+function stubDownload() {
+  Object.assign(URL, { createObjectURL: vi.fn(() => "blob:csv"), revokeObjectURL: vi.fn() });
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+}
 
 describe("acesso ao portal da distribuidora", () => {
   it("sem carteira conectada não renderiza o painel nem carrega dados", async () => {
@@ -180,6 +187,32 @@ describe("acesso ao portal da distribuidora", () => {
     wallet.switchChain("0x1");
     expect(panel()).toBeNull();
     expect(screen.getByText("Rede incorreta")).toBeTruthy();
+  });
+});
+
+describe("filtros e exportação não tocam a blockchain", () => {
+  it("filtrar, buscar, ordenar e exportar cobranças não recarrega o snapshot nem envia transação", async () => {
+    const user = userEvent.setup();
+    installWallet({ account: OWNER });
+    registry.verifyAdminAccess.mockResolvedValue(OWNER);
+    registry.loadRegistrySnapshot.mockResolvedValue(snapshot(OWNER, { bills: [bill(1n, 1n, 0n, 1n), bill(2n, 2n, 0n, 1n, true)] }));
+    stubDownload();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Cobranças" }));
+    await waitFor(() => expect(registry.loadRegistrySnapshot).toHaveBeenCalledTimes(1));
+    const verifications = registry.verifyAdminAccess.mock.calls.length;
+
+    await user.selectOptions(await screen.findByLabelText("Status"), "paid");
+    await user.selectOptions(screen.getByLabelText("Medidor"), "2");
+    await user.type(screen.getByPlaceholderText(/Buscar por cobrança/), "#2");
+    await user.click(screen.getByRole("button", { name: /Valor/ }));
+    await user.click(screen.getByRole("button", { name: "Exportar para Excel" }));
+    await user.click(screen.getByRole("button", { name: "Alterar tarifa" }));
+    await user.click(screen.getByRole("button", { name: "Fechar" }));
+
+    expect(registry.loadRegistrySnapshot).toHaveBeenCalledTimes(1);
+    expect(registry.verifyAdminAccess).toHaveBeenCalledTimes(verifications);
+    expect(registry.submitRegistryWrite).not.toHaveBeenCalled();
   });
 });
 

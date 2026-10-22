@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Layers } from "lucide-react";
 import {
+  CopyButton,
   Badge,
   BrlEquivalent,
   Button,
@@ -249,7 +250,7 @@ export function BatchBilling({ open, snapshot, actions, disabled, onClose }: Bat
             caption="Medidores para cobrança em lote"
             columns={selectColumns}
             empty={<EmptyState icon={<Layers size={20} />} title="Nenhum medidor registrado" />}
-            filter={{ label: "Elegibilidade", options: [{ value: "eligible", label: "Somente elegíveis" }, { value: "ineligible", label: "Somente inelegíveis" }], predicate: (plan, value) => (value === "eligible") === plan.eligible }}
+            filters={[{ label: "Elegibilidade", options: [{ value: "eligible", label: "Somente elegíveis" }, { value: "ineligible", label: "Somente inelegíveis" }], predicate: (plan, value) => (value === "eligible") === plan.eligible }]}
             pageSize={8}
             rowKey={batchKey}
             rows={plans}
@@ -344,7 +345,12 @@ function ResultRow({ item }: { item: BatchItem }) {
       <div className="batch-result-status">
         {badge}
         <span>{detail}</span>
-        {hash && <code title={hash}>{formatBytes32(hash)}</code>}
+        {hash && (
+          <span className="step-hash">
+            <code title={hash}>{formatBytes32(hash)}</code>
+            <CopyButton value={hash} />
+          </span>
+        )}
       </div>
     </li>
   );
