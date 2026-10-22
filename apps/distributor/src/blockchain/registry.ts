@@ -24,6 +24,8 @@ export interface MeterView {
   // Mudanças propostas aguardando a decisão do cliente.
   firmwareProposal: FirmwareProposal;
   intervalProposal: IntervalProposal;
+  // Leitura de entrada do cliente atual: cobranças dele só começam neste índice ou depois.
+  customerSinceReadingIndex: bigint;
   // Troca de cliente em aviso (customer zero = nenhuma).
   customerChange: CustomerChange;
 }
@@ -106,7 +108,7 @@ export async function loadRegistrySnapshot(
   const meterIds = Array.from({ length: Number(nextMeterId - 1n) }, (_, index) => BigInt(index + 1));
   const meters = await Promise.all(
     meterIds.map(async (meterId): Promise<MeterView> => {
-      const [meterValue, customerValue, readingCount, runningValue, intervalValue, firmwareProposal, intervalProposal, customerChange] = await Promise.all([
+      const [meterValue, customerValue, readingCount, runningValue, intervalValue, firmwareProposal, intervalProposal, customerSince, customerChange] = await Promise.all([
         publicClient.readContract({
           address: config.registryAddress,
           abi: energyRegistryAbi,
@@ -147,6 +149,12 @@ export async function loadRegistrySnapshot(
           address: config.registryAddress,
           abi: energyRegistryAbi,
           functionName: "getIntervalProposal",
+          args: [meterId]
+        }),
+        publicClient.readContract({
+          address: config.registryAddress,
+          abi: energyRegistryAbi,
+          functionName: "customerSinceReadingIndex",
           args: [meterId]
         }),
         publicClient.readContract({
@@ -196,6 +204,7 @@ export async function loadRegistrySnapshot(
         reportIntervalSeconds: intervalValue as bigint,
         firmwareProposal: firmwareProposal as FirmwareProposal,
         intervalProposal: intervalProposal as IntervalProposal,
+        customerSinceReadingIndex: customerSince as bigint,
         customerChange: customerChange as CustomerChange
       };
     })

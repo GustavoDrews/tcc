@@ -42,12 +42,13 @@ export interface BillPlan {
   warnings: BillWarning[];
 }
 
-// Próximo período não faturado: da leitura final da última cobrança do medidor até a leitura mais recente ou,
-// com `month`, até a última leitura dentro do mês de referência (fuso America/Sao_Paulo).
+// Próximo período não faturado: da leitura final da última cobrança do medidor (ou da leitura de entrada do cliente
+// atual, se for posterior) até a leitura mais recente ou, com `month`, até a última leitura dentro do mês de
+// referência (fuso America/Sao_Paulo). Consumo de antes da entrada do cliente não é cobrado dele.
 // Não recalcula a cobrança: só antecipa os reverts de createBill para não pedir assinaturas inúteis.
 export function planNextBill(view: MeterView, bills: readonly Bill[], tariffWeiPerWh: bigint, month: MonthKey | null = null): BillPlan {
   const meterBills = bills.filter((bill) => bill.meterId === view.meter.id);
-  const startIndex = meterBills.reduce((max, bill) => (bill.endReadingIndex > max ? bill.endReadingIndex : max), 0n);
+  const startIndex = meterBills.reduce((max, bill) => (bill.endReadingIndex > max ? bill.endReadingIndex : max), view.customerSinceReadingIndex);
   const lastIndex = month ? lastReadingIndexInMonth(view.readings, month) : view.readings.length - 1;
   const endIndex = BigInt(Math.max(0, lastIndex));
   const start = view.readings[Number(startIndex)] ?? null;

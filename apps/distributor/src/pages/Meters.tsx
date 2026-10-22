@@ -265,7 +265,7 @@ function MeterDetail({
         >
           <Field
             hint={view.customer
-              ? "Com cliente associado, a troca fica pública por 7 dias antes de valer (ou vale antes, se o cliente atual aceitar). Ao valer, cobranças já emitidas não mudam e propostas pendentes são canceladas."
+              ? "Com cliente associado, a troca fica pública por 7 dias antes de valer (ou vale antes, se o cliente atual aceitar). Ao valer, cobranças já emitidas não mudam e propostas pendentes são canceladas. O consumo até a troca valer fica com o cliente atual e não poderá ser cobrado do novo: emita a cobrança antes."
               : "Associa o primeiro cliente; a partir daí, firmware e intervalo só mudam com a aprovação dele."}
             id={`customer-${meter.id}`}
             label="Carteira do cliente"

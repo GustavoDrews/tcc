@@ -90,6 +90,8 @@ contract EnergyRegistry {
     error IncorrectPaymentAmount();
     /// @notice A transferência do pagamento ao owner falhou.
     error PaymentTransferFailed();
+    /// @notice A cobrança começa antes da leitura de entrada do cliente atual (consumo de outro titular).
+    error ReadingsBeforeCustomerPeriod();
     /// @notice O vencimento não está no futuro.
     error InvalidDueDate();
     /// @notice `consumo × tarifa` excederia `uint256`.
@@ -240,6 +242,9 @@ contract EnergyRegistry {
     // Maior endReadingIndex já cobrado por medidor (0 sem cobranças). Uma cobrança que começa nesse índice ou
     // depois dele não pode se sobrepor a nenhuma outra, o que dispensa a varredura no faturamento normal.
     mapping(uint256 => uint256) private billedUntilReadingIndex;
+    /// @notice Índice da leitura de entrada do cliente atual: a última leitura aceita antes de ele substituir o
+    ///         cliente anterior (0 para o primeiro cliente). Cobranças do cliente atual só começam nesse índice ou depois.
+    mapping(uint256 => uint256) public customerSinceReadingIndex;
 
     /// @notice Medidor registrado pelo owner.
     event MeterRegistered(uint256 indexed meterId, bytes32 indexed deviceId, bytes32 deviceIdentity);
@@ -612,6 +617,8 @@ contract EnergyRegistry {
         if (startReadingIndex >= endReadingIndex || endReadingIndex >= meterReadings.length) {
             revert InvalidBillPeriod();
         }
+        // A cobrança vai para o cliente atual: não pode incluir consumo de antes da associação dele.
+        if (startReadingIndex < customerSinceReadingIndex[meterId]) revert ReadingsBeforeCustomerPeriod();
         if (dueDate <= block.timestamp) revert InvalidDueDate();
 
         uint256 startEnergyWh = meterReadings[startReadingIndex].energyWh;
@@ -1073,9 +1080,16 @@ contract EnergyRegistry {
     /// @dev Associa o cliente. Trocar para um cliente diferente cancela as propostas pendentes (inclusive de
     ///      segurança, cujo aviso de 7 dias recomeça numa nova proposta) e emite `MeterProposalsCancelled` uma vez,
     ///      se havia alguma: uma proposta feita para o cliente anterior não pode ser decidida pelo novo. Firmware
-    ///      ativo e período vigente não mudam.
+    ///      ativo e período vigente não mudam. Substituir um cliente por outro fixa `customerSinceReadingIndex` na
+    ///      última leitura aceita (a "leitura de entrada"): o consumo anterior pertence ao titular anterior e não
+    ///      pode ser cobrado do novo. O primeiro cliente assume as leituras de instalação (índice 0).
     function _assignCustomer(uint256 meterId, address customer) internal {
-        if (customer != customerForMeter[meterId]) {
+        address previous = customerForMeter[meterId];
+        if (customer != previous) {
+            if (previous != address(0)) {
+                uint256 readingCount = readings[meterId].length;
+                customerSinceReadingIndex[meterId] = readingCount == 0 ? 0 : readingCount - 1;
+            }
             bool hadProposal = firmwareProposals[meterId].version != 0 || intervalProposals[meterId].exists;
             if (hadProposal) {
                 delete firmwareProposals[meterId];

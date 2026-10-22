@@ -43,6 +43,7 @@ const contractMessages: Record<string, string> = {
   FirmwareAlreadyActive: "O medidor já está nesta versão de firmware.",
   DescriptionInvalid: "As notas da versão são obrigatórias e têm no máximo 160 caracteres.",
   CustomerConsentRequired: "Este medidor tem cliente: envie uma proposta para ele aprovar.",
+  ReadingsBeforeCustomerPeriod: "O período inclui leituras de antes da entrada do cliente atual; esse consumo não pode ser cobrado dele.",
   NoPendingProposal: "Não há proposta pendente para este medidor.",
   CustomerChangeRequiresNotice: "Este medidor já tem cliente: a troca precisa ser proposta e fica em aviso por 7 dias.",
   NoPendingCustomerChange: "Não há troca de cliente pendente para este medidor.",
