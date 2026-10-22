@@ -10,10 +10,13 @@ export {
   Metric,
   Notice,
   PageHeader,
+  Quantity,
   Section,
   Stepper,
   type Tone
 } from "./components/primitives";
+export { ThemeToggle } from "./components/ThemeToggle";
+export { THEME_STORAGE_KEY, applyTheme, readStoredTheme, storeTheme, type Theme } from "./theme";
 export { TxStatus, isTransactionInFlight, type TransactionPhase, type TransactionState } from "./components/TxStatus";
 export { BarChart, StepLineChart, niceMax, type BarDatum, type LinePoint } from "./charts/charts";
 export * from "./format";

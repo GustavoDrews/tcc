@@ -1,13 +1,14 @@
 import type { Bill } from "@tcc/types/src/index";
-import { FileText } from "lucide-react";
+import { ChartColumn, FileText, Gauge, ReceiptText } from "lucide-react";
 import {
   Badge,
   BrlEquivalent,
   Button,
   EmptyState,
-  Metric,
+  BarChart,
   PageHeader,
   Section,
+  Quantity,
   billState,
   billStateLabels,
   formatDate,
@@ -19,7 +20,8 @@ import {
 import { canOfferPayment, summarizeBills } from "../blockchain/customer";
 import type { CustomerContext } from "../blockchain/registry";
 import type { ConnectedWallet } from "../blockchain/wallet";
-import { monthLabel, monthOf, summarizeMonth } from "../consumption/monthly";
+import { monthLabel, monthOf, monthlyHistory, summarizeMonth } from "../consumption/monthly";
+import { pendingDecisionCount } from "../updates/updates";
 
 interface HomeProps {
   context: CustomerContext;
@@ -28,7 +30,7 @@ interface HomeProps {
   paying: boolean;
   onPay: (bill: Bill) => void;
   onStatement: (bill: Bill) => void;
-  onNavigate: (page: "consumption" | "bills") => void;
+  onNavigate: (page: "consumption" | "bills" | "meter" | "updates") => void;
 }
 
 export function Home({ context, wallet, chainId, paying, onPay, onStatement, onNavigate }: HomeProps) {
@@ -43,55 +45,97 @@ export function Home({ context, wallet, chainId, paying, onPay, onStatement, onN
   const open = context.bills.filter((bill) => !bill.paid).sort((a, b) => (a.dueDate < b.dueDate ? -1 : 1));
   const next = open[0];
 
+  const activeMeters = context.meters.filter(({ meter }) => meter.active).length;
+  const pending = pendingDecisionCount(context.meters);
+  // Tendência só com um medidor: o mesmo histórico da página Consumo, sem somar medidores aqui.
+  const trend = context.meters.length === 1 ? monthlyHistory(context.meters[0].readings, month).slice(-6) : [];
+
   return (
     <>
       <PageHeader description={`${context.meters.length} medidor(es) associado(s) a esta carteira.`} title="Início" />
-      <div className="home-grid">
-        <Section title={`Consumo em ${monthLabel(month, true)}`}>
+      <div className="home-summary">
+        <section aria-labelledby="home-consumption" className="summary-block">
+          <h2 id="home-consumption"><ChartColumn aria-hidden size={18} strokeWidth={1.75} />Consumo em {monthLabel(month, true)}</h2>
           {context.meters.length === 0 ? (
             <EmptyState title="Nenhum medidor associado">A distribuidora precisa associar um medidor à sua carteira.</EmptyState>
           ) : (
             <>
-              <p className="hero-value">{withValue.length ? formatKwh(monthTotal) : "—"}</p>
+              <p className="hero-value">{withValue.length ? <Quantity value={formatKwh(monthTotal)} /> : "—"}</p>
               <p className="ui-muted">
                 {withValue.length
                   ? `${monthly.some((entry) => entry.partial) ? "Parcial · " : ""}diferença entre contadores no mês${context.meters.length > 1 ? ", todos os medidores" : ""}`
                   : "Nenhuma leitura registrada neste mês até agora."}
               </p>
-              <p className="ui-muted">Última leitura: {lastReading ? formatDate(lastReading) : "sem leituras"}</p>
-              <Button onClick={() => onNavigate("consumption")} size="sm" variant="ghost">Ver consumo mensal</Button>
+              <div className="summary-actions">
+                <Button onClick={() => onNavigate("consumption")} size="sm">Ver consumo mensal</Button>
+              </div>
             </>
           )}
-        </Section>
+        </section>
 
-        <Section title="Próxima cobrança">
+        <section aria-labelledby="home-next-bill" className="summary-block summary-block-main">
+          <h2 id="home-next-bill"><ReceiptText aria-hidden size={18} strokeWidth={1.75} />Próxima cobrança</h2>
           {next ? (
-            <div className="next-bill">
+            <>
               <div className="next-bill-head">
-                <strong>Cobrança #{next.id.toString()}</strong>
+                <span>Cobrança #{next.id.toString()} · vence em {formatDay(next.dueDate)}</span>
                 <Badge tone={billStateLabels[billState(next, now)].tone}>{billStateLabels[billState(next, now)].label}</Badge>
               </div>
-              <p className="hero-value">{formatValue(next.amountWei)}</p>
+              <p className="hero-value"><Quantity value={formatValue(next.amountWei)} /></p>
               <BrlEquivalent amountWei={next.amountWei} />
-              <p className="ui-muted">Vencimento {formatDay(next.dueDate)} · {formatKwh(next.consumptionWh)}</p>
-              <div className="row-actions">
-                <Button disabled={paying || !canOfferPayment(next, wallet, chainId)} onClick={() => onPay(next)} variant="primary">Pagar</Button>
+              <p className="ui-muted">Período de {formatDay(next.periodStart)} a {formatDay(next.periodEnd)} · {formatKwh(next.consumptionWh)}</p>
+              <div className="summary-actions">
+                <Button disabled={paying || !canOfferPayment(next, wallet, chainId)} onClick={() => onPay(next)} variant="primary">Pagar esta cobrança</Button>
                 <Button icon={<FileText aria-hidden size={15} />} onClick={() => onStatement(next)}>Segunda via</Button>
               </div>
-            </div>
+              {/* A próxima cobrança não é a dívida inteira: com mais de uma em aberto, o total aparece separado. */}
+              <p className="open-total">
+                {summary.pendingCount > 1 ? (
+                  <>
+                    Total em aberto: <strong>{formatValue(summary.pendingTotalWei)}</strong> em {summary.pendingCount} cobranças.{" "}
+                    <button className="ui-link-button" onClick={() => onNavigate("bills")} type="button">Ver cobranças</button>
+                  </>
+                ) : "Esta é a única cobrança em aberto."}
+              </p>
+            </>
           ) : (
             <EmptyState title="Nenhuma cobrança em aberto" />
           )}
+        </section>
+
+        <section aria-labelledby="home-meter" className="summary-block">
+          <h2 id="home-meter"><Gauge aria-hidden size={18} strokeWidth={1.75} />{context.meters.length > 1 ? "Medidores" : "Medidor"}</h2>
+          <dl className="summary-facts">
+            <div><dt>Ativos</dt><dd>{activeMeters} de {context.meters.length}</dd></div>
+            <div><dt>Última leitura</dt><dd>{lastReading ? formatDate(lastReading) : "Sem leituras"}</dd></div>
+            <div><dt>Aguardando sua decisão</dt><dd>{pending === 0 ? "Nenhuma mudança" : `${pending} mudança(s)`}</dd></div>
+          </dl>
+          <div className="summary-actions">
+            {pending > 0
+              ? <Button onClick={() => onNavigate("updates")} size="sm">Ver atualizações</Button>
+              : <Button onClick={() => onNavigate("meter")} size="sm">Ver medidor</Button>}
+          </div>
+        </section>
+      </div>
+      {trend.filter((entry) => entry.consumptionWh !== null).length > 1 && (
+        <Section
+          actions={<Button onClick={() => onNavigate("consumption")} size="sm" variant="ghost">Ver histórico</Button>}
+          title="Últimos meses"
+        >
+          <BarChart
+            data={trend.map((entry) => ({
+              key: entry.id,
+              label: monthLabel(entry.key),
+              value: entry.consumptionWh === null ? null : Number(entry.consumptionWh) / 1000,
+              display: entry.consumptionWh === null ? "" : formatKwh(entry.consumptionWh)
+            }))}
+            highlightKey={trend.at(-1)?.id}
+            title="Consumo dos últimos meses"
+            unit="kWh"
+          />
         </Section>
-      </div>
-      <div className="metric-row metric-row-boxed">
-        <Metric label="Em aberto" value={summary.pendingCount} hint={formatValue(summary.pendingTotalWei)} />
-        <Metric label="Pagas" value={summary.paidCount} hint={formatValue(summary.paidTotalWei)} />
-        <Metric label="Medidores ativos" value={`${context.meters.filter(({ meter }) => meter.active).length} de ${context.meters.length}`} />
-      </div>
-      {open.length > 1 && (
-        <p className="footnote"><button className="ui-link-button" onClick={() => onNavigate("bills")} type="button">Ver todas as {open.length} cobranças em aberto</button></p>
       )}
+      <p className="home-facts">{summary.paidCount} cobrança(s) paga(s), {formatValue(summary.paidTotalWei)}</p>
     </>
   );
 }

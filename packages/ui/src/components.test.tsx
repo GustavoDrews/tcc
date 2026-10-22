@@ -229,7 +229,10 @@ describe("gráficos", () => {
     expect(svg.getAttribute("aria-label")).toContain("fev: sem leitura");
     expect(svg.querySelectorAll("rect")).toHaveLength(2);
     expect(svg.querySelector(".ui-bar-highlight title")?.textContent).toBe("mar: 3,000 kWh");
-    expect(screen.getByText("Sem leitura")).toBeTruthy();
+    // Sem alternância para tabela: o resumo acessível fica no próprio gráfico.
+    expect(screen.queryByText("Ver dados em tabela")).toBeNull();
+    expect(document.querySelector("details")).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
   });
 
   it("StepLineChart desenha um ponto por leitura", () => {
@@ -246,6 +249,20 @@ describe("gráficos", () => {
     );
     expect(screen.getByRole("img").querySelectorAll("circle")).toHaveLength(2);
     expect(screen.getByRole("img").querySelector("path")?.getAttribute("d")).toMatch(/^M .* H .* V /);
+  });
+
+  it("StepLineChart descreve todos os pontos da série em texto, sem tabela nem controle visual", () => {
+    const points = [1, 2, 3, 4, 5].map((day) => ({ key: `${day}`, x: day, y: day / 10, xLabel: `0${day}/03`, display: `0,${day}00 kWh` }));
+    render(<StepLineChart domain={{ start: 0, end: 10, startLabel: "01/03", endLabel: "31/03" }} points={points} title="Acumulado" unit="kWh" />);
+    const svg = screen.getByRole("img");
+    const description = document.getElementById(svg.getAttribute("aria-describedby")!)!;
+    expect(within(description).getAllByRole("listitem").map((item) => item.textContent)).toEqual(
+      points.map((point) => `${point.xLabel}: ${point.display}`)
+    );
+    expect(description.className).toContain("ui-visually-hidden");
+    expect(document.querySelector("details")).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });
 

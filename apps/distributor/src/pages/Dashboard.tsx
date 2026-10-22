@@ -24,22 +24,14 @@ export function Dashboard({ meters, bills, snapshot, loading, onNavigate }: Dash
 
   return (
     <>
-      <PageHeader title="Visão geral" description="Situação atual de medidores, cobranças e tarifa." />
-      <div className="metric-strip">
-        <Metric label="Medidores operacionais" value={loading ? "…" : `${operational} de ${meters.length}`} hint="Ativo, com versão de firmware liberada e dispositivo ativado" />
-        <Metric label="Requerem atenção" tone={attention.length ? "warning" : undefined} value={loading ? "…" : attention.length} hint="Configuração pendente, inativo ou com violação" />
-        <Metric label="Cobranças em aberto" value={loading ? "…" : pending.length} hint={<>{formatValue(pendingWei)}{overdue.length ? ` · ${overdue.length} vencida(s)` : ""}{!loading && <BrlEquivalent amountWei={pendingWei} />}</>} tone={overdue.length ? "danger" : undefined} />
-        <Metric label="Recebido" value={loading ? "…" : formatValue(paidWei)} hint={<>{bills.length - pending.length} cobrança(s) paga(s){!loading && <BrlEquivalent amountWei={paidWei} />}</>} />
-        <Metric label="Tarifa vigente" value={snapshot ? formatWei(snapshot.tariffWeiPerWh) : "…"} hint="por Wh · aplicada a novas cobranças" />
-      </div>
-
+      <PageHeader title="Visão geral" description="Medidores que precisam de ação, cobranças em aberto e tarifa vigente." />
       <Section
         actions={<Button onClick={() => onNavigate("meters")} size="sm" variant="ghost">Ver medidores</Button>}
         description="Medidores que não aceitam leituras hoje ou que registraram violação."
         title="Requer atenção"
       >
         {attention.length === 0 ? (
-          <EmptyState icon={<CircleCheck size={20} />} title={meters.length ? "Todos os medidores estão operacionais" : "Nenhum medidor registrado"} />
+          <EmptyState icon={<CircleCheck size={20} />} title={loading ? "Carregando medidores…" : meters.length ? "Todos os medidores estão operacionais" : "Nenhum medidor registrado"} />
         ) : (
           <ul className="attention-list">
             {attention.map(({ view, status }) => {
@@ -55,6 +47,14 @@ export function Dashboard({ meters, bills, snapshot, loading, onNavigate }: Dash
           </ul>
         )}
       </Section>
+
+      <div className="metric-strip">
+        <Metric label="Medidores operacionais" value={loading ? "…" : `${operational} de ${meters.length}`} hint="Ativo, com versão de firmware liberada e dispositivo ativado" />
+        <Metric label="Requerem atenção" tone={attention.length ? "warning" : undefined} value={loading ? "…" : attention.length} hint="Configuração pendente, inativo ou com violação" />
+        <Metric label="Cobranças em aberto" value={loading ? "…" : pending.length} hint={<>{formatValue(pendingWei)}{overdue.length ? ` · ${overdue.length} vencida(s)` : ""}{!loading && <BrlEquivalent amountWei={pendingWei} />}</>} tone={overdue.length ? "danger" : undefined} />
+        <Metric label="Recebido" value={loading ? "…" : formatValue(paidWei)} hint={<>{bills.length - pending.length} cobrança(s) paga(s){!loading && <BrlEquivalent amountWei={paidWei} />}</>} />
+        <Metric label="Tarifa vigente" value={snapshot ? formatWei(snapshot.tariffWeiPerWh) : "…"} hint="por Wh · aplicada a novas cobranças" />
+      </div>
     </>
   );
 }

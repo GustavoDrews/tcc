@@ -29,18 +29,18 @@ import { Updates } from "./pages/Updates";
 import { pendingDecisionCount } from "./updates/updates";
 import type { Bill } from "@tcc/types/src/index";
 import type { Hash } from "viem";
-import { Activity, Gauge, House, Receipt, RefreshCw, ShieldCheck, Wallet, Zap } from "lucide-react";
-import { Button, EmptyState, LumenMark, Notice, TxStatus, formatAddress, isTransactionInFlight, nowSeconds, type TransactionState } from "@tcc/ui";
+import { ChartColumn, CloudDownload, Gauge, House, ReceiptText, RefreshCw, Wallet } from "lucide-react";
+import { Button, LumenMark, ThemeToggle, Notice, TxStatus, formatAddress, isTransactionInFlight, nowSeconds, type TransactionState } from "@tcc/ui";
 
 type Page = "home" | "consumption" | "bills" | "meter" | "updates";
 
 const CHAIN_ID = 31337;
 const navigation = [
   { id: "home", label: "Início", icon: House },
-  { id: "consumption", label: "Consumo", icon: Activity },
-  { id: "bills", label: "Cobranças", icon: Receipt },
+  { id: "consumption", label: "Consumo", icon: ChartColumn },
+  { id: "bills", label: "Cobranças", icon: ReceiptText },
   { id: "meter", label: "Medidor", icon: Gauge },
-  { id: "updates", label: "Atualizações", icon: ShieldCheck }
+  { id: "updates", label: "Atualizações", icon: CloudDownload }
 ] as const satisfies ReadonlyArray<{ id: Page; label: string; icon: unknown }>;
 
 type TxLabels = Partial<Record<"awaiting-wallet" | "preparing" | "submitted" | "confirming" | "confirmed", string>>;
@@ -283,18 +283,19 @@ export default function App() {
         <div className="appbar-inner">
           <div className="brand">
             <LumenMark size={30} variant="client" />
-            <div><strong>Lumen</strong><span>Portal do Cliente</span></div>
+            <div><strong>Lumen</strong><span>Cliente</span></div>
           </div>
-          <nav aria-label="Navegação principal" className="topnav">
+          {wallet && <nav aria-label="Navegação principal" className="topnav">
             {navigation.map(({ id, label, icon: Icon }) => (
               <button aria-current={page === id ? "page" : undefined} className="topnav-item" key={id} onClick={() => setPage(id)} type="button">
-                <Icon aria-hidden size={16} />
+                <Icon aria-hidden size={18} strokeWidth={1.75} />
                 <span>{label}</span>
                 {id === "updates" && pending > 0 && <span aria-label={`${pending} pendente(s)`} className="nav-count">{pending}</span>}
               </button>
             ))}
-          </nav>
+          </nav>}
           <div className="wallet-area">
+            <ThemeToggle />
             {wallet ? (
               <>
                 <Button
@@ -310,9 +311,7 @@ export default function App() {
                   <code>{formatAddress(wallet.address)}</code>
                 </button>
               </>
-            ) : (
-              <Button icon={<Wallet aria-hidden size={16} />} onClick={() => void connectWallet()} variant="primary">Conectar carteira</Button>
-            )}
+            ) : null}
           </div>
         </div>
       </header>
@@ -346,15 +345,21 @@ export default function App() {
         </div>
 
         {!wallet && (
-          <section className="welcome">
-            <EmptyState
-              action={<Button icon={<Wallet aria-hidden size={16} />} onClick={() => void connectWallet()} variant="primary">Conectar carteira</Button>}
-              icon={<Zap size={20} />}
-              title="Conecte a carteira associada ao seu medidor"
-            >
-              Acompanhe seu consumo, consulte cobranças e faça pagamentos com segurança.
-            </EmptyState>
-          </section>
+          <div className="welcome ui-entry">
+            <section aria-label="Lumen" className="ui-entry-brand">
+              <div className="ui-entry-mark">
+                <LumenMark size={40} variant="distributor" />
+                <div><strong>Lumen</strong><span>Portal do Cliente</span></div>
+              </div>
+              <p className="ui-entry-claim">Sua energia, medida e registrada.</p>
+              <p className="ui-entry-note">Cada leitura do medidor é assinada pelo próprio dispositivo e fica registrada para conferência.</p>
+            </section>
+            <section className="ui-entry-main">
+              <h1>Conecte a carteira associada ao seu medidor</h1>
+              <p>Acompanhe seu consumo, consulte cobranças e faça pagamentos com segurança.</p>
+              <Button icon={<Wallet aria-hidden size={16} />} onClick={() => void connectWallet()} variant="primary">Conectar carteira</Button>
+            </section>
+          </div>
         )}
         {wallet && onLocalNetwork && !visibleContext && !loadError && (
           <p aria-live="polite" className="ui-muted loading-line">Carregando seus dados…</p>
@@ -395,7 +400,7 @@ export default function App() {
         paymentTx={paymentTx?.billId === statementBill?.id ? paymentTx?.hash : null}
         statement={statement}
       />
-      {config && <footer className="appfoot">Registro <code>{config.registryAddress}</code> · Rede #{CHAIN_ID}</footer>}
+      {config && <footer className="appfoot">Registro <code title={config.registryAddress}>{formatAddress(config.registryAddress)}</code> · Rede #{CHAIN_ID}</footer>}
     </div>
   );
 }

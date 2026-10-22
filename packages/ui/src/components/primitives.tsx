@@ -4,7 +4,7 @@ import {
   type ReactElement,
   type ReactNode
 } from "react";
-import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
+import { Check, CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
 
 export type Tone = "neutral" | "brand" | "success" | "warning" | "danger" | "info";
 
@@ -63,19 +63,34 @@ export function Metric({
   label,
   value,
   hint,
-  tone
+  tone,
+  size = "md"
 }: {
   label: string;
   value: ReactNode;
   hint?: ReactNode;
   tone?: Tone;
+  // "hero": o número que responde à pergunta principal da tela.
+  size?: "md" | "hero";
 }) {
   return (
-    <div className={`ui-metric${tone ? ` ui-metric-${tone}` : ""}`}>
+    <div className={`ui-metric${tone ? ` ui-metric-${tone}` : ""}${size === "hero" ? " ui-metric-hero" : ""}`}>
       <span className="ui-metric-label">{label}</span>
       <strong className="ui-metric-value">{value}</strong>
       {hint && <span className="ui-metric-hint">{hint}</span>}
     </div>
+  );
+}
+
+/** Valor já formatado com unidade no fim ("184,000 kWh", "0.0128 ETH"): a unidade sai menor e em cinza. */
+export function Quantity({ value }: { value: string }) {
+  const split = value.lastIndexOf(" ");
+  if (split <= 0) return <span className="ui-quantity">{value}</span>;
+  return (
+    <span className="ui-quantity">
+      {value.slice(0, split)}{" "}
+      <span className="ui-quantity-unit">{value.slice(split + 1)}</span>
+    </span>
   );
 }
 
@@ -182,8 +197,9 @@ export function Stepper({ steps, current }: { steps: string[]; current: number }
           className={index < current ? "ui-step-done" : index === current ? "ui-step-current" : undefined}
           key={step}
         >
-          <span className="ui-step-index" aria-hidden>{index + 1}</span>
-          <span>{step}</span>
+          <span className="ui-step-index" aria-hidden>{index < current ? <Check size={12} strokeWidth={3} /> : index + 1}</span>
+          <span className="ui-step-label">{step}</span>
+          {index < current && <span className="ui-visually-hidden"> (concluída)</span>}
         </li>
       ))}
     </ol>

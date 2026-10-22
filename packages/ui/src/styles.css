@@ -19,7 +19,7 @@
   --gray-100: #eaeeea;
   --gray-200: #dce2dd;
   --gray-300: #c4ccc6;
-  --gray-500: #6c7a71;
+  --gray-500: #5e6b63;
   --gray-600: #526058;
   --gray-700: #36433b;
   --gray-900: #15201a;
@@ -47,9 +47,24 @@
   --accent-strong: var(--forest-800);
   --accent-soft: var(--emerald-50);
   --focus: #2f9e6b;
+  --focus-ring: rgb(35 146 95 / 22%);
+  --on-accent: #ffffff;
+  --danger-border: #e8bcb7;
+  --backdrop: rgb(11 42 31 / 42%);
+  /* Campo de cor da marca (telas de entrada): fixo nos dois temas, não segue a inversão da paleta. */
+  --brand-field: #0f3a2b;
+  --brand-field-ink: #e8f5ee;
+  --brand-field-soft: #9fd3b4;
+  color-scheme: light;
 
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Roboto, Arial, sans-serif;
-  --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+  /* Tipografia: Exo 2 (títulos e números de destaque) e Nunito (interface), auto-hospedadas via @fontsource-variable
+     nos apps. Calibri/Arial/sans-serif só como fallback: não presumir que existam no Linux. */
+  --font-system: Calibri, Arial, sans-serif;
+  --font-display: "Exo 2 Variable", "Exo 2", var(--font-system);
+  --font-ui: "Nunito Variable", "Nunito", var(--font-system);
+  /* Textos legais: sem licença de distribuição da Monitor Con Pro, usa a fonte de interface. */
+  --font-legal: var(--font-ui);
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
 
   --radius-sm: 6px;
   --radius: 8px;
@@ -58,12 +73,60 @@
 
   color: var(--ink);
   background: var(--bg);
-  font-family: var(--font-sans);
-  font-size: 14px;
+  font-family: var(--font-ui);
+  font-size: 15px;
   line-height: 1.5;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Tema escuro: mesmos papéis, paleta própria (neutros esverdeados escuros, verde mais claro para contraste).
+   Só na tela: a impressão (segunda via) sempre usa o tema claro. */
+@media screen {
+  :root[data-theme="dark"] {
+    --forest-950: #e8f5ee;
+    --forest-900: #d3ecdf;
+    --forest-800: #a8e0c1;
+    --forest-700: #8fd6b0;
+    --emerald-600: #43c286;
+    --emerald-500: #62d49d;
+    --emerald-100: #1c3a2b;
+    --emerald-50: #15281f;
+    --mint-300: #2f7d58;
+
+    --gray-0: #141b17;
+    --gray-25: #18201c;
+    --gray-50: #0d1310;
+    --gray-100: #1f2924;
+    --gray-200: #2b3631;
+    --gray-300: #3d4a44;
+    --gray-500: #9aa9a0;
+    --gray-600: #b3c0b8;
+    --gray-700: #cdd7d1;
+    --gray-900: #e8eeea;
+
+    --success-fg: #6fd59f;
+    --success-bg: #15301f;
+    --warning-fg: #f0bf5f;
+    --warning-bg: #33280f;
+    --danger-fg: #ff9a8f;
+    --danger-bg: #3a1714;
+    --info-fg: #8cc4ef;
+    --info-bg: #13283a;
+
+    --accent-strong: var(--emerald-500);
+    --focus: #62d49d;
+    --focus-ring: rgb(98 212 157 / 30%);
+    --on-accent: #06140d;
+    --danger-border: #6b2b25;
+    --backdrop: rgb(0 0 0 / 62%);
+    --brand-field: #12301f;
+    --shadow-overlay: 0 24px 64px rgb(0 0 0 / 55%), 0 2px 8px rgb(0 0 0 / 40%);
+    color-scheme: dark;
+  }
+  /* O bloco verde-escuro da marca do cliente sumiria no fundo escuro: no tema escuro ele ganha um tom mais claro. */
+  :root[data-theme="dark"] .ui-logo[data-variant="client"] rect { fill: #1f5a40; }
 }
 
 * { box-sizing: border-box; }
@@ -108,13 +171,13 @@ code, .ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
 }
 .ui-button-md { min-height: 38px; padding: 0 14px; }
 .ui-button-sm { font-size: 13px; min-height: 30px; padding: 0 10px; }
-.ui-button-primary { background: var(--accent); color: #fff; }
+.ui-button-primary { background: var(--accent); color: var(--on-accent); }
 .ui-button-primary:hover:not(:disabled) { background: var(--accent-strong); }
 .ui-button-secondary { background: var(--surface); border-color: var(--line-strong); color: var(--ink); }
 .ui-button-secondary:hover:not(:disabled) { border-color: var(--gray-500); }
 .ui-button-ghost { background: transparent; color: var(--ink-soft); }
 .ui-button-ghost:hover:not(:disabled) { background: var(--gray-100); color: var(--ink); }
-.ui-button-danger { background: var(--surface); border-color: #e8bcb7; color: var(--danger-fg); }
+.ui-button-danger { background: var(--surface); border-color: var(--danger-border); color: var(--danger-fg); }
 .ui-button-danger:hover:not(:disabled) { background: var(--danger-bg); }
 .ui-button:disabled { cursor: not-allowed; opacity: .5; }
 
@@ -194,7 +257,7 @@ code, .ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
   justify-content: space-between;
   margin-bottom: 20px;
 }
-.ui-page-header h1 { font-size: 22px; font-weight: 650; letter-spacing: -0.01em; }
+.ui-page-header h1 { font-family: var(--font-display); font-size: 24px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.2; }
 .ui-page-header p { color: var(--muted); margin-top: 4px; max-width: 70ch; }
 .ui-page-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
@@ -215,15 +278,16 @@ code, .ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
   justify-content: space-between;
   margin-bottom: 14px;
 }
-.ui-section-header h2 { font-size: 15px; font-weight: 650; }
+.ui-section-header h2 { font-family: var(--font-display); font-size: 17px; font-weight: 650; line-height: 1.3; }
 .ui-section-header p { color: var(--muted); font-size: 13px; margin-top: 2px; }
 .ui-section-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Métricas */
 .ui-metric { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.ui-metric-label { color: var(--muted); font-size: 12.5px; font-weight: 500; }
-.ui-metric-value { font-size: 22px; font-variant-numeric: tabular-nums; font-weight: 650; letter-spacing: -0.01em; line-height: 1.2; overflow-wrap: anywhere; }
-.ui-metric-hint { color: var(--muted); font-size: 12.5px; }
+.ui-metric-label { color: var(--muted); font-size: 13px; font-weight: 600; }
+.ui-metric-value { font-family: var(--font-display); font-size: 22px; font-variant-numeric: tabular-nums; font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; overflow-wrap: anywhere; }
+.ui-metric-hint { color: var(--muted); font-size: 13px; }
+.ui-metric-hero .ui-metric-value { font-size: 32px; }
 .ui-metric-warning .ui-metric-value { color: var(--warning-fg); }
 .ui-metric-danger .ui-metric-value { color: var(--danger-fg); }
 
@@ -239,17 +303,7 @@ code, .ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
 }
 .ui-empty strong { color: var(--ink); font-size: 14px; }
 .ui-empty p { max-width: 52ch; }
-.ui-empty-icon {
-  align-items: center;
-  background: var(--accent-soft);
-  border-radius: 50%;
-  color: var(--accent);
-  display: flex;
-  height: 40px;
-  justify-content: center;
-  margin-bottom: 4px;
-  width: 40px;
-}
+.ui-empty-icon { color: var(--muted); display: flex; margin-bottom: 2px; }
 
 /* Formulários */
 .ui-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -264,7 +318,7 @@ code, .ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
   padding: 8px 11px;
   width: 100%;
 }
-.ui-field input:focus, .ui-field select:focus, .ui-input:focus { border-color: var(--accent); outline: 2px solid rgb(35 146 95 / 22%); outline-offset: 0; }
+.ui-field input:focus, .ui-field select:focus, .ui-input:focus { border-color: var(--accent); outline: 2px solid var(--focus-ring); outline-offset: 0; }
 .ui-field-invalid input, .ui-field-invalid select { border-color: var(--danger-fg); }
 .ui-field-hint { color: var(--muted); font-size: 12.5px; }
 .ui-field-error { color: var(--danger-fg); font-size: 12.5px; font-weight: 500; }
@@ -295,7 +349,7 @@ code, .ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
   width: 20px;
 }
 .ui-stepper .ui-step-current { border-color: var(--accent); color: var(--ink); }
-.ui-stepper .ui-step-current .ui-step-index { background: var(--accent); border-color: var(--accent); color: #fff; }
+.ui-stepper .ui-step-current .ui-step-index { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .ui-stepper .ui-step-done { border-color: var(--mint-300); color: var(--ink-soft); }
 .ui-stepper .ui-step-done .ui-step-index { background: var(--emerald-100); border-color: var(--mint-300); color: var(--forest-800); }
 
@@ -308,7 +362,7 @@ code, .ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
 /* Diálogo */
 .ui-dialog-backdrop {
   align-items: flex-start;
-  background: rgb(11 42 31 / 42%);
+  background: var(--backdrop);
   display: flex;
   inset: 0;
   justify-content: center;
@@ -383,9 +437,7 @@ code, .ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
 .ui-table-scroll { overflow-x: auto; }
 .ui-table { border-collapse: collapse; font-variant-numeric: tabular-nums; width: 100%; }
 .ui-table th {
-  background: var(--surface-muted);
   border-bottom: 1px solid var(--line);
-  border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
@@ -428,9 +480,42 @@ code, .ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
 }
 .ui-pagination > span:first-child { margin-right: auto; }
 
+/* Tela de entrada (antes da carteira): campo da marca à esquerda, ação à direita. */
+.ui-entry { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); min-height: 100%; }
+.ui-entry-brand {
+  align-content: center; background: var(--brand-field); color: var(--brand-field-ink);
+  display: grid; gap: 28px; padding: clamp(28px, 5vw, 72px);
+}
+.ui-entry-mark { align-items: center; display: flex; gap: 12px; }
+.ui-entry-mark strong { display: block; font-family: var(--font-display); font-size: 22px; font-weight: 650; line-height: 1.1; }
+.ui-entry-mark span { color: var(--brand-field-soft); display: block; font-size: 14px; }
+.ui-entry-claim { font-family: var(--font-display); font-size: clamp(24px, 2.8vw, 40px); font-weight: 600; letter-spacing: -0.015em; line-height: 1.1; max-width: 18ch; }
+.ui-entry-note { color: var(--brand-field-soft); font-size: 14px; max-width: 46ch; }
+.ui-entry-main { align-content: center; display: grid; gap: 12px; padding: clamp(24px, 5vw, 72px); }
+.ui-entry-main h1 { align-items: center; display: flex; font-family: var(--font-display); font-size: 28px; font-weight: 650; gap: 10px; letter-spacing: -0.01em; line-height: 1.2; max-width: 22ch; }
+.ui-entry-main p { color: var(--ink-soft); font-size: 16px; max-width: 52ch; }
+.ui-entry-main .ui-button { justify-self: start; margin-top: 8px; }
+@media (max-width: 860px) {
+  .ui-entry { grid-template-columns: 1fr; }
+  .ui-entry-brand { gap: 20px; }
+  .ui-entry-claim { font-size: 24px; }
+  .ui-entry-main h1 { font-size: 24px; }
+}
+
+/* Alternância de tema */
+.ui-theme-toggle {
+  align-items: center; background: transparent; border: 1px solid var(--line); border-radius: var(--radius);
+  color: var(--ink-soft); cursor: pointer; display: inline-flex; flex: none; height: 36px; justify-content: center; width: 36px;
+}
+.ui-theme-toggle:hover { background: var(--gray-100); color: var(--ink); }
+
+/* Quantidade: número em destaque, unidade menor e em cinza (ex.: 184,000 kWh). */
+.ui-quantity { font-family: var(--font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ui-quantity-unit { color: var(--muted); font-size: 0.55em; font-weight: 600; }
+
 /* Gráficos */
 .ui-chart { margin: 0; }
-.ui-chart svg { display: block; height: auto; max-height: 280px; width: 100%; }
+.ui-chart svg { display: block; height: auto; overflow: visible; width: 100%; }
 .ui-chart-grid line { stroke: var(--gray-100); }
 .ui-chart-grid text, .ui-chart-label, .ui-chart-unit { fill: var(--muted); font-size: 11px; }
 .ui-chart-unit { font-weight: 600; }
@@ -439,18 +524,20 @@ code, .ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
 .ui-bar-highlight { fill: var(--emerald-600); }
 .ui-line { fill: none; stroke: var(--emerald-600); stroke-width: 2.5; }
 .ui-line-dot { fill: var(--surface); stroke: var(--emerald-600); stroke-width: 2; }
+.ui-chart-value { fill: var(--ink); font-size: 12px; font-weight: 700; }
 .ui-chart figcaption { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
-.ui-chart-data { margin-top: 10px; }
-.ui-chart-data summary { color: var(--accent); cursor: pointer; font-size: 13px; font-weight: 600; }
-.ui-chart-data table { margin-top: 8px; }
 
 @media (max-width: 720px) {
+  /* Aviso com ação: a ação desce para baixo do texto em vez de espremer a coluna. */
+  .ui-notice { flex-wrap: wrap; }
+  .ui-notice-body { flex-basis: calc(100% - 28px); }
+  .ui-notice-action { margin-left: 28px; }
   .ui-col-low { display: none; }
   .ui-section { padding: 16px; }
   .ui-section-flush { padding: 0; }
   .ui-section-flush > .ui-section-header, .ui-section-flush .ui-table-toolbar { padding-left: 16px; padding-right: 16px; }
-  .ui-stepper li > span:last-child { display: none; }
-  .ui-stepper li[aria-current="step"] > span:last-child { display: inline; }
+  .ui-stepper .ui-step-label { display: none; }
+  .ui-stepper li[aria-current="step"] .ui-step-label { display: inline; }
   .ui-dialog-backdrop { padding: 0; }
   .ui-dialog { border-radius: 0; min-height: 100vh; width: 100%; }
 }
@@ -459,7 +546,7 @@ code, .ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
   body:has(.ui-dialog-backdrop) > #root { display: none; }
   .ui-dialog-backdrop { background: none; padding: 0; position: static; }
   .ui-dialog { box-shadow: none; width: 100%; }
-  .ui-dialog-header button, .ui-dialog-footer, .ui-chart-data { display: none !important; }
+  .ui-dialog-header button, .ui-dialog-footer { display: none !important; }
 }
 
 /* Equivalente em R$ (informativo; o valor devido é sempre o em ETH) */

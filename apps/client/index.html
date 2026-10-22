@@ -5,6 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f3f5f2" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- Tema antes da primeira pintura (mesma chave de THEME_STORAGE_KEY em @tcc/ui); padrão: claro. -->
+    <script>
+      try { document.documentElement.dataset.theme = localStorage.getItem("lumen-theme") === "dark" ? "dark" : "light"; }
+      catch (error) { document.documentElement.dataset.theme = "light"; }
+    </script>
     <title>Lumen · Portal do Cliente</title>
   </head>
   <body>
