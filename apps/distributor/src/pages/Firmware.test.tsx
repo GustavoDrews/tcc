@@ -142,6 +142,19 @@ describe("Firmware (distribuidora)", () => {
     expect(within(dialog).getByText(/o cliente não poderá recusar/)).toBeTruthy();
   });
 
+  it("versão vigente suspensa: a substituta é proposta como obrigatória", async () => {
+    const user = userEvent.setup();
+    const suspended = [meterView({ id: 1n, firmware: firmware(10000n, false), runningFirmwareVersion: 10000n })];
+    const writes: Array<{ action: RegistryWrite; labels: TxLabels }> = [];
+    render(<Firmware disabled={false} loadHistory={async () => []} loading={false} meters={suspended} onWrite={(action, labels) => { writes.push({ action, labels }); }} snapshot={{ ...snapshot, meters: suspended }} />);
+    await user.click(screen.getByRole("button", { name: "Gerenciar" }));
+    const dialog = screen.getByRole("dialog");
+    await user.selectOptions(within(dialog).getByLabelText(/^Versão/), "10100");
+    expect(within(dialog).getByText(/A versão vigente está suspensa, então a substituta é obrigatória/)).toBeTruthy();
+    await user.click(within(dialog).getAllByRole("button", { name: "Enviar proposta" })[0]);
+    expect(writes[0].labels.confirmed).toContain("Substituição obrigatória");
+  });
+
   it("proposta pendente: mostra prazo do aviso, permite cancelar e propor intervalo", async () => {
     const user = userEvent.setup();
     const writes = renderPage();

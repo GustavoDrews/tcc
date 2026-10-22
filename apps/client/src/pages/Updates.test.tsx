@@ -84,6 +84,19 @@ describe("Atualizações (cliente)", () => {
     expect(decisions).toEqual([["approveMeterFirmware", 2n]]);
   });
 
+  it("versão vigente suspensa: a substituta aparece como obrigatória, sem recusa", () => {
+    const suspended = view(5n, {
+      firmware: { ...fw(10000n, 1n, "Versão inicial."), authorized: false },
+      firmwareProposal: { version: 10001n, proposedAt: NOW - 60n, enforceableAt: NOW + 7n * 86_400n },
+      proposedFirmware: fw(10001n, 1n, "Corrige a versão suspensa.")
+    });
+    renderPage([suspended]);
+    const card = screen.getByText("Nova versão v1.0.1").closest(".update-card") as HTMLElement;
+    expect(within(card).getByText("Substitui versão suspensa")).toBeTruthy();
+    expect(within(card).getByText(/foi suspensa pela distribuidora/)).toBeTruthy();
+    expect(within(card).queryByRole("button", { name: "Recusar" })).toBeNull();
+  });
+
   it("após o aviso, oferece aplicar a atualização de segurança", async () => {
     const user = userEvent.setup();
     const decisions = renderPage([security], NOW + 4n * 86_400n);

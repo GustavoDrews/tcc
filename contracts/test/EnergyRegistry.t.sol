@@ -1125,4 +1125,62 @@ contract EnergyRegistryTest is Test {
         assertEq(registry.getMeter(meterId).firmwareVersion, 2);
         assertEq(registry.reportIntervalSeconds(meterId), 600);
     }
+
+    // ---- Substituição de versão revogada (SC-3) ----
+
+    function test_RevokedActiveVersionReplacementIsMandatoryAndUnblocksReadings() public {
+        _registerAuthorized(2, 1);
+        registry.setMeterCustomer(meterId, customer);
+        _recordReading(10, block.timestamp);
+
+        // A versão ativa é revogada: leituras passam a ser rejeitadas até o medidor mudar de versão.
+        registry.revokeFirmware(1);
+        uint256 blockedAt = block.timestamp + 1;
+        bytes32 dataHash = registry.computeDataHash(meterId, blockedAt, 220000, 1000, 220000000, 20, 1000, 2, false);
+        vm.prank(oracle);
+        vm.expectRevert(EnergyRegistry.FirmwareNotAuthorized.selector);
+        registry.recordReading(meterId, blockedAt, 220000, 1000, 220000000, 20, 1000, 2, false, dataHash);
+
+        // A substituta tem o mesmo securityVersion, mas é obrigatória: recusar deixaria o medidor sem saída.
+        uint256 enforceableAt = block.timestamp + registry.SECURITY_UPDATE_NOTICE();
+        vm.expectEmit(true, true, false, true);
+        emit FirmwareUpdateProposed(meterId, 2, enforceableAt);
+        registry.proposeMeterFirmware(meterId, 2);
+        vm.prank(customer);
+        vm.expectRevert(EnergyRegistry.SecurityUpdateMandatory.selector);
+        registry.rejectMeterFirmware(meterId);
+
+        vm.warp(enforceableAt - 1);
+        vm.prank(stranger);
+        vm.expectRevert(EnergyRegistry.NoticePeriodNotElapsed.selector);
+        registry.enforceMeterFirmware(meterId);
+
+        vm.warp(enforceableAt);
+        vm.prank(stranger);
+        registry.enforceMeterFirmware(meterId);
+        assertEq(registry.getMeter(meterId).firmwareVersion, 2);
+        _recordReading(20, block.timestamp);
+        assertEq(registry.getReadingCount(meterId), 2);
+    }
+
+    function test_ReplacementOfAuthorizedVersionStaysOptional() public {
+        _registerAuthorized(2, 1);
+        registry.setMeterCustomer(meterId, customer);
+        // Com a versão ativa ainda liberada, a mesma proposta continua dependendo da aprovação do cliente.
+        registry.proposeMeterFirmware(meterId, 2);
+        assertEq(registry.getFirmwareProposal(meterId).enforceableAt, 0);
+        vm.prank(customer);
+        registry.rejectMeterFirmware(meterId);
+        assertEq(registry.getMeter(meterId).firmwareVersion, 1);
+    }
+
+    function test_CustomerMayApproveRevokedVersionReplacementBeforeNotice() public {
+        _registerAuthorized(2, 1);
+        registry.setMeterCustomer(meterId, customer);
+        registry.revokeFirmware(1);
+        registry.proposeMeterFirmware(meterId, 2);
+        vm.prank(customer);
+        registry.approveMeterFirmware(meterId);
+        assertEq(registry.getMeter(meterId).firmwareVersion, 2);
+    }
 }

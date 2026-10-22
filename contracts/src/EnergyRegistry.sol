@@ -102,9 +102,9 @@ contract EnergyRegistry {
     error NotMeterCustomer();
     /// @notice Não há proposta pendente para o medidor.
     error NoPendingProposal();
-    /// @notice Atualização de segurança não pode ser recusada pelo cliente.
+    /// @notice Atualização obrigatória (de segurança ou que substitui versão revogada) não pode ser recusada pelo cliente.
     error SecurityUpdateMandatory();
-    /// @notice A proposta não é de segurança ou o período de aviso ainda não terminou.
+    /// @notice A proposta não é obrigatória ou o período de aviso ainda não terminou.
     error NoticePeriodNotElapsed();
     /// @notice A versão proposta já é a ativa no medidor.
     error FirmwareAlreadyActive();
@@ -137,8 +137,9 @@ contract EnergyRegistry {
     }
 
     /// @notice Mudança de firmware proposta pela distribuidora, aguardando a decisão do cliente.
-    /// @dev `enforceableAt` é 0 numa atualização comum (exige aprovação do cliente); numa atualização de
-    ///      segurança (`securityVersion` maior) é o instante a partir do qual qualquer conta pode aplicá-la.
+    /// @dev `enforceableAt` é 0 numa atualização comum (exige aprovação do cliente); numa atualização obrigatória
+    ///      (`securityVersion` maior, ou substituição da versão ativa revogada) é o instante a partir do qual
+    ///      qualquer conta pode aplicá-la.
     struct FirmwareProposal {
         uint256 version;
         uint256 proposedAt;
@@ -247,7 +248,8 @@ contract EnergyRegistry {
     event MeterReportIntervalUpdated(uint256 indexed meterId, uint256 intervalSeconds);
     /// @notice Versão em execução autodeclarada pelo dispositivo e encaminhada pelo Oracle.
     event RunningFirmwareReported(uint256 indexed meterId, uint256 indexed version);
-    /// @notice Proposta de firmware criada; `enforceableAt` > 0 indica atualização de segurança.
+    /// @notice Proposta de firmware criada; `enforceableAt` > 0 indica atualização obrigatória (segurança ou
+    ///         substituição de versão revogada).
     event FirmwareUpdateProposed(uint256 indexed meterId, uint256 indexed version, uint256 enforceableAt);
     /// @notice Cliente aprovou a proposta de firmware.
     event FirmwareUpdateApproved(uint256 indexed meterId, uint256 indexed version, address indexed customer);
@@ -633,7 +635,8 @@ contract EnergyRegistry {
     }
 
     /// @notice Revoga uma versão autorizada.
-    /// @dev Medidores que já têm essa versão como alvo passam a ter leituras rejeitadas (`FirmwareNotAuthorized`).
+    /// @dev Medidores que já têm essa versão como alvo passam a ter leituras rejeitadas (`FirmwareNotAuthorized`)
+    ///      até mudarem de versão. Com cliente, a substituta proposta é obrigatória (ver `proposeMeterFirmware`).
     /// @param version Versão atualmente autorizada.
     function revokeFirmware(uint256 version) external onlyOwner {
         Firmware storage firmware = _firmwareOrRevert(version);
@@ -651,8 +654,10 @@ contract EnergyRegistry {
     }
 
     /// @notice Propõe uma mudança de firmware ao cliente do medidor; substitui qualquer proposta de firmware anterior.
-    /// @dev Uma atualização comum precisa da aprovação do cliente. Uma atualização de segurança (securityVersion
-    ///      maior que a ativa) não pode ser recusada e pode ser aplicada por qualquer conta após SECURITY_UPDATE_NOTICE.
+    /// @dev Uma atualização comum precisa da aprovação do cliente. É obrigatória (não pode ser recusada e pode ser
+    ///      aplicada por qualquer conta após SECURITY_UPDATE_NOTICE) quando é de segurança (securityVersion maior que
+    ///      a ativa) ou quando substitui uma versão ativa revogada: como leituras de um alvo revogado são rejeitadas,
+    ///      uma recusa deixaria o medidor sem registrar leituras para sempre.
     function proposeMeterFirmware(uint256 meterId, uint256 version) external onlyOwner {
         Meter storage meter = _meterOrRevert(meterId);
         if (customerForMeter[meterId] == address(0)) revert CustomerNotAssigned();
@@ -660,7 +665,8 @@ contract EnergyRegistry {
 
         bool securityUpdate = meter.firmwareVersion != 0
             && firmwares[version].securityVersion > firmwares[meter.firmwareVersion].securityVersion;
-        uint256 enforceableAt = securityUpdate ? block.timestamp + SECURITY_UPDATE_NOTICE : 0;
+        bool replacesRevoked = meter.firmwareVersion != 0 && !firmwares[meter.firmwareVersion].authorized;
+        uint256 enforceableAt = securityUpdate || replacesRevoked ? block.timestamp + SECURITY_UPDATE_NOTICE : 0;
         firmwareProposals[meterId] =
             FirmwareProposal({version: version, proposedAt: block.timestamp, enforceableAt: enforceableAt});
         emit FirmwareUpdateProposed(meterId, version, enforceableAt);
@@ -675,7 +681,7 @@ contract EnergyRegistry {
         emit FirmwareUpdateApproved(meterId, version, msg.sender);
     }
 
-    /// @notice O cliente do medidor recusa a proposta de firmware pendente. Atualizações de segurança não podem ser recusadas.
+    /// @notice O cliente do medidor recusa a proposta de firmware pendente. Atualizações obrigatórias não podem ser recusadas.
     function rejectMeterFirmware(uint256 meterId) external {
         _onlyMeterCustomer(meterId);
         FirmwareProposal storage proposal = _pendingFirmware(meterId);
@@ -685,7 +691,7 @@ contract EnergyRegistry {
         emit FirmwareUpdateRejected(meterId, version, msg.sender);
     }
 
-    /// @notice Aplica uma atualização de segurança pendente após o período de aviso público. Qualquer conta pode chamar.
+    /// @notice Aplica uma atualização obrigatória pendente após o período de aviso público. Qualquer conta pode chamar.
     function enforceMeterFirmware(uint256 meterId) external {
         _meterOrRevert(meterId);
         FirmwareProposal storage proposal = _pendingFirmware(meterId);

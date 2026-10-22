@@ -56,7 +56,9 @@ function MeterUpdates({ view, now, busy, onDecide, loadHistory }: { view: Custom
   const { meter, firmwareProposal, intervalProposal } = view;
   const [confirming, setConfirming] = useState<MeterDecision | null>(null);
   const [history, setHistory] = useState<UpdateEvent[] | null>(null);
+  // Obrigatória: de segurança ou substituta de uma versão vigente suspensa (o contrato não aceita leituras dela).
   const security = firmwareProposal.enforceableAt !== 0n;
+  const replacesSuspended = security && view.firmware !== null && !view.firmware.authorized;
   const enforceable = security && now >= firmwareProposal.enforceableAt;
   const name = `Medidor #${meter.id.toString()} · ${bytes32ToText(meter.deviceId) ?? formatBytes32(meter.deviceId)}`;
 
@@ -115,15 +117,15 @@ function MeterUpdates({ view, now, busy, onDecide, loadHistory }: { view: Custom
           <div className="update-card-head">
             {security ? <ShieldAlert aria-hidden size={18} /> : <ShieldCheck aria-hidden size={18} />}
             <strong>Nova versão {formatFirmwareVersion(firmwareProposal.version)}</strong>
-            {security && <Badge tone="warning">Atualização de segurança</Badge>}
+            {security && <Badge tone="warning">{replacesSuspended ? "Substitui versão suspensa" : "Atualização de segurança"}</Badge>}
           </div>
           <p className="ui-muted">Proposta pela distribuidora em {formatDate(firmwareProposal.proposedAt)}.</p>
           {view.proposedFirmware?.description && <p className="update-notes">{view.proposedFirmware.description}</p>}
           {security ? (
             <Notice tone="warning">
               {enforceable
-                ? "O aviso terminou: esta correção de segurança já pode ser aplicada. Você pode aplicá-la agora."
-                : `Correções de segurança não podem ser recusadas. Ela poderá ser aplicada em ${formatDate(firmwareProposal.enforceableAt)} (faltam ${timeUntil(firmwareProposal.enforceableAt, now)}), ${SECURITY_UPDATE_NOTICE_DAYS} dias após o aviso. Você pode aprovar antes.`}
+                ? `O aviso terminou: esta ${replacesSuspended ? "substituição" : "correção de segurança"} já pode ser aplicada. Você pode aplicá-la agora.`
+                : `${replacesSuspended ? "A versão atual do seu medidor foi suspensa pela distribuidora, e ele não registra leituras até mudar de versão. Por isso esta substituição não pode ser recusada" : "Correções de segurança não podem ser recusadas"}. Ela poderá ser aplicada em ${formatDate(firmwareProposal.enforceableAt)} (faltam ${timeUntil(firmwareProposal.enforceableAt, now)}), ${SECURITY_UPDATE_NOTICE_DAYS} dias após o aviso. Você pode aprovar antes.`}
             </Notice>
           ) : (
             <p className="ui-muted">Se você recusar, o medidor continua na versão atual. A distribuidora pode enviar uma nova proposta depois.</p>

@@ -162,7 +162,7 @@ Fluxo administrativo:
 registerFirmware(version, hash, securityVersion, description) -> authorizeFirmware
   medidor sem cliente: setMeterFirmware / setMeterReportInterval (aplica direto)
   medidor com cliente: proposeMeterFirmware / proposeMeterReportInterval -> cliente approve*/reject*
-                       segurança (nível maior): não recusável; enforceMeterFirmware por qualquer conta após 7 dias
+                       segurança (nível maior) ou substituta de versão vigente suspensa: não recusável; enforceMeterFirmware por qualquer conta após 7 dias
 ```
 
 O consentimento do cliente é imposto pelo contrato: com cliente associado, as funções diretas revertem com `CustomerConsentRequired`, e só `customerForMeter[meterId]` decide (`NotMeterCustomer`). Trocar o cliente do medidor (`setMeterCustomer`) para outra carteira cancela as propostas pendentes de firmware e de período, inclusive de segurança, cujo aviso de 7 dias recomeça numa nova proposta, e emite `MeterProposalsCancelled` se havia alguma; reatribuir o mesmo cliente não cancela nada. Propostas: `getFirmwareProposal`, `getIntervalProposal`; constantes `SECURITY_UPDATE_NOTICE` (7 dias) e `MAX_DESCRIPTION_LENGTH` (160 bytes). Detalhes: [`docs/ota-remoto.md`](../docs/ota-remoto.md#21-governança-e-consentimento-do-cliente).
