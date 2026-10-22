@@ -1,6 +1,6 @@
 # Segurança: postura atual, achados e pendências
 
-Revisão estática e documental feita em 2026-10-20 sobre a `v0.20.0`. Este documento **não** declara o sistema seguro ou pronto para produção: ele registra o que está protegido, o que não está e os defeitos encontrados, com a correção proposta. Nenhum dos defeitos abaixo foi corrigido na revisão inicial. Cada correção muda comportamento, e algumas mudam a interface ou exigem reimplantar o contrato, então dependem de aprovação explícita. Depois da revisão foram corrigidos B1, B2, B4, B6 e B9, e um defeito novo (B10) foi achado e corrigido durante o reprovisionamento do ESP32; todos estão implantados na VPS desde 2026-10-21 (§4). O B3 foi aceito; B5, B7 e B8 seguem abertos.
+Revisão estática e documental feita em 2026-10-20 sobre a `v0.20.0`. Este documento **não** declara o sistema seguro ou pronto para produção: ele registra o que está protegido, o que não está e os defeitos encontrados, com a correção proposta. Nenhum dos defeitos abaixo foi corrigido na revisão inicial. Cada correção muda comportamento, e algumas mudam a interface ou exigem reimplantar o contrato, então dependem de aprovação explícita. Depois da revisão foram corrigidos B1, B2, B4, B5, B6, B7, B8 e B9, e um defeito novo (B10) foi achado e corrigido durante o reprovisionamento do ESP32 (§4). O B3 foi aceito como está. Nenhum achado da auditoria segue aberto; as limitações estruturais continuam na tabela abaixo e na §3.
 
 ## 1. Postura atual
 
@@ -67,7 +67,7 @@ Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de
 - **Testes:** 7 testes Foundry na seção "Troca de cliente cancela propostas pendentes (B4)" de `contracts/test/EnergyRegistry.t.sol`. Cobrem as duas propostas, só uma delas, evento único (contado com `vm.recordLogs`), cliente novo e antigo sem poder aprovar, proposta de segurança cancelada inaplicável mesmo após o prazo original, nova proposta com novo prazo, reatribuição ao mesmo cliente sem mudança e firmware/período preservados. Os 4 casos de cancelamento falhavam no código anterior.
 - **Compatibilidade:** ABI e layout de armazenamento inalterados. Isso **não** preserva o estado de um contrato implantado: a correção só vale num contrato novo, que começa vazio. Foi para a VPS junto com o B1, na reimplantação de 2026-10-21 (§4).
 
-### B5 — Mensagens internas devolvidas ao cliente HTTP (Baixa) — corrigido no código e validado por testes; implantação na VPS pendente do merge e do deploy
+### B5 — Mensagens internas devolvidas ao cliente HTTP (Baixa) — corrigido e implantado na VPS (2026-10-21)
 
 - **Onde:** `services/oracle/src/server.ts` (bloco `catch` de `createOracleHandler`).
 - **Problema (original):** `error.message` voltava no corpo da resposta, inclusive o texto do viem, que pode conter a URL do RPC (e uma chave de API embutida nela), e mensagens de erros inesperados, que podem conter caminhos de arquivo.
@@ -87,7 +87,7 @@ Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de
 - **Compatibilidade:** contrato, ABI e firmware não mudam; todos os IDs em uso (`DEMO-00x`, `ESP-00x`, `ESP32-001`) seguem o formato.
 - **Alinhamento futuro:** `validDeviceId` no firmware (`tls_identity.cpp`) aceita `.`, `_` ou `-` no primeiro caractere, mais que o Oracle. Sem risco hoje, porque o ID compilado é `ESP32-001`.
 
-### B7 — Novo download a cada consulta após falha de rede ou de gravação (Baixa) — corrigido no código e validado em bancada
+### B7 — Novo download a cada consulta após falha de rede ou de gravação (Baixa) — corrigido e validado em bancada (firmware gravado no ESP32-001)
 
 - **Onde:** `firmware/esp32/src/ota.cpp` (`installFirmware`) e `src/main.cpp` (`syncDeviceConfig`).
 - **Problema (original):** só o hash divergente e o rollback marcavam a versão como falha. Uma falha de rede, de HTTP, de download incompleto ou de `Update.write`/`Update.end` não marcava nada, e o firmware baixava e regravava a partição OTA a cada consulta de 5 min enquanto a falha persistisse.
@@ -97,7 +97,7 @@ Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de
 - **Limitação mantida:** só uma versão com falha definitiva (`failed`) é lembrada; se o alvo alternar entre duas versões ruins, a mais antiga volta a ser tentada uma vez.
 - **Compatibilidade:** só chaves NVS novas; protocolo, Oracle e contrato não mudam.
 
-### B8 — Caminho local da chave de Secure Boot versionado (Baixa) — corrigido no código e validado em build local
+### B8 — Caminho local da chave de Secure Boot versionado (Baixa) — corrigido e validado em build local (o CI não compila o env de Secure Boot)
 
 - **Onde:** `firmware/esp32/sdkconfig.defaults` (`CONFIG_SECURE_BOOT_SIGNING_KEY`).
 - **Problema (original):** o arquivo versionado continha o caminho absoluto da chave na máquina do autor, expondo o nome de usuário e a estrutura de diretórios. A chave em si nunca esteve no repositório.
@@ -141,9 +141,9 @@ Em 2026-10-21, com autorização do autor, a chain da VPS foi recriada com `./do
 
 O ESP32-001 foi cadastrado pela primeira vez na VPS como **medidor 4** (o Seed ocupa 1 a 3), pelo dApp Distributor, com firmware 1.0.0 e sem cliente. O dispositivo teve a flash apagada e foi regravado com `METER_ID 4` e hosts/CAs da VPS em `secrets.h`, `tls_ca.h` e `tls_ota_ca.h` (ignorados pelo Git), e refez o enrollment completo. Verificado: chave pública on-chain, leitura `sequence = 1` aceita e `/device-config` com versão em execução e alvo 10000.
 
-## 5. Ordem sugerida de correção
+## 5. Situação dos achados
 
-1. B1, B2, B4, B6, B9 e B10 estão corrigidos e implantados. O B3 foi aceito como está (atraso e reenvio, sem perda de dados), por decisão do autor.
-2. **B5** (mensagens fixas por classe de erro no Oracle).
-3. **B8** (caminho da chave de Secure Boot fora do arquivo versionado).
-4. **B7** (firmware, com validação em bancada).
+- **Corrigidos e implantados na VPS:** B1, B2, B4, B5, B6, B9 e B10.
+- **Corrigidos no firmware:** B7 (gravado no ESP32-001 e validado em bancada) e B8 (só afeta o build com Secure Boot).
+- **Aceito:** B3 (atraso e reenvio, sem perda de dados), por decisão do autor.
+- **Sem correção planejada nesta etapa:** as observações da §3 e o roadmap da §1 (calibração, Secure Boot ativo, Flash Encryption, OTA assinado, atestação, sensor físico de tamper, RPC Gateway sem autenticação).
