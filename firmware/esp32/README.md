@@ -12,7 +12,13 @@ pio run -e esp32dev_secureboot
 
 Saídas em `.pio/build/esp32dev_secureboot/`: `bootloader-signed.bin` e `firmware-signed.bin` (blocos de assinatura Secure Boot V2 verificados com `espsecure.py verify_signature --version 2`). `partitions-signed.bin` é o `partitions.bin` preenchido até 4 KB mais um bloco de assinatura V2, anexado pelo script de build do PlatformIO; não há evidência local de que o boot verifique essa assinatura.
 
-- A chave privada RSA-3072 de assinatura deve permanecer fora do repositório e ser configurada localmente para o build secure boot (`CONFIG_SECURE_BOOT_SIGNING_KEY` em `sdkconfig.defaults`). Não publique seu conteúdo ou fingerprint. Observação: o `sdkconfig.defaults` versionado ainda contém o caminho absoluto local dessa chave (só o caminho, não a chave); ver [`docs/seguranca.md`](../../docs/seguranca.md).
+- A chave privada RSA-3072 de assinatura fica fora do repositório. `sdkconfig.defaults` aponta para o caminho relativo `secure_boot_signing_key.pem` (resolvido a partir de `firmware/esp32/`, ignorado pelo Git via `*.pem`); crie um link simbólico para a chave local antes do build:
+
+  ```bash
+  ln -s ~/.local/share/tcc-security/secure-boot/secure_boot_signing_key.pem secure_boot_signing_key.pem
+  ```
+
+  Não publique o conteúdo nem o fingerprint da chave. Se o `sdkconfig.esp32dev_secureboot` gerado ainda tiver o caminho antigo, apague-o para que seja regenerado a partir de `sdkconfig.defaults`.
 - A ESP32 recebe somente o material público de verificação durante o provisionamento definitivo; nenhum eFuse é gravado nesta etapa.
 - Estado: Secure Boot PREPARADO, NÃO ATIVO. ESP32 NÃO provisionada, nenhum eFuse gravado (`burn_key_digest`, `ABS_DONE_1`, `JTAG_DISABLE` e `CONSOLE_DEBUG_DISABLE` não executados). A placa continua com o env `esp32dev`.
 - Provisionamento (irreversível, exige autorização): gravar o digest em `BLOCK2` com `espefuse burn_key_digest` e gravar as imagens assinadas; após ativar, só imagens assinadas com esta chave são aceitas (não há rotação no ESP32) e `-e esp32dev_secureboot` passa a ser obrigatório nos uploads.

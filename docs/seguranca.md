@@ -95,13 +95,13 @@ Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de
 - **Testes necessários:** a lógica de decisão deveria ir para `ota_version.cpp` (testável em `native`); validação em bancada.
 - **Compatibilidade:** novas chaves NVS (não altera as existentes).
 
-### B8 — Caminho local da chave de Secure Boot versionado (Baixa)
+### B8 — Caminho local da chave de Secure Boot versionado (Baixa) — corrigido no código e validado em build local
 
 - **Onde:** `firmware/esp32/sdkconfig.defaults` (`CONFIG_SECURE_BOOT_SIGNING_KEY`).
-- **Problema:** o arquivo versionado contém o caminho absoluto da chave na máquina do autor (o que expõe o nome de usuário e a estrutura de diretórios). A chave em si não está no repositório. O README do firmware pede para não publicar esse caminho.
-- **Correção proposta:** caminho relativo ou variável de ambiente resolvida por um script de build.
-- **Testes necessários:** `pio run -e esp32dev_secureboot` em máquina com a chave; o CI não compila esse env.
-- **Compatibilidade:** afeta só o build com Secure Boot; o caminho continua no histórico do Git.
+- **Problema (original):** o arquivo versionado continha o caminho absoluto da chave na máquina do autor, expondo o nome de usuário e a estrutura de diretórios. A chave em si nunca esteve no repositório.
+- **Correção aplicada:** caminho relativo `secure_boot_signing_key.pem`, que o ESP-IDF e o builder do PlatformIO resolvem a partir do diretório do projeto. Cada máquina cria um link simbólico (ou copia a chave) para esse nome; `*.pem` já é ignorado pelo Git e coberto pela verificação de segredos do CI.
+- **Validação:** `pio run -e esp32dev_secureboot` com o `sdkconfig` gerado apagado antes; `bootloader-signed.bin` e `firmware-signed.bin` gerados, e `espsecure.py verify_signature --version 2` confirma o bloco de assinatura 0 com a chave. O `sdkconfig` regenerado não contém mais o caminho absoluto. O CI continua sem compilar esse env (exige a chave).
+- **Limitação:** o caminho antigo continua no histórico do Git; reescrever o histórico não foi feito (exigiria force-push na `main`).
 
 ### B9 — Log do OTA sem escape de caracteres de controle (Info) — corrigido e implantado na VPS (2026-10-21)
 
