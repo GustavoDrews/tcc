@@ -1,6 +1,6 @@
 # Segurança: postura atual, achados e pendências
 
-Revisão estática e documental feita em 2026-10-20 sobre a `v0.20.0`. Este documento **não** declara o sistema seguro ou pronto para produção: ele registra o que está protegido, o que não está e os defeitos encontrados, com a correção proposta. Nenhum dos defeitos abaixo foi corrigido na revisão inicial. Cada correção muda comportamento, e algumas mudam a interface ou exigem reimplantar o contrato, então dependem de aprovação explícita. Depois da revisão, só o B1 foi corrigido (ver abaixo).
+Revisão estática e documental feita em 2026-10-20 sobre a `v0.20.0`. Este documento **não** declara o sistema seguro ou pronto para produção: ele registra o que está protegido, o que não está e os defeitos encontrados, com a correção proposta. Nenhum dos defeitos abaixo foi corrigido na revisão inicial. Cada correção muda comportamento, e algumas mudam a interface ou exigem reimplantar o contrato, então dependem de aprovação explícita. Depois da revisão foram corrigidos B1, B2, B4, B6 e B9, e um defeito novo (B10) foi achado e corrigido durante o reprovisionamento do ESP32; todos estão implantados na VPS desde 2026-10-21 (§4). O B3 foi aceito; B5, B7 e B8 seguem abertos.
 
 ## 1. Postura atual
 
@@ -30,7 +30,7 @@ Pontos verificados no código e considerados adequados:
 
 Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de dados ou disponibilidade em condição realista; **Baixa** = defesa em profundidade ou cenário improvável; **Info** = observação.
 
-### B1 — Cobranças sobrepostas (Alta) — corrigido no código-fonte, **não implantado na VPS**
+### B1 — Cobranças sobrepostas (Alta) — corrigido e implantado na VPS (2026-10-21)
 
 - **Onde:** `contracts/src/EnergyRegistry.sol`, `_createBill`.
 - **Problema (original):** a deduplicação usava só a chave `keccak256(meterId, início, fim)`. Intervalos diferentes que se sobrepõem, por exemplo `(0, 2)` e `(1, 3)` ou `(0, 1)` e `(0, 2)`, eram aceitos, e o mesmo consumo podia ser cobrado duas vezes.
@@ -39,7 +39,7 @@ Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de
 - **Compatibilidade:** ABI inalterada (sem erro novo). Uma variável privada nova no fim do armazenamento, `billedUntilReadingIndex` (slot 20); os 20 slots anteriores não mudam. O bytecode muda e, como o contrato não é atualizável, a correção só vale num contrato novo.
 - **Custo:** `billedUntilReadingIndex[meterId]` guarda o maior índice já cobrado. Uma cobrança que começa nele ou depois (o faturamento normal e em lote) não pode sobrepor nada e dispensa a varredura: custo constante de ~403 mil de gás de execução, medido em Foundry (solc 0.8.35, otimizador 200 runs, armazenamento frio) com 1, 10, 50, 100 e 500 cobranças anteriores (403.229 a 403.283), contra ~398 mil antes da correção. Só o preenchimento de uma lacuna anterior e a rejeição de uma sobreposição dentro do trecho já cobrado ainda percorrem as cobranças do medidor (~6,7 mil por cobrança; 1.054.871 com 100 e 3.726.084 com 500). Pagas ou não, todas as cobranças contam: ignorar as pagas permitiria cobrar de novo consumo já pago.
 - **Se lacunas antigas ficarem frequentes:** a próxima etapa seria uma lista ordenada por início com dica do chamador (custo constante também nas lacunas; exige parâmetro novo em `createBill`, ou seja, mudança de ABI).
-- **Implantação:** o contrato não é atualizável. O ambiente local recebe a correção no próximo `./docker/scripts/up.sh`. **O contrato da VPS continua sem a correção** até uma reimplantação deliberada e autorizada (`vps-up.sh --fresh`, que apaga o estado da chain; ver `docs/leitura-consolidada.md` §7).
+- **Implantação:** o contrato não é atualizável. O ambiente local recebe a correção no próximo `./docker/scripts/up.sh`. A VPS recebeu a correção na reimplantação autorizada de 2026-10-21 (`vps-up.sh --fresh`; ver §4).
 
 ### B2 — Falha transitória de RPC tratada como rejeição definitiva (Baixa) — corrigido
 
@@ -58,14 +58,14 @@ Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de
 - **Testes necessários:** integração com automine desligado: `/device-config` seguido de `/readings` do mesmo dispositivo deve responder dentro do timeout.
 - **Compatibilidade:** só comportamento interno do Oracle.
 
-### B4 — Propostas pendentes sobrevivem à troca de cliente (Baixa) — corrigido no código e validado por testes, **não implantado na VPS**
+### B4 — Propostas pendentes sobrevivem à troca de cliente (Baixa) — corrigido e implantado na VPS (2026-10-21)
 
 - **Onde:** `EnergyRegistry.setMeterCustomer`.
 - **Problema (original):** ao trocar o cliente de um medidor, as propostas de firmware e de período pendentes continuavam valendo, e o novo cliente podia aprovar uma proposta feita no contexto do anterior.
 - **Correção aplicada:** trocar para um cliente **diferente** apaga as duas propostas pendentes, inclusive uma atualização de segurança, e emite o evento já existente `MeterProposalsCancelled` uma vez, só se havia alguma proposta. A primeira associação e a reatribuição ao mesmo cliente não cancelam nada. O firmware ativo e o período vigente não mudam.
 - **Atualização de segurança:** o cliente novo não herda o aviso dado ao anterior. A distribuidora precisa propor de novo, e o prazo de 7 dias recomeça. Trocas sucessivas de cliente podem adiar a aplicação, mas só o owner troca o cliente (`onlyOwner`), e o owner já pode cancelar qualquer proposta com `cancelMeterProposals` ou simplesmente não propor. A correção não cria poder novo. Risco residual aceito: a distribuidora controla a cadência das próprias atualizações de segurança.
 - **Testes:** 7 testes Foundry na seção "Troca de cliente cancela propostas pendentes (B4)" de `contracts/test/EnergyRegistry.t.sol`. Cobrem as duas propostas, só uma delas, evento único (contado com `vm.recordLogs`), cliente novo e antigo sem poder aprovar, proposta de segurança cancelada inaplicável mesmo após o prazo original, nova proposta com novo prazo, reatribuição ao mesmo cliente sem mudança e firmware/período preservados. Os 4 casos de cancelamento falhavam no código anterior.
-- **Compatibilidade:** ABI e layout de armazenamento inalterados. Isso **não** preserva o estado de um contrato implantado: a correção só vale num contrato novo, que começa vazio. Antes de reimplantar na VPS (junto com o B1), é obrigatório inventariar e arquivar o histórico de leituras, cobranças e pagamentos e registrar a decisão de reinício, com autorização explícita.
+- **Compatibilidade:** ABI e layout de armazenamento inalterados. Isso **não** preserva o estado de um contrato implantado: a correção só vale num contrato novo, que começa vazio. Foi para a VPS junto com o B1, na reimplantação de 2026-10-21 (§4).
 
 ### B5 — Mensagens internas devolvidas ao cliente HTTP (Baixa)
 
@@ -75,7 +75,7 @@ Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de
 - **Testes necessários:** testes que hoje assertam o texto das mensagens (`"sequence conflict"`, `"behind"` etc.) precisariam passar a checar o log ou um código de erro estável.
 - **Compatibilidade:** o ESP32 decide pelo status HTTP, não pelo texto; testes e o troubleshooting do README do Oracle citam as mensagens.
 
-### B6 — `deviceId` aceito no enrollment, mas recusado nas leituras (Baixa) — corrigido no código e validado por testes; implantação na VPS pendente do merge e do deploy
+### B6 — `deviceId` aceito no enrollment, mas recusado nas leituras (Baixa) — corrigido e implantado na VPS (2026-10-21)
 
 - **Onde:** `validation.ts` (`encodeDeviceId`) e `server.ts` (`getAuthenticatedDeviceId`), no Oracle; `registration.ts`, no Distributor.
 - **Problema (original):** o enrollment aceitava qualquer `deviceId` UTF-8 de até 32 bytes, mas o listener de leituras só aceita `[A-Za-z0-9._-]`, começando por letra ou dígito. Reproduzido com o Anvil: um medidor registrado como `-ESP-001` concluía o enrollment com 201, provisionando a chave, e nunca conseguiria enviar leituras.
@@ -103,13 +103,21 @@ Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de
 - **Testes necessários:** `pio run -e esp32dev_secureboot` em máquina com a chave; o CI não compila esse env.
 - **Compatibilidade:** afeta só o build com Secure Boot; o caminho continua no histórico do Git.
 
-### B9 — Log do OTA sem escape de caracteres de controle (Info) — corrigido no código e validado por testes; implantação na VPS pendente do merge e do deploy
+### B9 — Log do OTA sem escape de caracteres de controle (Info) — corrigido e implantado na VPS (2026-10-21)
 
 - **Onde:** `services/ota/server.py`, `log_message`.
 - **Problema (original):** a sobrescrita substituía o `log_message` da biblioteca padrão, que escapa caracteres de controle. Um cliente podia injetar sequências de terminal (ou uma linha falsa, com CR/LF) no log pelo caminho requisitado.
 - **Correção aplicada:** tabela própria `_CONTROL_ESCAPES` (`str.maketrans`) com as faixas C0, DEL e C1, aplicada a `fmt % args` antes da gravação. Os caracteres viram `\xNN`, o mesmo formato da biblioteca padrão, sem depender do atributo privado dela. O prefixo `[OTA]`, o formato da linha e o `\n` final continuam iguais.
 - **Testes:** em `test_server.py`, socket cru com ESC, NUL, DEL, `\x80` e `\x9f` no caminho (404 preservado, nenhum caractere literal no log) e chamada direta de `log_message` com CR/LF (uma única linha, CR/LF escapados). Os 3 casos falhavam no código anterior; os 4 testes existentes continuam passando.
 - **Compatibilidade:** rotas, códigos HTTP e protocolo não mudam.
+
+### B10 — Enrollment sempre recusado no Oracle em container (Média) — corrigido e implantado na VPS (2026-10-21)
+
+- **Onde:** `services/oracle/Dockerfile` (imagem `node:24-alpine`) e `src/enrollment-csr.ts`.
+- **Problema (original):** `verifyEnrollmentCsr` chama o binário `openssl req -verify`, que não existe na imagem. O `ENOENT` caía no mesmo `catch` de CSR inválido, e todo enrollment respondia 422 `tlsCsr signature or format is invalid`, sem consumir o token. Achado ao provisionar o ESP32-001 na VPS; o teste de bancada anterior (`docs/ota-remoto.md`) usou um Oracle rodando no host, que tem `openssl`.
+- **Correção aplicada:** `apk add --no-cache openssl` no estágio de runtime da imagem (PR #8). O `docker/README.md` passou a indicar `node dist/src/enrollment-cli.js` para gerar o token no container, já que a imagem não tem `tsx`.
+- **Validação:** `openssl version` dentro da imagem; na VPS, enrollment 201, certificado emitido, leitura 201 e `/device-config` 200.
+- **Pendente:** nenhum teste automatizado exercita o enrollment dentro da imagem Docker; o CI só constrói a imagem.
 
 ## 3. Outras observações (sem defeito funcional confirmado)
 
@@ -125,13 +133,15 @@ Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de
 - **Tipos:** `powerFactor` é `number` em `@tcc/types`, contrariando a regra de `bigint` para valores on-chain (o valor cabe com folga em `number`, de 0 a 1000).
 - **Lint do Foundry:** `forge build` emite avisos `block-timestamp` e `missing-events-access-control`. Os de timestamp são esperados (prazos e tolerância de relógio dependem do bloco). Os de controle de acesso são falso-positivos: as funções emitem `OracleAuthorized`/`OracleRevoked`/`CustomerAssigned`.
 
-## 4. Risco operacional atual
+## 4. Estado da VPS
 
-A `v0.20.0` mudou a interface pública do `EnergyRegistry` e foi integrada à `main` em 2026-10-20. Como `vps-decide.sh` não reimplanta um contrato que já tem bytecode, o deploy automático pode ter colocado Oracle e dApps novos apontando para o contrato antigo, que não tem as funções de OTA e consentimento. Não há registro no repositório de que a migração deliberada (`vps-up.sh --fresh`, com autorização) e a regravação do ESP32 da VPS tenham sido feitas. Confirme o estado da VPS antes de qualquer demonstração; a migração apaga o estado da chain e só deve ser feita com autorização.
+Em 2026-10-21, com autorização do autor, a chain da VPS foi recriada com `./docker/scripts/vps-up.sh --fresh` sobre o commit `3036935` (B1, B2, B4, B6 e B9). O histórico de demonstração anterior foi descartado sem arquivamento, e o Seed recriou o cenário de demonstração (medidores 1 a 3). O contrato ficou no mesmo endereço `0x934355951De44913941732BE0fA27a29edc9f749` (mesmo deployer, nonce 0 numa chain nova). O B10 entrou no deploy seguinte (`dcba441`), que manteve a chain.
+
+O ESP32-001 foi cadastrado pela primeira vez na VPS como **medidor 4** (o Seed ocupa 1 a 3), pelo dApp Distributor, com firmware 1.0.0 e sem cliente. O dispositivo teve a flash apagada e foi regravado com `METER_ID 4` e hosts/CAs da VPS em `secrets.h`, `tls_ca.h` e `tls_ota_ca.h` (ignorados pelo Git), e refez o enrollment completo. Verificado: chave pública on-chain, leitura `sequence = 1` aceita e `/device-config` com versão em execução e alvo 10000.
 
 ## 5. Ordem sugerida de correção
 
-1. B1 e B2 já foram corrigidos. O B3 foi aceito como está (atraso e reenvio, sem perda de dados), por decisão do autor.
-2. **B6 e B9** (validação e log; triviais).
-3. **B4** está corrigido no código; vai para a VPS na mesma reimplantação planejada que levar o B1.
-4. **B7** (firmware, com validação em bancada) e **B8** (build Secure Boot).
+1. B1, B2, B4, B6, B9 e B10 estão corrigidos e implantados. O B3 foi aceito como está (atraso e reenvio, sem perda de dados), por decisão do autor.
+2. **B5** (mensagens fixas por classe de erro no Oracle).
+3. **B8** (caminho da chave de Secure Boot fora do arquivo versionado).
+4. **B7** (firmware, com validação em bancada).
