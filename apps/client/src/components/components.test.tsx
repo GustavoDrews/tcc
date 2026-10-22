@@ -10,6 +10,7 @@ import { buildStatement, paymentUri } from "../bills/statement";
 import type { CustomerMeterView } from "../blockchain/registry";
 import { Bills } from "../pages/Bills";
 import { Consumption } from "../pages/Consumption";
+import { Home } from "../pages/Home";
 import { BillStatement } from "./BillStatement";
 
 afterEach(cleanup);
@@ -194,7 +195,19 @@ describe("Consumption (mensal)", () => {
     // Fevereiro é completo (base em janeiro): 130 Wh → março 520 Wh.
     expect(screen.getByText("Comparação com o mês anterior").parentElement?.textContent).toContain("+0,390 kWh (+300,0%)");
     const charts = screen.getAllByRole("img");
-    expect(charts[0].getAttribute("aria-label")).toContain("0,270 kWh");
+    // Série diária completa em texto (lista oculta ligada ao gráfico), não uma tabela alternativa.
+    const daily = document.getElementById(charts[0].getAttribute("aria-describedby")!)!;
+    expect(within(daily).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      expect.stringContaining("0,000 kWh"),
+      expect.stringContaining("0,270 kWh"),
+      expect.stringContaining("0,520 kWh")
+    ]);
+    expect(screen.queryByText("Ver dados em tabela")).toBeNull();
+    // A tabela de histórico mensal continua visível, um mês por linha (jan a mar).
+    const history = screen.getByRole("table", { name: "Histórico mensal de consumo" });
+    expect(within(history).getAllByRole("row").slice(1).map((row) => (row as HTMLTableRowElement).cells[0].textContent)).toEqual(
+      expect.arrayContaining(["março de 2026", "fevereiro de 2026", "janeiro de 2026"])
+    );
     expect(charts[1].getAttribute("aria-label")).toContain("jan de 26: 0,000 kWh");
     expect(charts[1].getAttribute("aria-label")).toContain("mar de 26: 0,520 kWh");
     expect(screen.getAllByText("Parcial: sem leitura antes do início do mês").length).toBeGreaterThan(0);
@@ -211,5 +224,37 @@ describe("Consumption (mensal)", () => {
     expect(screen.getByText("Nenhum medidor associado a esta carteira")).toBeTruthy();
     rerender(<Consumption meters={[meterView([])]} />);
     expect(screen.getByText("Ainda não há leituras deste medidor")).toBeTruthy();
+  });
+});
+
+describe("Início (cliente)", () => {
+  const wallet = { address: CUSTOMER, chainId: 31337 } as const;
+  const open = (id: bigint, amountWei: bigint, dueDate: bigint): Bill => ({ ...bill, id, amountWei, dueDate });
+  const renderHome = (bills: Bill[]) => render(
+    <Home
+      chainId={31337}
+      context={{ account: CUSTOMER, meters: [meter], bills, chainTimestamp: 0n }}
+      onNavigate={() => undefined}
+      onPay={() => undefined}
+      onStatement={() => undefined}
+      paying={false}
+      wallet={wallet}
+    />
+  );
+
+  it("destaca a próxima cobrança (a de vencimento mais próximo) e mostra o total em aberto separado", () => {
+    renderHome([open(5n, 3_000n, 4_000_000_300n), open(3n, 1_000n, 4_000_000_100n), open(4n, 2_000n, 4_000_000_200n), { ...bill, id: 1n, paid: true, paidAt: 5n }]);
+    const next = screen.getByRole("region", { name: "Próxima cobrança" });
+    expect(within(next).getByText(/Cobrança #3/)).toBeTruthy();
+    expect(next.querySelector(".hero-value")?.textContent).toBe("1.000 wei");
+    expect(within(next).getByText(/Total em aberto:/).textContent).toContain("6.000 wei em 3 cobranças");
+    expect(within(next).getByText(/Período de/).textContent).toContain("10/02/2026");
+  });
+
+  it("com uma única cobrança em aberto não apresenta um total duplicado", () => {
+    renderHome([open(3n, 1_000n, 4_000_000_100n)]);
+    const next = screen.getByRole("region", { name: "Próxima cobrança" });
+    expect(within(next).queryByText(/Total em aberto/)).toBeNull();
+    expect(within(next).getByText("Esta é a única cobrança em aberto.")).toBeTruthy();
   });
 });

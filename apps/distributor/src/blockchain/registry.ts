@@ -51,6 +51,26 @@ export type RegistryWrite =
       args: readonly [bigint, bigint, bigint, bigint];
     };
 
+/**
+ * Confere, antes de abrir o painel, que o RPC configurado está na rede esperada, que há contrato no endereço
+ * configurado e devolve o `owner()` atual. Quem autoriza de fato as escritas continua sendo o contrato (`onlyOwner`).
+ */
+export async function verifyAdminAccess(publicClient: PublicClient, config: BlockchainConfig): Promise<Address> {
+  const chainId = await publicClient.getChainId();
+  if (chainId !== config.chainId) {
+    throw new Error(`Serviço conectado à rede #${chainId}; esperada a rede #${config.chainId}.`);
+  }
+  const bytecode = await publicClient.getBytecode({ address: config.registryAddress });
+  if (!bytecode) {
+    throw new Error("Registro não encontrado no endereço configurado. Verifique a configuração do sistema.");
+  }
+  return (await publicClient.readContract({
+    address: config.registryAddress,
+    abi: energyRegistryAbi,
+    functionName: "owner"
+  })) as Address;
+}
+
 /** Lê o estado administrativo do contrato (owner, tarifa, medidores com propostas, cobranças, catálogo de firmware e horário do último bloco) para o painel. */
 export async function loadRegistrySnapshot(
   publicClient: PublicClient,

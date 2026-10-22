@@ -11,6 +11,8 @@
     "test:integration": "vitest run --mode integration"
   },
   "dependencies": {
+    "@fontsource-variable/exo-2": "^5.3.0",
+    "@fontsource-variable/nunito": "^5.3.0",
     "@tcc/abi": "file:../../packages/abi",
     "@tcc/config": "file:../../packages/config",
     "@tcc/types": "file:../../packages/types",

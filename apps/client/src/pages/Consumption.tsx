@@ -89,25 +89,28 @@ export function Consumption({ meters, nowMs = Date.now() }: { meters: Pick<Custo
         <Section><EmptyState icon={<Activity size={20} />} title="Ainda não há leituras deste medidor">O consumo mensal aparece após as primeiras leituras do medidor.</EmptyState></Section>
       ) : (
         <>
-          <Section title={`Mês atual · ${current ? monthLabel(current.key, true) : ""}`}>
-            <div className="metric-row">
+          <Section title={`Este mês · ${current ? monthLabel(current.key, true) : ""}`}>
+            <div className="month-summary">
               <Metric
                 hint={current && current.consumptionWh !== null ? monthNote(current) || undefined : "Nenhuma leitura registrada neste mês até agora"}
                 label="Consumo acumulado no mês"
+                size="hero"
                 value={current && current.consumptionWh !== null ? formatKwh(current.consumptionWh) : "—"}
               />
-              <Metric
-                hint={current?.baseline && current.closing ? `de ${formatDate(current.baseline.timestamp)} a ${formatDate(current.closing.timestamp)}` : undefined}
-                label="Período considerado"
-                value={current?.closing ? `${current.readings.length} leitura(s)` : "—"}
-              />
-              <Metric label="Última leitura disponível" value={lastReading ? formatDate(lastReading.timestamp) : "—"} hint={lastReading ? `Contador: ${formatKwh(lastReading.energyWh)}` : undefined} />
-              <Metric
-                hint={comparison ? `${monthLabel(comparison.previous.key, true)}: ${formatKwh(comparison.previous.consumptionWh ?? 0n)}` : "Requer dois meses completos com leitura"}
-                label="Comparação com o mês anterior"
-                tone={comparison && comparison.deltaWh > 0n ? "warning" : undefined}
-                value={comparison ? `${comparison.deltaWh >= 0n ? "+" : "−"}${formatKwh(comparison.deltaWh < 0n ? -comparison.deltaWh : comparison.deltaWh)}${comparison.deltaPermille !== null ? ` (${formatPermille(comparison.deltaPermille)})` : ""}` : "—"}
-              />
+              <div className="month-facts">
+                <Metric
+                  hint={comparison ? `${monthLabel(comparison.previous.key, true)}: ${formatKwh(comparison.previous.consumptionWh ?? 0n)}` : "Requer dois meses completos com leitura"}
+                  label="Comparação com o mês anterior"
+                  tone={comparison && comparison.deltaWh > 0n ? "warning" : undefined}
+                  value={comparison ? `${comparison.deltaWh >= 0n ? "+" : "−"}${formatKwh(comparison.deltaWh < 0n ? -comparison.deltaWh : comparison.deltaWh)}${comparison.deltaPermille !== null ? ` (${formatPermille(comparison.deltaPermille)})` : ""}` : "—"}
+                />
+                <Metric
+                  hint={current?.baseline && current.closing ? `de ${formatDate(current.baseline.timestamp)} a ${formatDate(current.closing.timestamp)}` : undefined}
+                  label="Período considerado"
+                  value={current?.closing ? `${current.readings.length} leitura(s)` : "—"}
+                />
+                <Metric label="Última leitura disponível" value={lastReading ? formatDate(lastReading.timestamp) : "—"} hint={lastReading ? `Contador: ${formatKwh(lastReading.energyWh)}` : undefined} />
+              </div>
             </div>
             {points.length > 1 ? (
               <StepLineChart
@@ -128,34 +131,42 @@ export function Consumption({ meters, nowMs = Date.now() }: { meters: Pick<Custo
           </Section>
 
           <Section description="Meses sem leitura aparecem como lacuna; o consumo do intervalo é contado no mês da leitura seguinte." title="Histórico mensal">
-            <BarChart
-              data={recent.map((month) => ({
-                key: month.id,
-                label: monthLabel(month.key),
-                value: month.consumptionWh === null ? null : toKwhNumber(month.consumptionWh),
-                display: month.consumptionWh === null ? "" : formatKwh(month.consumptionWh),
-                note: monthNote(month) || (peak?.id === month.id ? "pico" : undefined)
-              }))}
-              highlightKey={peak?.id}
-              legend={peak?.consumptionWh != null ? `Pico: ${monthLabel(peak.key, true)} com ${formatKwh(peak.consumptionWh)}.` : undefined}
-              title="Consumo por mês"
-              unit="kWh"
-            />
-            <div className="ui-table-scroll">
-              <table className="ui-table history-table">
-                <thead><tr><th>Mês</th><th className="ui-align-end">Consumo</th><th className="ui-col-low">Base</th><th className="ui-col-low">Fechamento</th><th>Observação</th></tr></thead>
-                <tbody>
-                  {history.slice().reverse().map((month) => (
-                    <tr key={month.id}>
-                      <td>{monthLabel(month.key, true)}</td>
-                      <td className="ui-align-end">{month.consumptionWh === null ? "—" : formatKwh(month.consumptionWh)}</td>
-                      <td className="ui-col-low">{month.baseline ? `${formatKwh(month.baseline.energyWh)} · ${formatDay(month.baseline.timestamp)}` : "—"}</td>
-                      <td className="ui-col-low">{month.closing ? `${formatKwh(month.closing.energyWh)} · ${formatDay(month.closing.timestamp)}` : "—"}</td>
-                      <td className="ui-muted">{monthNote(month) || (peak?.id === month.id ? "Pico do período" : "")}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="history-layout">
+              <div>
+                <BarChart
+                  data={recent.map((month) => ({
+                    key: month.id,
+                    label: monthLabel(month.key),
+                    value: month.consumptionWh === null ? null : toKwhNumber(month.consumptionWh),
+                    display: month.consumptionWh === null ? "" : formatKwh(month.consumptionWh),
+                    note: monthNote(month) || (peak?.id === month.id ? "pico" : undefined)
+                  }))}
+                  highlightKey={peak?.id}
+                  legend={peak?.consumptionWh != null ? `Pico: ${monthLabel(peak.key, true)} com ${formatKwh(peak.consumptionWh)}.` : undefined}
+                  title="Consumo por mês"
+                  unit="kWh"
+                />
+              </div>
+              <div>
+                <h3 className="subheading">Detalhe por mês</h3>
+                <div className="ui-table-scroll">
+                  <table className="ui-table history-table">
+                    <caption className="ui-visually-hidden">Histórico mensal de consumo</caption>
+                    <thead><tr><th>Mês</th><th className="ui-align-end">Consumo</th><th className="ui-col-low">Base</th><th className="ui-col-low">Fechamento</th><th>Observação</th></tr></thead>
+                    <tbody>
+                      {history.slice().reverse().map((month) => (
+                        <tr key={month.id}>
+                          <td>{monthLabel(month.key, true)}</td>
+                          <td className="ui-align-end">{month.consumptionWh === null ? "—" : formatKwh(month.consumptionWh)}</td>
+                          <td className="ui-col-low">{month.baseline ? `${formatKwh(month.baseline.energyWh)} · ${formatDay(month.baseline.timestamp)}` : "—"}</td>
+                          <td className="ui-col-low">{month.closing ? `${formatKwh(month.closing.energyWh)} · ${formatDay(month.closing.timestamp)}` : "—"}</td>
+                          <td className="ui-muted">{monthNote(month) || (peak?.id === month.id ? "Pico do período" : "")}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
           </Section>
         </>

@@ -99,6 +99,12 @@ export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose
     if (Object.keys(found).length === 0) setCurrent(current + 1);
   }
 
+  // Só navega para etapas que existem neste fluxo; o rascunho é mantido.
+  function goTo(target: WizardStep) {
+    const index = steps.indexOf(target);
+    if (index >= 0) setCurrent(index);
+  }
+
   function update<K extends keyof RegistrationDraft>(key: K, value: string) {
     setDraft((previous) => ({ ...previous, [key]: value }));
     if (errors[key]) setErrors((previous) => ({ ...previous, [key]: undefined }));
@@ -253,18 +259,31 @@ export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose
 
       {!progress && step === "review" && (
         <div className="review">
-          <KeyValueList
-            items={[
-              ...(resume
-                ? [{ label: "Medidor", value: `#${resume.meter.id}` }]
-                : [
-                    { label: "ID do dispositivo", value: draft.deviceId.trim(), mono: true },
-                    { label: "Identidade", value: draft.deviceIdentity.trim(), mono: true }
-                  ]),
-              { label: "Firmware", value: selectedFirmware ? `${formatFirmwareVersion(selectedFirmware.version)} (nível de segurança ${selectedFirmware.securityVersion})` : "—" },
-              { label: "Cliente", value: draft.customer.trim() ? formatAddress(draft.customer.trim()) : "Não associado" }
-            ]}
-          />
+          <div className="review-groups">
+            {resume ? (
+              // Retomada: a identificação já está on-chain e não faz parte do fluxo, então não é editável.
+              <ReviewGroup items={[{ label: "Medidor", value: `#${resume.meter.id}` }]} title="Medidor" />
+            ) : (
+              <ReviewGroup
+                items={[
+                  { label: "ID do dispositivo", value: draft.deviceId.trim(), mono: true },
+                  { label: "Identidade", value: draft.deviceIdentity.trim(), mono: true }
+                ]}
+                onEdit={() => goTo("identification")}
+                title={stepTitles.identification}
+              />
+            )}
+            <ReviewGroup
+              items={[{ label: "Versão", value: selectedFirmware ? `${formatFirmwareVersion(selectedFirmware.version)} (nível de segurança ${selectedFirmware.securityVersion})` : "—" }]}
+              onEdit={() => goTo("firmware")}
+              title={stepTitles.firmware}
+            />
+            <ReviewGroup
+              items={[{ label: "Carteira", value: draft.customer.trim() ? formatAddress(draft.customer.trim()) : "Não associado" }]}
+              onEdit={() => goTo("customer")}
+              title={stepTitles.customer}
+            />
+          </div>
           <h3 className="subheading">Aprovações que serão solicitadas à carteira</h3>
           <ol className="tx-plan">
             {!resume && <li>{stepLabels.register}</li>}
@@ -300,6 +319,18 @@ export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose
         </div>
       )}
     </Dialog>
+  );
+}
+
+function ReviewGroup({ title, items, onEdit }: { title: string; items: Array<{ label: string; value: string; mono?: boolean }>; onEdit?: () => void }) {
+  return (
+    <section className="review-group">
+      <div className="review-group-head">
+        <h3>{title}</h3>
+        {onEdit && <button aria-label={`Editar ${title.toLowerCase()}`} className="ui-link-button" onClick={onEdit} type="button">Editar</button>}
+      </div>
+      <KeyValueList items={items} />
+    </section>
   );
 }
 

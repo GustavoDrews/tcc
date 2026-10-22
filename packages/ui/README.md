@@ -2,9 +2,11 @@
 
 Design system compartilhado pelos dApps `apps/client` e `apps/distributor`.
 
-- `src/styles.css`: tokens (verde-floresta/esmeralda, neutros, cores semânticas, tipografia, foco visível) e estilos dos componentes. Cada app importa `@tcc/ui/styles.css` e define o próprio shell (sidebar escura na distribuidora, navegação superior no cliente).
+- `src/styles.css`: tokens (verde-floresta/esmeralda, neutros, cores semânticas, tipografia, foco visível) e estilos dos componentes. Cada app importa `@tcc/ui/styles.css` e define o próprio shell (sidebar clara na distribuidora, navegação superior no cliente, que vira barra inferior no celular).
 - Componentes: `Button`, `Badge`, `Notice`, `EmptyState`, `Metric`, `PageHeader`, `Section`, `Field`, `Stepper`, `KeyValueList`, `Dialog` (portal, foco preso, Esc), `DataTable` (busca, filtro, ordenação com `bigint`, paginação, seleção) e `TxStatus` (estados de transação; só `confirmed` indica sucesso).
-- Gráficos SVG próprios (`BarChart`, `StepLineChart`), com rótulo acessível e tabela alternativa. O valor numérico é usado só na geometria; o texto exibido vem formatado a partir de `bigint`.
+- Gráficos SVG próprios (`BarChart`, `StepLineChart`). Não há alternância para tabela: o `BarChart` resume os valores no `aria-label`, e o `StepLineChart` descreve a série completa em uma lista oculta ligada por `aria-describedby`. Ambos rotulam visualmente o ponto em destaque (pico ou última leitura). O valor numérico é usado só na geometria; o texto exibido vem formatado a partir de `bigint`.
+- `Quantity` mostra um valor já formatado com a unidade menor e em cinza (`184,000 kWh`); os gráficos acompanham a largura real do contêiner (`ResizeObserver`), sem faixas vazias nas laterais.
+- `Metric` aceita `size="hero"` para o número que responde à pergunta principal da tela; `Stepper` marca etapas concluídas com ícone e texto acessível, não só cor.
 - `format.ts`: datas no fuso `America/Sao_Paulo`, mili-unidades → unidade com 3 casas (`formatMilli`, `formatKwh`) e `formatValue`, que exibe wei abaixo de 10^12 wei e ETH acima.
 
 Sem `node_modules` próprio: as dependências pares (`react`, `react-dom`, `lucide-react`, `viem`) são resolvidas pelo app. Os testes (`src/**/*.test.ts[x]`) rodam no `npm test` de cada app.
@@ -49,4 +51,31 @@ Sem `node_modules` próprio: as dependências pares (`react`, `react-dom`, `luci
 
 - **Tamanho mínimo:** 16 px (favicon). Mantenha ao redor do símbolo uma margem de pelo menos 1/4 do seu tamanho.
 - **Favicon:** `apps/<app>/public/favicon.svg` repete o desenho de `LumenMark` (mesmo `LUMEN_BOLT_PATH` e cores); ao alterar o símbolo, atualize os três arquivos.
-- **Paleta e tipografia:** tokens de `src/styles.css` (forest/emerald/mint, Inter); a marca não introduz cores novas.
+- **Paleta:** tokens de `src/styles.css` (forest/emerald/mint); a marca não introduz cores novas.
+
+## Tema claro/escuro
+
+- `ThemeToggle` (ícone de lâmpada, `lucide-react`): alterna `data-theme="light" | "dark"` no `<html>` e salva em `localStorage` (`THEME_STORAGE_KEY = "lumen-theme"`, `src/theme.ts`). Sem preferência salva (ou com armazenamento bloqueado), o tema é o claro. O rótulo e o `title` dizem a ação disponível ("Ativar tema escuro"/"Ativar tema claro").
+- Cada `apps/*/index.html` tem um script inline que aplica a preferência antes da primeira pintura (mesma chave), para não piscar o tema errado. `src/theme.test.tsx` executa esse script e confere a chave.
+- O tema escuro redefine a paleta (neutros, verdes e cores semânticas) dentro de `@media screen`, então os componentes seguem os mesmos papéis (`--bg`, `--surface`, `--ink`, `--accent`, `--on-accent`, `--focus-ring`…). Na impressão vale sempre o tema claro (segunda via/recibo).
+- Telas de entrada (`.ui-entry`): campo de cor da marca (`--brand-field`, fixo nos dois temas) à esquerda e a ação à direita.
+
+## Ícones
+
+`lucide-react`, traço 1,75, 18 px na navegação. Destinos: Início `House`, Visão geral `LayoutDashboard`, Consumo `ChartColumn`, Cobranças `ReceiptText`, Medidor(es) `Gauge`, Atualizações `CloudDownload`, Dispositivos `Fingerprint` (identidade/chaves), Firmware `CircuitBoard`, tema `Lightbulb`/`LightbulbOff`, carteira `Wallet`, troca de conta `ArrowLeftRight`. O item atual do menu é marcado por traço, peso e cor, não só por cor.
+
+## Tipografia
+
+Inspirada no sistema tipográfico do Sicredi (pares de fonte e hierarquia), sem logotipo nem elementos visuais exclusivos dessa marca.
+
+| Token | Fonte | Uso |
+|---|---|---|
+| `--font-display` | Exo 2 (variável) | títulos de página e seção, números de destaque, marca |
+| `--font-ui` | Nunito (variável) | texto corrido, navegação, botões, formulários, tabelas |
+| `--font-system` | Calibri, Arial, sans-serif | fallback; Calibri e Arial podem não existir no Linux, por isso termina em `sans-serif` |
+| `--font-legal` | igual a `--font-ui` | textos legais. Monitor Con Pro não é usada: não há arquivo nem licença de distribuição no projeto |
+| `--font-mono` | monoespaçada do sistema | apenas endereços, hashes e IDs |
+
+- **Carga:** `@fontsource-variable/exo-2` e `@fontsource-variable/nunito` (licença OFL-1.1) são dependências de cada app e importadas no `main.tsx`, porque `@tcc/ui` não tem `node_modules` próprio. Os arquivos são servidos pelo próprio app (sem CDN). Os `@font-face` usam `unicode-range`, então o navegador baixa só os subconjuntos usados (latin/latin-ext cobrem a acentuação do português). `font-display: swap`.
+- **Pesos:** eixo `wght` variável; o projeto usa 400–700. Itálico não é importado (sem uso; `font-synthesis: none` impede itálico falso).
+- **Algarismos:** as duas fontes têm algarismos tabulares (`font-variant-numeric: tabular-nums`), verificado no Chromium: em Exo 2, "1111" e "0000" medem igual só com `tnum`; em Nunito, os algarismos já têm largura fixa.

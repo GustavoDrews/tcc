@@ -149,6 +149,59 @@ describe("MeterWizard", () => {
   });
 });
 
+describe("MeterWizard: navegação entre etapas", () => {
+  it("Voltar preserva os dados já preenchidos em cada etapa", async () => {
+    const user = userEvent.setup();
+    render(<MeterWizard actions={actionsWith().actions} disabled={false} onClose={() => undefined} open resume={null} snapshot={snapshotWith()} />);
+    await fillIdentification(user);
+    await user.click(screen.getByRole("radio", { name: /v0\.0\.1/ }));
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    await user.type(screen.getByLabelText(/Carteira do cliente/), CUSTOMER);
+    await user.click(screen.getByRole("button", { name: "Voltar" }));
+    expect((screen.getByRole("radio", { name: /v0\.0\.1/ }) as HTMLInputElement).checked).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Voltar" }));
+    expect((screen.getByLabelText(/ID do dispositivo/) as HTMLInputElement).value).toBe("DEV-NEW");
+    expect((screen.getByLabelText(/Identidade do dispositivo/) as HTMLInputElement).value).toBe("identity-new");
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    expect((screen.getByLabelText(/Carteira do cliente/) as HTMLInputElement).value).toBe(CUSTOMER);
+    // Etapas anteriores aparecem como concluídas por texto, não só por cor.
+    expect(screen.getByRole("list", { name: "Etapas" }).textContent).toContain("Identificação (concluída)");
+  });
+
+  it("Editar na revisão volta à etapa com os dados e não envia nada", async () => {
+    const user = userEvent.setup();
+    const { actions, calls } = actionsWith();
+    render(<MeterWizard actions={actions} disabled={false} onClose={() => undefined} open resume={null} snapshot={snapshotWith()} />);
+    await fillIdentification(user);
+    await user.click(screen.getByRole("radio", { name: /v0\.0\.1/ }));
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    await user.click(screen.getByRole("button", { name: "Editar identificação" }));
+    expect((screen.getByLabelText(/ID do dispositivo/) as HTMLInputElement).value).toBe("DEV-NEW");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("retomada nunca permite editar a identificação de um medidor já cadastrado", async () => {
+    const user = userEvent.setup();
+    const { actions } = actionsWith();
+    const pending = meterView({ id: 7n, firmware: null, provisioned: false });
+    render(<MeterWizard actions={actions} disabled={false} onClose={() => undefined} open resume={pending} snapshot={snapshotWith({ meters: [pending] })} />);
+    expect(screen.getByRole("list", { name: "Etapas" }).textContent).not.toContain("Identificação");
+    await user.click(screen.getByRole("radio", { name: /v0\.0\.1/ }));
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.getByText("#7")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Editar identificação" })).toBeNull();
+    expect(screen.queryByLabelText(/ID do dispositivo/)).toBeNull();
+    // Firmware é a primeira etapa da retomada: antes dela não há etapa de identificação para onde voltar.
+    await user.click(screen.getByRole("button", { name: "Editar firmware" }));
+    expect(screen.queryByLabelText(/ID do dispositivo/)).toBeNull();
+    expect((screen.getByRole("radio", { name: /v0\.0\.1/ }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole("button", { name: "Cancelar" })).toBeTruthy();
+  });
+});
+
 describe("status operacional nas telas", () => {
   it("medidor sem firmware aparece como pendente e com ação Concluir configuração, nunca operacional", () => {
     const meters = [

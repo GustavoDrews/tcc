@@ -67,7 +67,7 @@ O seed cria 3 medidores (clientes A, B, C), leituras mensais com consumo residen
 6. Configurar MetaMask: rede "Anvil local", RPC `http://127.0.0.1:8545`, Chain ID `31337`, moeda `ETH`.
 7. Importar conta de teste: na MetaMask, importe a conta 0 pela private key pública de desenvolvimento exibida pelo próprio Anvil na inicialização (nunca em arquivos do repositório). Para o teste de cliente, importe a conta 1 (Cliente A).
 8. Abrir `http://localhost:5173` ao executar Vite diretamente; no Compose local, usar `http://127.0.0.1:5174`. No ambiente de demonstração, usar a URL configurada para a aplicação.
-9. Navegar: Dashboard (3 medidores ativos, cobranças pendentes, total pendente 80500 wei), Medidores, Consumo (130/270/180/250 Wh), Cobranças e Dispositivos. Com a conta de Cliente A, o app indica carteira diferente do owner e bloqueia ações administrativas; o contrato também as rejeitaria.
+9. Navegar: Dashboard (3 medidores ativos, cobranças pendentes, total pendente 80500 wei), Medidores, Consumo (130/270/180/250 Wh), Cobranças e Dispositivos. Com a conta de Cliente A, o app mostra a tela de acesso não autorizado e não abre o painel; o contrato também rejeitaria as escritas.
 
 ## Iniciar e conectar carteira
 
@@ -84,7 +84,15 @@ Adicione a rede à carteira:
 - Chain ID: `31337`
 - Moeda: `ETH`
 
-Conecte a conta que implantou o contrato para habilitar as ações administrativas. O app identifica o `owner` on-chain e não troca a rede automaticamente. Para outra rede ou conta, a interface informa o estado e bloqueia transações administrativas.
+Conecte a conta que implantou o contrato. **Nada do painel administrativo é exibido nem carregado antes da verificação de acesso** (`src/blockchain/access.ts`, `src/components/AccessGate.tsx`):
+
+1. Sem carteira: só a identificação do portal e "Conectar carteira".
+2. Com carteira: confere a rede da carteira (`31337`), a rede do RPC configurado, se há contrato no endereço configurado e se `owner()` é a conta conectada (`verifyAdminAccess` em `src/blockchain/registry.ts`).
+3. Só então o snapshot é carregado e o painel aparece. Conta sem permissão vê "Esta carteira não é a administradora do registro", com "Trocar conta", e o endereço do owner não é exibido.
+
+Trocar de conta ou de rede, ou desconectar, fecha o painel na hora e descarta verificações e snapshots em andamento: cada resposta é amarrada à conta + rede que a pediu, e respostas atrasadas são ignoradas. Uma operação ainda não enviada é marcada como interrompida; uma transação já enviada (com hash) continua acompanhada até o recibo, inclusive fora do painel.
+
+O controle é de interface: os dados on-chain continuam públicos pelo RPC, e quem autoriza cada escrita é o contrato (`onlyOwner`). O app não troca a rede automaticamente.
 
 ## Funcionalidades
 
@@ -114,6 +122,7 @@ npm run build
 `npm test` roda só os unitários: lógica de domínio (`src/**/*.test.ts`), componentes com Testing Library + jsdom (`*.test.tsx`) e os testes de `packages/ui`.
 
 A integração (`*.integration.test.ts`) precisa de um Anvil próprio (não o da stack) com Deploy + Seed e de `forge build` em `contracts/`:
+- `src/App.test.tsx` (unitário, carteira e registro simulados) cobre o acesso: sem carteira, rede errada, conta sem permissão, erro de verificação, troca e desconexão, respostas atrasadas de `owner()` e do snapshot, e transações enviadas ou interrompidas durante a troca de conta. `src/blockchain/access.test.ts` cobre a máquina de estados e `verifyAdminAccess`.
 - `src/blockchain/anvil.integration.test.ts` usa o cenário do Seed (consulta, criação de cobrança, rejeição de carteira sem permissão). Ela cria uma cobrança, então refaça o seed depois.
 - `src/meters/firmware.integration.test.ts` e `src/billing/batch.integration.test.ts` implantam **o próprio** `EnergyRegistry` (`src/test/anvil.ts`, a partir de `contracts/out`) e cobrem catálogo de firmware, cadastro com falha parcial e retomada, lote com falha isolada, repetição sem duplicar e transação revertida com hash.
 - `src/billing/quote.integration.test.tsx` também implanta o próprio contrato e usa um provedor de cotação HTTP local (`src/test/quoteServer.ts`, sem Internet): conversão na tabela e no lote, troca de cotação sem alterar a chain e lote criado com o provedor fora do ar.
