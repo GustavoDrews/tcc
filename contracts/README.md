@@ -191,8 +191,8 @@ setMeterReportInterval(uint256 meterId, uint256 intervalSeconds) // owner
 reportRunningFirmware(uint256 meterId, uint256 version)          // Oracle
 proposeMeterFirmware(uint256 meterId, uint256 version)            // owner, medidor com cliente
 proposeMeterReportInterval(uint256 meterId, uint256 intervalSeconds) // owner, medidor com cliente
-approveMeterFirmware / rejectMeterFirmware(uint256 meterId)       // cliente do medidor
-approveMeterReportInterval / rejectMeterReportInterval(uint256 meterId) // cliente do medidor
+approveMeterFirmware / rejectMeterFirmware(uint256 meterId, uint256 version)                  // cliente do medidor
+approveMeterReportInterval / rejectMeterReportInterval(uint256 meterId, uint256 intervalSeconds) // cliente do medidor
 enforceMeterFirmware(uint256 meterId)                             // qualquer conta, só segurança após o aviso
 cancelMeterProposals(uint256 meterId)                             // owner
 getFirmware(uint256 version)

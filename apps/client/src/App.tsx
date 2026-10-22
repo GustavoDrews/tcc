@@ -226,7 +226,7 @@ export default function App() {
     }
   }
 
-  async function decide(decision: MeterDecision, meterId: bigint) {
+  async function decide(decision: MeterDecision, meterId: bigint, proposed: bigint) {
     const owner = walletRef.current;
     const provider = window.ethereum;
     if (isTransactionInFlight(transaction)) return;
@@ -240,7 +240,7 @@ export default function App() {
     setTransaction({ phase: "preparing" });
     let submittedHash: Hash | undefined;
     try {
-      const hash = await submitMeterDecision(publicClient, config, owner.address, provider, decision, meterId, (phase) => {
+      const hash = await submitMeterDecision(publicClient, config, owner.address, provider, decision, meterId, proposed, (phase) => {
         if (phase.phase !== "awaiting-wallet") submittedHash = phase.hash;
         if (stillOwner()) setTransaction(phase);
       });
@@ -390,7 +390,7 @@ export default function App() {
             )}
             {page === "meter" && <MyMeters meters={visibleContext.meters} />}
             {page === "updates" && (
-              <Updates busy={paying} loadHistory={loadHistory} meters={visibleContext.meters} now={visibleContext.chainTimestamp} onDecide={(decision, meterId) => void decide(decision, meterId)} />
+              <Updates busy={paying} loadHistory={loadHistory} meters={visibleContext.meters} now={visibleContext.chainTimestamp} onDecide={(decision, meterId, proposed) => void decide(decision, meterId, proposed)} />
             )}
           </>
         )}

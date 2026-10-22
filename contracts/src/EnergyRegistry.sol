@@ -108,6 +108,8 @@ contract EnergyRegistry {
     error NoticePeriodNotElapsed();
     /// @notice A versão proposta já é a ativa no medidor.
     error FirmwareAlreadyActive();
+    /// @notice A proposta pendente não é a que o cliente decidiu (foi substituída depois que ele a viu).
+    error ProposalChanged();
 
     /// @notice Estado de um medidor e de sua identidade de dispositivo.
     /// @dev `lastSequence`, `lastTimestamp` e `lastEnergyWh` guardam a última leitura aceita e sustentam as
@@ -667,20 +669,22 @@ contract EnergyRegistry {
     }
 
     /// @notice O cliente do medidor aprova a proposta de firmware pendente, que passa a valer imediatamente.
-    function approveMeterFirmware(uint256 meterId) external {
+    /// @param version Versão que o cliente viu e aprova; reverte com `ProposalChanged` se a proposta foi substituída.
+    function approveMeterFirmware(uint256 meterId, uint256 version) external {
         _onlyMeterCustomer(meterId);
-        uint256 version = _pendingFirmware(meterId).version;
+        if (_pendingFirmware(meterId).version != version) revert ProposalChanged();
         delete firmwareProposals[meterId];
         _applyFirmware(meterId, version);
         emit FirmwareUpdateApproved(meterId, version, msg.sender);
     }
 
     /// @notice O cliente do medidor recusa a proposta de firmware pendente. Atualizações de segurança não podem ser recusadas.
-    function rejectMeterFirmware(uint256 meterId) external {
+    /// @param version Versão que o cliente viu e recusa; reverte com `ProposalChanged` se a proposta foi substituída.
+    function rejectMeterFirmware(uint256 meterId, uint256 version) external {
         _onlyMeterCustomer(meterId);
         FirmwareProposal storage proposal = _pendingFirmware(meterId);
+        if (proposal.version != version) revert ProposalChanged();
         if (proposal.enforceableAt != 0) revert SecurityUpdateMandatory();
-        uint256 version = proposal.version;
         delete firmwareProposals[meterId];
         emit FirmwareUpdateRejected(meterId, version, msg.sender);
     }
@@ -727,18 +731,20 @@ contract EnergyRegistry {
     }
 
     /// @notice O cliente do medidor aprova a proposta de período pendente, que passa a valer imediatamente.
-    function approveMeterReportInterval(uint256 meterId) external {
+    /// @param intervalSeconds Período que o cliente viu e aprova; reverte com `ProposalChanged` se a proposta mudou.
+    function approveMeterReportInterval(uint256 meterId, uint256 intervalSeconds) external {
         _onlyMeterCustomer(meterId);
-        uint256 intervalSeconds = _pendingInterval(meterId).intervalSeconds;
+        if (_pendingInterval(meterId).intervalSeconds != intervalSeconds) revert ProposalChanged();
         delete intervalProposals[meterId];
         _applyReportInterval(meterId, intervalSeconds);
         emit ReportIntervalApproved(meterId, intervalSeconds, msg.sender);
     }
 
     /// @notice O cliente do medidor recusa a proposta de período pendente.
-    function rejectMeterReportInterval(uint256 meterId) external {
+    /// @param intervalSeconds Período que o cliente viu e recusa; reverte com `ProposalChanged` se a proposta mudou.
+    function rejectMeterReportInterval(uint256 meterId, uint256 intervalSeconds) external {
         _onlyMeterCustomer(meterId);
-        uint256 intervalSeconds = _pendingInterval(meterId).intervalSeconds;
+        if (_pendingInterval(meterId).intervalSeconds != intervalSeconds) revert ProposalChanged();
         delete intervalProposals[meterId];
         emit ReportIntervalRejected(meterId, intervalSeconds, msg.sender);
     }
