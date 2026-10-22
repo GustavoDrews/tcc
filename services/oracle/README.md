@@ -253,7 +253,7 @@ Falha de RPC ou de rede ao ler o medidor (`getMeter`/`meterForDeviceId`) respond
 | `POST /enrollment` (HTTPS, `ORACLE_ENROLLMENT_PORT`) | 201 `provisioned: true` | 400 sem TLS, 401 token inválido/expirado/usado, 409 chave diferente já provisionada, 422 validação ou medidor inexistente, 502 em falha de RPC |
 | Qualquer outra rota ou método | — | 404 |
 
-Toda resposta de erro tem o formato `{"success": false, "error": "<mensagem>"}`; as mensagens ficam em inglês porque são asseridas pelos testes e citadas neste guia.
+Toda resposta de erro tem o formato `{"success": false, "error": "<mensagem>"}`; as mensagens ficam em inglês porque são asseridas pelos testes e citadas neste guia. Erros de validação e rejeições 4xx trazem a mensagem própria do Oracle; falhas 5xx (exceto o 504 de confirmação) e erros inesperados respondem com texto fixo (`blockchain unavailable, retry later`, `internal Oracle error`, `unexpected request error`), e o detalhe (por exemplo, a mensagem do viem com a URL do RPC) fica só no log `[Oracle] Request failed: …`.
 Enquanto uma transação enviada ainda está pendente, um reenvio da mesma leitura espera por essa transação em vez de transmitir outra (por processo, melhor esforço; a correção vem da releitura on-chain). Protocolo completo: [`docs/protocol/esp32-oracle.md`](../../docs/protocol/esp32-oracle.md#respostas-do-oracle-e-reenvio).
 
 O timestamp precisa ser maior que o timestamp anterior do medidor e no máximo cinco minutos adiante do timestamp da chain. `powerFactor` precisa estar entre 0 e 1000.

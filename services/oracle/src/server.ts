@@ -34,7 +34,7 @@ const maxBodyBytes = 32 * 1024;
 const deviceLocks = new Map<string, Promise<void>>();
 
 /** Erro do enrollment com código HTTP próprio (400 sem HTTPS, 401 token inválido, 409 já provisionado). */
-class EnrollmentError extends Error {
+export class EnrollmentError extends Error {
     constructor(message: string, public readonly statusCode: number) {
         super(message);
         this.name = "EnrollmentError";
@@ -49,7 +49,7 @@ class EnrollmentError extends Error {
  * - `enrollment`: `POST /enrollment` sobre HTTPS sem certificado de cliente (bootstrap com token).
  *
  * Mapeamento de erros: `ValidationError` → 422, `EnrollmentError`/`BlockchainError` → código próprio, demais → 400.
- * A mensagem do erro volta no corpo (ver `docs/seguranca.md` sobre exposição de detalhes do RPC).
+ * O corpo leva só a mensagem pública (`publicErrorMessage`); o detalhe completo fica no log do servidor.
  */
 export function createOracleHandler(config: OracleConfig, route: "readings" | "enrollment" = "readings"): RequestListener {
     const blockchain = createBlockchain(config);
@@ -133,12 +133,26 @@ export function createOracleHandler(config: OracleConfig, route: "readings" | "e
             const status = error instanceof EnrollmentError ? error.statusCode
                 : error instanceof ValidationError ? 422
                     : error instanceof BlockchainError ? error.statusCode : 400;
-            const message = error instanceof Error ? error.message : "Unexpected request error";
-            const body: ErrorResponse = { success: false, error: message };
+            const body: ErrorResponse = { success: false, error: publicErrorMessage(error, status) };
             sendJson(response, status, body);
-            console.error(`[Oracle] Request failed: ${message}`);
+            console.error(`[Oracle] Request failed: ${error instanceof Error ? error.message : String(error)}`);
         }
     };
+}
+
+/**
+ * Mensagem devolvida ao cliente HTTP (B5). Erros de validação, enrollment e rejeições 4xx da blockchain têm texto
+ * fixo, escrito pelo próprio Oracle, e são devolvidos como estão. Falhas 5xx e erros inesperados podem carregar
+ * texto do viem (URL do RPC, chave de API embutida nela) ou caminhos de arquivo, então viram uma mensagem fixa.
+ * O 504 é exceção: o texto só traz o hash público da transação e a instrução de reenviar a mesma leitura.
+ */
+export function publicErrorMessage(error: unknown, status: number): string {
+    if (error instanceof ValidationError || error instanceof EnrollmentError) return error.message;
+    if (error instanceof BlockchainError) {
+        if (status < 500 || status === 504) return error.message;
+        return status === 502 ? "blockchain unavailable, retry later" : "internal Oracle error";
+    }
+    return "unexpected request error";
 }
 
 /**
