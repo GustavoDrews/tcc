@@ -29,7 +29,8 @@ const bill: Bill = {
   dueDate: 1_000n,
   paid: false,
   createdAt: 350n,
-  paidAt: 0n
+  paidAt: 0n,
+  cancelled: false
 };
 
 describe("buildStatement", () => {

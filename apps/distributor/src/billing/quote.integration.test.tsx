@@ -69,7 +69,7 @@ describe("Distribuidora: equivalente em R$ sobre cobranças reais no Anvil, com 
     const before = { block: await publicClient.getBlockNumber(), bill: await read("getBill", [bill.id]) as Bill };
     expect(before.bill.amountWei).toBe(100n * TARIFF);
     render(withQuote(
-      <Bills actions={actions} bills={snapshot.bills} disabled={false} meters={snapshot.meters} onCreateBill={vi.fn()} onSetTariff={vi.fn()} snapshot={snapshot} tariffWeiPerWh={snapshot.tariffWeiPerWh} />
+      <Bills actions={actions} bills={snapshot.bills} disabled={false} meters={snapshot.meters} onCreateBill={vi.fn()} onCancelBill={vi.fn()} onSetTariff={vi.fn()} snapshot={snapshot} tariffWeiPerWh={snapshot.tariffWeiPerWh} />
     ));
     const row = screen.getByRole("row", { name: new RegExp(`#${bill.id}`) });
     expect(within(row).getByText(formatEth(before.bill.amountWei))).toBeTruthy();

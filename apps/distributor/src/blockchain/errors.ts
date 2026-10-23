@@ -62,6 +62,10 @@ const contractMessages: Record<string, string> = {
   ZeroConsumption: "O período não tem consumo.",
   BillAlreadyExists: "Este período de leituras já foi cobrado.",
   BillAmountOverflow: "O valor da cobrança excede o limite permitido.",
+  BillNotFound: "Cobrança não encontrada.",
+  BillAlreadyPaid: "A cobrança já foi paga e não pode ser cancelada (não há estorno).",
+  BillAlreadyCancelled: "A cobrança já está cancelada.",
+  EmptyCancelReason: "Informe o motivo do cancelamento.",
   ContractPaused: "O sistema está temporariamente suspenso."
 };
 

@@ -47,7 +47,8 @@ export interface BillPlan {
 // referência (fuso America/Sao_Paulo). Consumo de antes da entrada do cliente não é cobrado dele.
 // Não recalcula a cobrança: só antecipa os reverts de createBill para não pedir assinaturas inúteis.
 export function planNextBill(view: MeterView, bills: readonly Bill[], tariffWeiPerWh: bigint, month: MonthKey | null = null): BillPlan {
-  const meterBills = bills.filter((bill) => bill.meterId === view.meter.id);
+  // Cobranças canceladas liberaram o intervalo on-chain: não contam para o próximo período nem para "já faturado".
+  const meterBills = bills.filter((bill) => bill.meterId === view.meter.id && !bill.cancelled);
   const startIndex = meterBills.reduce((max, bill) => (bill.endReadingIndex > max ? bill.endReadingIndex : max), view.customerSinceReadingIndex);
   const lastIndex = month ? lastReadingIndexInMonth(view.readings, month) : view.readings.length - 1;
   const endIndex = BigInt(Math.max(0, lastIndex));
@@ -191,7 +192,7 @@ export async function prepareRetry(
   return Promise.all(items.map(async (item): Promise<BatchItem> => {
     if (!isRetryable(item)) return item;
     const { plan } = item;
-    const sameBill = fresh.bills.find((bill) =>
+    const sameBill = fresh.bills.find((bill) => !bill.cancelled &&
       bill.meterId === plan.meterId && bill.startReadingIndex === plan.startIndex && bill.endReadingIndex === plan.endIndex);
     if (sameBill) {
       return { plan, status: { state: "already-billed", note: `Cobrança #${sameBill.id} já existe para este período.` } };

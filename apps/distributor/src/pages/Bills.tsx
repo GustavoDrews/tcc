@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { Bill } from "@tcc/types/src/index";
-import { Layers, Receipt, SlidersHorizontal } from "lucide-react";
+import { Ban, Layers, Receipt, SlidersHorizontal } from "lucide-react";
 import {
   Badge,
   BrlEquivalent,
@@ -9,6 +9,8 @@ import {
   Dialog,
   EmptyState,
   Field,
+  KeyValueList,
+  Notice,
   PageHeader,
   Section,
   billState,
@@ -27,6 +29,7 @@ import {
   formatWei,
   csvDecimal,
   formatDate,
+  isBillOpen,
   nowSeconds,
   parseBrlInput,
   useEthBrlQuote,
@@ -48,10 +51,12 @@ interface BillsProps {
   actions: AdminActions;
   onSetTariff: (weiPerWh: bigint) => void;
   onCreateBill: (meterId: bigint, startIndex: bigint, endIndex: bigint, dueDate: bigint) => void;
+  onCancelBill: (billId: bigint, reason: string) => void;
 }
 
-export function Bills({ meters, bills, snapshot, tariffWeiPerWh, disabled, actions, onSetTariff, onCreateBill }: BillsProps) {
+export function Bills({ meters, bills, snapshot, tariffWeiPerWh, disabled, actions, onSetTariff, onCreateBill, onCancelBill }: BillsProps) {
   const [batchOpen, setBatchOpen] = useState(false);
+  const [cancelTarget, setCancelTarget] = useState<Bill | null>(null);
   const [singleOpen, setSingleOpen] = useState(false);
   const [tariffOpen, setTariffOpen] = useState(false);
   const now = nowSeconds();
@@ -72,6 +77,23 @@ export function Bills({ meters, bills, snapshot, tariffWeiPerWh, disabled, actio
         return <Badge tone={state.tone}>{state.label}</Badge>;
       },
       sortValue: (bill) => billState(bill, now)
+    },
+    {
+      key: "actions",
+      header: "",
+      // Só cobrança em aberto pode ser cancelada; o contrato rejeita paga ou já cancelada de qualquer forma.
+      render: (bill) => isBillOpen(bill) && (
+        <Button
+          aria-label={`Cancelar cobrança #${bill.id}`}
+          disabled={disabled}
+          icon={<Ban aria-hidden size={14} />}
+          onClick={() => setCancelTarget(bill)}
+          size="sm"
+          variant="ghost"
+        >
+          Cancelar
+        </Button>
+      )
     }
   ];
 
@@ -140,7 +162,84 @@ export function Bills({ meters, bills, snapshot, tariffWeiPerWh, disabled, actio
         open={singleOpen}
         tariffWeiPerWh={tariffWeiPerWh}
       />
+      <CancelBillDialog
+        bill={cancelTarget}
+        disabled={disabled}
+        onClose={() => setCancelTarget(null)}
+        onConfirm={(billId, reason) => {
+          setCancelTarget(null);
+          onCancelBill(billId, reason);
+        }}
+      />
     </>
+  );
+}
+
+const CANCEL_REASON_MAX = 200;
+
+// Cancelamento administrativo: não envolve ETH. O motivo vai só para o evento `BillCancelled` (trilha de auditoria).
+function CancelBillDialog({
+  bill,
+  disabled,
+  onClose,
+  onConfirm
+}: {
+  bill: Bill | null;
+  disabled: boolean;
+  onClose: () => void;
+  onConfirm: (billId: bigint, reason: string) => void;
+}) {
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => { setReason(""); setError(""); }, [bill?.id]);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = reason.trim();
+    if (!bill) return;
+    if (!trimmed) return setError("Informe o motivo do cancelamento.");
+    onConfirm(bill.id, trimmed);
+  }
+
+  return (
+    <Dialog
+      description="O registro da cobrança é mantido no contrato, marcado como cancelado, e o período volta a poder ser cobrado."
+      footer={
+        <>
+          <Button onClick={onClose} variant="ghost">Voltar</Button>
+          <Button disabled={disabled || !reason.trim()} form="cancel-bill" type="submit" variant="danger">Confirmar cancelamento</Button>
+        </>
+      }
+      onClose={onClose}
+      open={bill !== null}
+      title={bill ? `Cancelar cobrança #${bill.id}` : "Cancelar cobrança"}
+    >
+      {bill && (
+        <form className="stack" id="cancel-bill" onSubmit={submit}>
+          <KeyValueList
+            items={[
+              { label: "Medidor", value: `#${bill.meterId}` },
+              { label: "Cliente", value: bill.customer, mono: true },
+              { label: "Período", value: `${formatDay(bill.periodStart)} – ${formatDay(bill.periodEnd)} (leituras ${bill.startReadingIndex} a ${bill.endReadingIndex})` },
+              { label: "Consumo", value: formatKwh(bill.consumptionWh) },
+              { label: "Valor", value: formatValue(bill.amountWei) }
+            ]}
+          />
+          <Notice tone="warning" title="Ação administrativa, sem reembolso">
+            Só cobranças ainda não pagas podem ser canceladas. Nenhum valor é movimentado. Depois de confirmada, a cobrança
+            não pode mais ser paga e o mesmo período pode receber uma nova cobrança corrigida.
+          </Notice>
+          <Field error={error || undefined} hint="Fica registrado no evento on-chain do cancelamento." id="cancel-reason" label="Motivo" required>
+            <textarea
+              maxLength={CANCEL_REASON_MAX}
+              onChange={(event) => { setReason(event.target.value); setError(""); }}
+              rows={3}
+              value={reason}
+            />
+          </Field>
+        </form>
+      )}
+    </Dialog>
   );
 }
 
@@ -250,11 +349,11 @@ function billFilters(bills: readonly Bill[], now: bigint): Array<TableFilter<Bil
   const meterIds = unique(bills.map((bill) => bill.meterId)).sort((a, b) => (a < b ? -1 : 1));
   const months = unique([...bills].sort((a, b) => (a.periodEnd > b.periodEnd ? -1 : 1)).map((bill) => formatReferenceMonth(bill.periodEnd)));
   const customers = unique(bills.map((bill) => bill.customer.toLowerCase()));
-  const dueWithin = (bill: Bill, days: bigint) => !bill.paid && bill.dueDate >= now && bill.dueDate <= now + days * DAY;
+  const dueWithin = (bill: Bill, days: bigint) => isBillOpen(bill) && bill.dueDate >= now && bill.dueDate <= now + days * DAY;
   return [
     {
       label: "Status",
-      options: [{ value: "pending", label: "Em aberto" }, { value: "overdue", label: "Vencidas" }, { value: "paid", label: "Pagas" }],
+      options: [{ value: "pending", label: "Em aberto" }, { value: "overdue", label: "Vencidas" }, { value: "paid", label: "Pagas" }, { value: "cancelled", label: "Canceladas" }],
       predicate: (bill, value) => billState(bill, now) === value
     },
     {
@@ -301,14 +400,18 @@ function billsExport(now: bigint): CsvExport<Bill> {
   };
 }
 
+// Total = cobranças válidas (pagas + em aberto); canceladas aparecem só na contagem, sem valor.
 function BillsSummary({ bills }: { bills: readonly Bill[] }) {
-  const total = bills.reduce((sum, bill) => sum + bill.amountWei, 0n);
-  const open = bills.filter((bill) => !bill.paid);
+  const valid = bills.filter((bill) => !bill.cancelled);
+  const total = valid.reduce((sum, bill) => sum + bill.amountWei, 0n);
+  const open = bills.filter(isBillOpen);
   const openTotal = open.reduce((sum, bill) => sum + bill.amountWei, 0n);
+  const cancelled = bills.length - valid.length;
   return (
     <>
       <strong>{bills.length}</strong> cobrança(s) · total <strong>{formatValue(total)}</strong>
       {" "}· em aberto <strong>{formatValue(openTotal)}</strong> ({open.length})
+      {cancelled > 0 && <> · {cancelled} cancelada(s), fora dos totais</>}
     </>
   );
 }

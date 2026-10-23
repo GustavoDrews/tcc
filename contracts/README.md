@@ -299,9 +299,11 @@ Depois disso, leituras com `tamperDetected = false` são rejeitadas. O sensor f�
 
 `createBill(meterId, startReadingIndex, endReadingIndex, dueDate)` calcula consumo diretamente das leituras existentes (`energia final - energia inicial`). O índice final deve ser posterior ao inicial, o consumo precisa ser positivo e o intervalo não pode se sobrepor a outra cobrança do mesmo medidor (regra abaixo). O contador é persistido na NVS do ESP32 e `recordReading` rejeita decréscimo, então o histórico on-chain é sempre não decrescente.
 
-**Não sobreposição.** Uma cobrança `(início, fim)` cobra os segmentos de consumo entre essas duas leituras, ou seja, o intervalo semiaberto `[início, fim)`. O contrato rejeita com `BillAlreadyExists` qualquer cobrança cujo intervalo se sobreponha ao de outra cobrança do mesmo medidor: duplicada, parcial, que contenha ou que esteja contida em outra. Intervalos adjacentes, como `(0, 2)` e `(2, 4)`, e o faturamento fora de ordem continuam aceitos; medidores diferentes são independentes; a troca de cliente ou de tarifa não libera consumo já cobrado. O contrato guarda o maior índice já cobrado por medidor: uma cobrança que começa nele ou depois (o faturamento normal) tem custo constante; só o preenchimento de uma lacuna anterior percorre as cobranças do medidor. Cobranças pagas também contam, então consumo já pago nunca é cobrado de novo. Essa regra entrou depois da `v0.21.0` e está no contrato da VPS desde a reimplantação de 2026-10-21 (ver [`docs/seguranca.md`](../docs/seguranca.md), B1).
+**Não sobreposição.** Uma cobrança `(início, fim)` cobra os segmentos de consumo entre essas duas leituras, ou seja, o intervalo semiaberto `[início, fim)`. O contrato rejeita com `BillAlreadyExists` qualquer cobrança cujo intervalo se sobreponha ao de outra cobrança do mesmo medidor: duplicada, parcial, que contenha ou que esteja contida em outra. Intervalos adjacentes, como `(0, 2)` e `(2, 4)`, e o faturamento fora de ordem continuam aceitos; medidores diferentes são independentes; a troca de cliente ou de tarifa não libera consumo já cobrado. O contrato guarda o maior índice já cobrado por medidor: uma cobrança que começa nele ou depois (o faturamento normal) tem custo constante; só o preenchimento de uma lacuna anterior percorre as cobranças do medidor. Cobranças pagas também contam, então consumo já pago nunca é cobrado de novo. Essa regra entrou depois da `v0.21.0` e está no contrato da VPS desde a reimplantação de 2026-10-21 (ver [`docs/seguranca.md`](../docs/seguranca.md), B1). Só cobranças ativas contam: uma cobrança cancelada libera o intervalo (abaixo).
 
-`getBill`, `getBillIdsForMeter` e `getBillIdsForCustomer` consultam cobranças. `payBill(billId)` exige a carteira associada e o valor exato; marca como paga e transfere ETH diretamente ao `owner` (distribuidora). Uma falha na transferência reverte a operação. Eventos `CustomerAssigned`, `TariffUpdated`, `BillCreated` e `BillPaid` registram as mudanças.
+**Cancelamento.** `cancelBill(billId, reason)` (owner) cancela uma cobrança **não paga**: marca `cancelled = true` sem apagar o registro, faz `payBill` reverter com `BillAlreadyCancelled`, libera o intervalo (chave exata, varredura e maior índice cobrado passam a considerar só as cobranças ativas) e emite `BillCancelled` com o motivo, que não é armazenado. O owner então cria uma cobrança nova para o mesmo intervalo. Cobrança paga reverte com `BillAlreadyPaid`: não há estorno (o ETH já foi repassado ao owner). Motivo vazio reverte com `EmptyCancelReason`; cancelar de novo, com `BillAlreadyCancelled`.
+
+`getBill`, `getBillIdsForMeter` e `getBillIdsForCustomer` consultam cobranças. `payBill(billId)` exige a carteira associada e o valor exato; marca como paga e transfere ETH diretamente ao `owner` (distribuidora). Uma falha na transferência reverte a operação. Eventos `CustomerAssigned`, `TariffUpdated`, `BillCreated`, `BillPaid` e `BillCancelled` registram as mudanças.
 
 ### Seed local
 
@@ -316,7 +318,7 @@ O contrato emite eventos para:
 - firmware: `FirmwareRegistered`, `FirmwareAuthorized`, `FirmwareRevoked`, `MeterFirmwareUpdated`, `RunningFirmwareReported`;
 - propostas e consentimento: `FirmwareUpdateProposed`, `FirmwareUpdateApproved`, `FirmwareUpdateRejected`, `FirmwareUpdateEnforced`, `ReportIntervalProposed`, `ReportIntervalApproved`, `ReportIntervalRejected`, `MeterProposalsCancelled`, `MeterReportIntervalUpdated`;
 - leituras: `ReadingRecorded`, `EnergySummaryRecorded`, `TamperDetected`;
-- cobranças: `TariffUpdated`, `BillCreated`, `BillPaid`;
+- cobranças: `TariffUpdated`, `BillCreated`, `BillPaid`, `BillCancelled`;
 - pausa: `Paused`, `Unpaused`.
 
 Cada evento, erro e função pública está documentado com NatSpec em [`src/EnergyRegistry.sol`](src/EnergyRegistry.sol).
@@ -344,6 +346,7 @@ Arquivos: [test/EnergyRegistry.t.sol](test/EnergyRegistry.t.sol) (regras do cont
 - pausa e retomada do contrato;
 - associação cliente-medidor, tarifa, criação/duplicidade de cobranças e pagamentos ETH;
 - não sobreposição de cobranças (duplicado, parcial, abrangente, contido, adjacência, fora de ordem, medidores distintos, troca de tarifa/cliente, estado inalterado e fuzz);
+- cancelamento de cobrança (só owner, inexistente, paga, duplo cancelamento, motivo vazio, cancelada não paga, evento com motivo, histórico preservado, refaturamento do mesmo intervalo, vizinhas continuam bloqueando, maior índice cobrado recalculado e fuzz de criar/cancelar/pagar contra um modelo das cobranças ativas);
 - contador de energia não decrescente e resumo de consumo por leitura;
 - período de envio, firmware em execução e consentimento do cliente (propostas, aprovação, recusa, atualização de segurança após o aviso).
 

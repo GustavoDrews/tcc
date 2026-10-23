@@ -69,7 +69,7 @@ export function meterView(options: {
   };
 }
 
-export function bill(id: bigint, meterId: bigint, start: bigint, end: bigint, paid = false): Bill {
+export function bill(id: bigint, meterId: bigint, start: bigint, end: bigint, paid = false, cancelled = false): Bill {
   return {
     id,
     meterId,
@@ -84,7 +84,8 @@ export function bill(id: bigint, meterId: bigint, start: bigint, end: bigint, pa
     dueDate: 2_000_000_000n,
     paid,
     createdAt: 1n,
-    paidAt: 0n
+    paidAt: 0n,
+    cancelled
   };
 }
 

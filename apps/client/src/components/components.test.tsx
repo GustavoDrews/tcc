@@ -49,7 +49,7 @@ const meter = meterView([
 const bill: Bill = {
   id: 2n, meterId: 1n, customer: CUSTOMER, periodStart: meter.readings[1].timestamp, periodEnd: meter.readings[2].timestamp,
   startReadingIndex: 1n, endReadingIndex: 2n, consumptionWh: 270n, tariffWeiPerWh: 150n, amountWei: 40_500n,
-  dueDate: 4_000_000_000n, paid: false, createdAt: 1n, paidAt: 0n
+  dueDate: 4_000_000_000n, paid: false, createdAt: 1n, paidAt: 0n, cancelled: false
 };
 
 describe("BillStatement (segunda via)", () => {
@@ -183,6 +183,13 @@ describe("Bills (cliente)", () => {
     expect(onPay).not.toHaveBeenCalled();
   });
 
+  it("cobrança cancelada aparece como Cancelada, sem Pagar, segunda via nem recibo", () => {
+    render(<Bills bills={[{ ...bill, cancelled: true }]} chainId={31337} onPay={() => undefined} onStatement={() => undefined} paying={false} wallet={{ address: CUSTOMER, chainId: 31337 }} />);
+    const row = screen.getAllByRole("row")[1];
+    expect(within(row).getByText("Cancelada")).toBeTruthy();
+    expect(within(row).queryByRole("button")).toBeNull();
+  });
+
   it("bloqueia Pagar durante transação pendente", () => {
     render(<Bills bills={[bill]} chainId={31337} onPay={() => undefined} onStatement={() => undefined} paying wallet={{ address: CUSTOMER, chainId: 31337 }} />);
     expect((screen.getByRole("button", { name: "Pagar" }) as HTMLButtonElement).disabled).toBe(true);
@@ -251,6 +258,13 @@ describe("Início (cliente)", () => {
     expect(next.querySelector(".hero-value")?.textContent).toBe("1.000 wei");
     expect(within(next).getByText(/Total em aberto:/).textContent).toContain("6.000 wei em 3 cobranças");
     expect(within(next).getByText(/Período de/).textContent).toContain("10/02/2026");
+  });
+
+  it("cobrança cancelada não vira a próxima cobrança nem entra no total em aberto", () => {
+    renderHome([{ ...open(2n, 9_000n, 4_000_000_000n), cancelled: true }, open(3n, 1_000n, 4_000_000_100n)]);
+    const next = screen.getByRole("region", { name: "Próxima cobrança" });
+    expect(within(next).getByText(/Cobrança #3/)).toBeTruthy();
+    expect(within(next).getByText("Esta é a única cobrança em aberto.")).toBeTruthy();
   });
 
   it("com uma única cobrança em aberto não apresenta um total duplicado", () => {

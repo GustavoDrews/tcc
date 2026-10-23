@@ -50,7 +50,7 @@ Não há outros papéis, upgrade (proxy) nem `selfdestruct`. Perder a chave do o
 | `IntervalProposal` | `intervalSeconds`, `proposedAt`, `exists` | `exists` distingue "propor 0" de "sem proposta" |
 | `CustomerChange` | `customer`, `proposedAt`, `effectiveAt` | `customer == 0` = sem troca pendente |
 | `Reading` | `timestamp`, `voltageMv`, `currentMa`, `activePowerMw`, `energyWh`, `powerFactor` (×1000, `uint16`), `sequence`, `tamperDetected`, `dataHash` | Leitura consolidada; inteiros em mili-unidades, sem ponto flutuante |
-| `Bill` | `id`, `meterId`, `customer`, `periodStart`, `periodEnd`, `startReadingIndex`, `endReadingIndex`, `consumptionWh`, `tariffWeiPerWh`, `amountWei`, `dueDate`, `paid`, `createdAt`, `paidAt` | Tarifa e cliente congelados na criação |
+| `Bill` | `id`, `meterId`, `customer`, `periodStart`, `periodEnd`, `startReadingIndex`, `endReadingIndex`, `consumptionWh`, `tariffWeiPerWh`, `amountWei`, `dueDate`, `paid`, `createdAt`, `paidAt`, `cancelled` | Tarifa e cliente congelados na criação; `cancelled` só muda por `cancelBill` |
 
 ### 3.3 Mapeamentos
 
@@ -71,10 +71,10 @@ Não há outros papéis, upgrade (proxy) nem `selfdestruct`. Perder a chave do o
 | `readings` | meterId → `Reading[]` (só cresce) | privada (`getReading`, `getLatestReading`, `getReadingCount`) |
 | `bills` | billId → `Bill` | privada (`getBill`) |
 | `billIdsForMeter` / `billIdsForCustomer` | meterId / carteira → billIds | privada (getters) |
-| `billedReadingPeriods` | `keccak256(meterId, início, fim)` → bool | privada |
-| `billedUntilReadingIndex` | meterId → maior índice final já cobrado | privada (otimiza a checagem de sobreposição) |
+| `billedReadingPeriods` | `keccak256(meterId, início, fim)` → bool (só cobranças ativas; o cancelamento limpa a chave) | privada |
+| `billedUntilReadingIndex` | meterId → maior índice final entre as cobranças ativas (recalculado no cancelamento) | privada (otimiza a checagem de sobreposição) |
 
-**Não é armazenado:** binário de firmware, dados pessoais (nome, endereço físico, CPF), certificados mTLS, tokens de enrollment, leituras brutas de 10 s (só a consolidada por período). Nada é apagado: leituras, cobranças e versões de firmware ficam para sempre; só propostas pendentes são removidas ao serem decididas/canceladas.
+**Não é armazenado:** binário de firmware, dados pessoais (nome, endereço físico, CPF), certificados mTLS, tokens de enrollment, leituras brutas de 10 s (só a consolidada por período). Nada é apagado: leituras, cobranças (inclusive as canceladas) e versões de firmware ficam para sempre; só propostas pendentes são removidas ao serem decididas/canceladas.
 
 ## 4. Ciclo de vida e fluxos
 
@@ -188,12 +188,20 @@ sequenceDiagram
 - `iInício ≥ customerSinceReadingIndex`;
 - vencimento no futuro;
 - consumo > 0;
-- intervalo `[iInício, iFim)` sem sobreposição com cobranças anteriores do medidor (pagas ou não). Intervalos adjacentes, que só compartilham a leitura de fronteira, são aceitos, e lacunas antigas podem ser preenchidas depois;
+- intervalo `[iInício, iFim)` sem sobreposição com cobranças ativas do medidor (pagas ou não; canceladas não contam). Intervalos adjacentes, que só compartilham a leitura de fronteira, são aceitos, e lacunas antigas podem ser preenchidas depois;
 - `consumo × tarifa` sem overflow.
 
 Caminho comum (cobrar depois do último índice cobrado) tem custo constante; só o preenchimento de lacuna percorre as cobranças do medidor.
 
-`payBill`: só o `customer` da cobrança, valor exato, uma vez. Marca como paga **antes** de transferir (checks-effects-interactions); se o repasse ao owner falhar, tudo reverte.
+`payBill`: só o `customer` da cobrança, valor exato, uma vez, e nunca uma cobrança cancelada (`BillAlreadyCancelled`). Marca como paga **antes** de transferir (checks-effects-interactions); se o repasse ao owner falhar, tudo reverte.
+
+**Cancelamento (`cancelBill(billId, reason)`, owner).** Corrige uma cobrança criada errada (tarifa, intervalo, vencimento) **antes** do pagamento:
+- reverte com `NotOwner`, `BillNotFound`, `BillAlreadyPaid` (paga não cancela), `BillAlreadyCancelled` ou `EmptyCancelReason`;
+- marca `Bill.cancelled = true` e mantém todo o resto do registro (histórico);
+- libera o intervalo: limpa a chave exata em `billedReadingPeriods`, a varredura de sobreposição passa a ignorar a cobrança e `billedUntilReadingIndex` é recalculado só com as cobranças ativas (uma leitura por cobrança do medidor, num caminho administrativo raro; em teste Foundry, ~754 mil de gás com 100 cobranças, armazenamento quente). O faturamento normal continua sem varredura;
+- emite `BillCancelled(billId, meterId, customer, amountWei, startReadingIndex, endReadingIndex, reason)`; o motivo fica só no evento.
+
+Depois, o owner cria uma cobrança nova para o mesmo intervalo (novo `billId`, tarifa e vencimento atuais). **Não é estorno:** cobrança paga não pode ser cancelada, porque o ETH já foi repassado ao owner e o contrato não guarda saldo para devolver. Corrigir cobrança paga, restituir valores e contestação pelo cliente ficam fora do escopo (§9).
 
 ### 4.7 Pausa e Oracles
 
@@ -215,7 +223,7 @@ Os dApps não têm backend: montam todas as telas a partir dessas views e dos ev
 | Firmware | `FirmwareRegistered`, `FirmwareAuthorized`, `FirmwareRevoked`, `MeterFirmwareUpdated`, `RunningFirmwareReported`, `FirmwareUpdateProposed`, `FirmwareUpdateApproved`, `FirmwareUpdateRejected`, `FirmwareUpdateEnforced` |
 | Período de envio | `MeterReportIntervalUpdated`, `ReportIntervalProposed`, `ReportIntervalApproved`, `ReportIntervalRejected`, `MeterProposalsCancelled` |
 | Leituras | `ReadingRecorded`, `EnergySummaryRecorded`, `TamperDetected` |
-| Cobrança | `BillCreated`, `BillPaid` |
+| Cobrança | `BillCreated`, `BillPaid`, `BillCancelled` |
 
 Toda mudança de estado relevante emite evento. O histórico de propostas (aprovadas, recusadas, forçadas) existe **só** nos eventos, porque a proposta é apagada ao ser decidida.
 
@@ -226,7 +234,7 @@ São 48, todos documentados com NatSpec no contrato. Os mais relevantes por flux
 - Acesso: `NotOwner`, `OracleNotAuthorized`, `NotMeterCustomer`, `NotBillCustomer`.
 - Leitura: `SequenceNotIncreasing`, `TimestampInvalid`, `TamperAlreadyDetected`, `EnergyCounterDecreased`, `DataHashMismatch`, `FirmwareNotAuthorized`, `MeterInactive`, `ContractPaused`.
 - Consentimento: `CustomerConsentRequired`, `ProposalChanged`, `SecurityUpdateMandatory`, `NoticePeriodNotElapsed`, `CustomerChangeRequiresNotice`, `CustomerChangeNoticeNotElapsed`.
-- Cobrança: `InvalidBillPeriod`, `BillAlreadyExists`, `ReadingsBeforeCustomerPeriod`, `ZeroConsumption`, `IncorrectPaymentAmount`, `BillAlreadyPaid`.
+- Cobrança: `InvalidBillPeriod`, `BillAlreadyExists`, `ReadingsBeforeCustomerPeriod`, `ZeroConsumption`, `IncorrectPaymentAmount`, `BillAlreadyPaid`, `BillAlreadyCancelled`, `EmptyCancelReason`.
 
 `MeterAlreadyRegistered` não é lançado por esta versão: fica para não mudar a ABI publicada.
 
@@ -239,10 +247,10 @@ São 48, todos documentados com NatSpec no contrato. Os mais relevantes por flux
 5. Leituras só entram com firmware alvo autorizado.
 6. A `securityVersion` do firmware alvo nunca diminui.
 7. Com cliente, firmware e período só mudam com a carteira dele, ou após 7 dias de aviso público em atualização obrigatória.
-8. Nenhum trecho de consumo é cobrado duas vezes, e o novo titular não paga consumo do anterior.
+8. Nenhum trecho de consumo é cobrado por duas cobranças ativas, e o novo titular não paga consumo do anterior. Cobrança cancelada não pode ser paga e não reserva o intervalo.
 9. Tarifa e cliente de uma cobrança não mudam depois de criada; pagamento é exato, único e repassado na mesma transação.
 
-Cobertura: `contracts/test/EnergyRegistry.t.sol` (68 testes, positivos e negativos por regra) e `contracts/test/DemoScenario.t.sol` (9). Rodar: `cd contracts && forge test -vvv`.
+Cobertura: `contracts/test/EnergyRegistry.t.sol` (80 testes, positivos e negativos por regra, incluindo fuzz de criar/cancelar/pagar contra um modelo das cobranças ativas) e `contracts/test/DemoScenario.t.sol` (9). Rodar: `cd contracts && forge test -vvv`.
 
 ## 9. Limitações e observações da revisão
 
@@ -254,7 +262,7 @@ Cobertura: `contracts/test/EnergyRegistry.t.sol` (68 testes, positivos e negativ
 
 **Comportamentos que vale saber (não são bugs, mas afetam a operação):**
 - **Revogar a versão ativa interrompe as leituras do medidor** (`FirmwareNotAuthorized`) até a troca. Com cliente, a substituta é obrigatória, mas só pode ser forçada depois de 7 dias se ele não aprovar. O consumo não se perde (o contador é cumulativo e a próxima leitura aceita cobre o período), mas a leitura fica atrasada.
-- **Não há cancelamento nem estorno de cobrança.** Uma cobrança criada errada fica pendente para sempre e bloqueia aquele intervalo de leituras (`BillAlreadyExists`).
+- **Cancelamento só de cobrança não paga, sem estorno.** O owner cancela e refatura (§4.6), mas uma cobrança **paga** errada não tem correção on-chain: não há estorno, crédito nem restituição, e o cliente não tem como contestar pelo contrato. O cancelamento é decisão unilateral do owner (o motivo fica no evento, sem aceite do cliente).
 - **Vencimento é informativo:** `payBill` aceita pagamento depois do `dueDate`; não há multa, juros nem bloqueio.
 - **`createBill` não exige medidor ativo:** é possível faturar um medidor desativado pelo consumo já registrado.
 - **Leituras com tamper continuam aceitas:** o latch marca o medidor, mas não bloqueia leituras nem cobranças. A decisão sobre o que fazer fica fora do contrato.

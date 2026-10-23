@@ -71,4 +71,5 @@ export interface Bill {
     paid: boolean;
     createdAt: bigint;
     paidAt: bigint;
+    cancelled: boolean;
 }

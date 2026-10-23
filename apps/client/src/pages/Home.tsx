@@ -15,6 +15,7 @@ import {
   formatDay,
   formatValue,
   formatKwh,
+  isBillOpen,
   nowSeconds
 } from "@tcc/ui";
 import { canOfferPayment, summarizeBills } from "../blockchain/customer";
@@ -42,7 +43,7 @@ export function Home({ context, wallet, chainId, paying, onPay, onStatement, onN
   const lastReading = context.meters.flatMap((view) => view.readings).reduce<bigint | null>(
     (latest, reading) => (latest === null || reading.timestamp > latest ? reading.timestamp : latest), null);
   const summary = summarizeBills(context.bills);
-  const open = context.bills.filter((bill) => !bill.paid).sort((a, b) => (a.dueDate < b.dueDate ? -1 : 1));
+  const open = context.bills.filter(isBillOpen).sort((a, b) => (a.dueDate < b.dueDate ? -1 : 1));
   const next = open[0];
 
   const activeMeters = context.meters.filter(({ meter }) => meter.active).length;

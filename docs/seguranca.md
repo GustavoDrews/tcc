@@ -163,6 +163,8 @@ Em 2026-10-23 (verificado por SSH e RPC público):
 - **Deploy:** os deploys de #22 e #23 falharam porque o túnel Cloudflare foi apagado no dashboard (`Unauthorized: Tunnel not found`) e o `cloudflared` unhealthy fazia o `up --wait` abortar antes da recarga do Caddyfile e dos smoke tests. Os contêineres novos tinham subido. O #24 tornou o `cloudflared` opcional (profile `tunnel`), e o `Deploy VPS` de `1a4c6c4` passou.
 - **Chain:** contrato `0x9343…f749` com o bytecode atual (17.186 bytes), só os medidores 1 a 3 do Seed (`nextMeterId = 4`). **O ESP32-001 continua sem recadastro**, então nenhum dispositivo real envia leituras à VPS.
 
+**Pendente de implantação:** o cancelamento de cobrança (`cancelBill`, SC-5 parcial da auditoria integral) muda a ABI (função, evento, erros e o campo `Bill.cancelled`). Pela regra do `vps-decide.sh`, um merge não reimplanta o contrato: até uma migração deliberada com `vps-up.sh --fresh` (autorizada pelo autor, com backup como em 2026-10-22), os dApps novos na VPS não decodificam o `getBill` do contrato antigo e a página de cobranças falha. Oracle e firmware não usam as funções de cobrança.
+
 ## 5. Situação dos achados
 
 - **Corrigidos e implantados na VPS:** B1, B2, B4, B5, B6, B9, B10 e B11.
