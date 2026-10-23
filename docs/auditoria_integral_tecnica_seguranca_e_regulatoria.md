@@ -20,7 +20,7 @@ Conferida no código da `main` (`1a4c6c4`), na suíte Foundry (77 testes: 68 em 
 | SC-2 | **Mitigado** (limitação estrutural continua) | `71e0f61`: trocar um cliente já associado exige `proposeMeterCustomer` + 7 dias de aviso público (`CUSTOMER_CHANGE_NOTICE`) ou anuência do cliente atual. O owner ainda pode trocar o titular sem veto do cliente, mas não no mesmo bloco nem sem aviso público |
 | SC-3 | **Mitigado** | `0d08d35`: a substituta de uma versão ativa revogada é obrigatória (o cliente não recusa; qualquer conta aplica após 7 dias). As leituras continuam rejeitadas durante o aviso (até 7 dias, salvo aprovação antecipada); o contador cumulativo preserva a energia |
 | SC-4 | **Corrigido** e implantado na VPS (`v0.23.0`) | `1225122`: `customerSinceReadingIndex` + `ReadingsBeforeCustomerPeriod` |
-| SC-5 | Aberto | Não há `voidBill`/estorno |
+| SC-5 | **Parcial** (não implantado na VPS: muda a ABI) | `cancelBill(billId, reason)`: o owner cancela cobrança **não paga**, o registro fica, o intervalo é liberado e `BillCancelled` registra o motivo. Cobrança paga continua sem correção, estorno ou contestação |
 | SC-6 / OR-1 | Aberto | `recordReading` e `ReadingRecorded` continuam sem a assinatura Ed25519 |
 | SC-7 | Aberto | `billedReadingPeriods` continua no contrato |
 | SC-8, SC-9 | Limitações (sem mudança) | `owner` imutável; "segurança" = `securityVersion` escolhida pelo owner |
@@ -459,7 +459,7 @@ C: firmware vigente = 10300 (revogado)
 
 #### SC-5 — Sem cancelamento, estorno ou correção de cobrança (Limitação conhecida; gravidade Média para piloto)
 
-> **Situação (2026-10-23): aberto.**
+> **Situação (2026-10-23): aberto.** **Atualização:** parcialmente tratado por `cancelBill` (cobrança não paga), descrito em `docs/contrato-inteligente.md` §4.6. Seguem abertos: correção/estorno de cobrança paga e contestação pelo cliente. Implantar na VPS exige migração com `--fresh` (ABI nova).
 
 Não existe função para anular ou substituir uma `Bill`. Uma cobrança errada permanece e, como o intervalo fica marcado como cobrado, não pode ser refeita. Para a demonstração, aceitável; para qualquer uso com consumidores reais, é incompatível com o dever de corrigir e devolver valores cobrados indevidamente (§14.5).
 - *Correção*: `voidBill(billId, reason)` pelo owner para cobranças não pagas (libera o intervalo, mantém o registro e emite evento) e um registro de crédito/estorno para cobranças pagas. Histórico nunca é apagado.
@@ -815,7 +815,7 @@ Funções de cobrança e pagamento funcionando no contrato **não** tornam a sol
 | Requisito | Situação no protótipo | Lacuna para uso real |
 |---|---|---|
 | Informação clara de consumo e tarifa | dApp mostra consumo, tarifa em wei e equivalência em R$ informativa | Moeda de curso legal, tributos, discriminação da fatura |
-| Correção de cobrança | **Impossível** (SC-5) | Função de anulação/estorno com trilha |
+| Correção de cobrança | Só antes do pagamento: `cancelBill` + nova cobrança (SC-5 parcial) | Estorno/correção de cobrança paga, com trilha |
 | Contestação | Inexistente | Processo e prazo |
 | Cobrança do titular correto | **Falha SC-4** | Vincular cobrança ao período do titular |
 | Comprovante | Hash da transação e evento `BillPaid` | Aceitável como evidência técnica; não é documento fiscal |
@@ -941,7 +941,7 @@ A "cobrança" do protótipo é uma **demonstração de regra de negócio**, não
 | R10 | Assinatura do binário OTA com chave offline | OTA-1 | firmware, script de publicação | Binário com assinatura inválida é recusado | Médio | Antes de piloto (pode ser apresentada como extensão) |
 | R11 | Sinalizar potência negativa/TC invertido e clipping em `REAL` | FW-2 | `measurement.cpp`, `sensors.cpp` | Nativo | Baixo | Antes dos ensaios |
 | R12 | Gerar chaves após Wi-Fi ou com `bootloader_random_enable()` | FW-1 | `identity.cpp`, `tls_identity.cpp` | — | Baixo | Antes de piloto |
-| R13 | `voidBill`/estorno com trilha de eventos | SC-5 | contrato, dApps | Positivo/negativo | Médio | Antes de piloto |
+| R13 | Cancelamento de não paga (**feito**: `cancelBill`) e estorno de paga com trilha de eventos (pendente) | SC-5 | contrato, dApps | Positivo/negativo | Médio | Antes de piloto |
 | R14 | Isolar Anvil (rede interna, proxy também para o Oracle) e tirar o owner do nó | INF-1, SC-8 | compose, scripts | Teste de método bloqueado | Médio | Antes de piloto; documentar antes da defesa |
 | R15 | Backup do estado do Anvil e conciliação de pagamentos | INF-2 | scripts VPS | Restauração ensaiada | Baixo | Antes de piloto |
 | R16 | Fixar versões (`espressif32`, libs, `cloudflared`) | FW-4, INF-4 | `platformio.ini`, compose | Build reprodutível (hash igual) | Baixo | Antes da defesa (reprodutibilidade) |

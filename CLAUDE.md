@@ -23,7 +23,7 @@ Protótipo acadêmico (TCC): um medidor de energia ESP32 assina leituras com Ed2
 | 5 | Integridade do firmware (Secure Boot, assinatura) | Parcial: Secure Boot V2 preparado, **não ativo** em eFuse |
 | 6 | Rollback e anti-rollback | Implementado: rollback do bootloader se a imagem não alcança o Oracle em 10 min; piso de `securityVersion` no contrato e na NVS (não em eFuse) |
 | 7 | Identidade por dispositivo | Implementado (Ed25519 + P-256/mTLS, enrollment com token) |
-| 8 | Smart Contract em Solidity | Implementado (`EnergyRegistry.sol`) |
+| 8 | Smart Contract em Solidity | Implementado (`EnergyRegistry.sol`; cancelamento de cobrança não paga, sem estorno) |
 | 9 | Testes automatizados com Foundry | Implementado (`contracts/test/EnergyRegistry.t.sol`) |
 | 10 | Oracle que recebe, valida e encaminha leituras | Implementado (`services/oracle`) |
 | 11 | Hashes de firmware e de medições on-chain | Implementado: `dataHash`, firmware autorizado por medidor e versão em execução (`runningFirmwareVersion`, autodeclarada, sem atestação) |

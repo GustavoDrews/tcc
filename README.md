@@ -129,7 +129,7 @@ Diagramas de sequência (enrollment, leitura, configuração remota/OTA/rollback
 5. **Regras on-chain.** O contrato exige Oracle autorizado, medidor ativo, firmware alvo autorizado, `sequence` e `timestamp` crescentes, contador não decrescente, latch de tamper e `dataHash` coerente; emite `ReadingRecorded` e `EnergySummaryRecorded`.
 6. **Resposta e reenvio.** 201/200 encerra; 502/504 faz a ESP32 reenviar o mesmo payload (o Oracle reconcilia com o estado on-chain sem duplicar transação); 409/422 descarta o payload.
 7. **Configuração remota e OTA.** A cada 5 min a ESP32 chama `POST /device-config`; o Oracle devolve versão alvo, SHA-256 e período de envio lidos do contrato e registra a versão em execução. Se a versão alvo difere, a ESP32 baixa o binário do OTA e só instala se o SHA-256 coincidir.
-8. **dApps.** O Distributor emite cobranças entre duas leituras (`createBill`); o Client paga em ETH (`payBill`), e o valor vai direto ao owner. Ambos leem o contrato por JSON-RPC; as escritas são assinadas pela carteira.
+8. **dApps.** O Distributor emite cobranças entre duas leituras (`createBill`) e pode cancelar uma ainda não paga (`cancelBill`, com motivo, sem estorno) para refaturar o período; o Client paga em ETH (`payBill`), e o valor vai direto ao owner. Ambos leem o contrato por JSON-RPC; as escritas são assinadas pela carteira.
 
 Protocolo completo: [`docs/protocol/esp32-oracle.md`](docs/protocol/esp32-oracle.md). Leitura consolidada: [`docs/leitura-consolidada.md`](docs/leitura-consolidada.md). OTA: [`docs/ota-remoto.md`](docs/ota-remoto.md).
 

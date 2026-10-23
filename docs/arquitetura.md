@@ -158,6 +158,19 @@ sequenceDiagram
   C-->>Cli: BillPaid
 ```
 
+Antes do pagamento, o owner pode cancelar uma cobrança errada com `cancelBill(billId, motivo)` (ação "Cancelar" na página de cobranças do Distributor). O registro fica marcado como cancelado, `payBill` passa a reverter e o mesmo intervalo de leituras pode receber uma cobrança nova. Cobrança paga não é cancelável: não há estorno (detalhes em [`contrato-inteligente.md`](contrato-inteligente.md) §4.6).
+
+```mermaid
+stateDiagram-v2
+  [*] --> EmAberto: createBill
+  EmAberto --> Paga: payBill (cliente, valor exato)
+  EmAberto --> Cancelada: cancelBill (owner, motivo no evento)
+  Paga --> [*]
+  Cancelada --> [*]
+```
+
+"Vencida" é só exibição nos dApps (`dueDate` passado); on-chain a cobrança continua em aberto e pagável.
+
 A cotação ETH/BRL exibida nos dApps é só informativa e não participa do cálculo.
 
 ## 6. Máquinas de estados
