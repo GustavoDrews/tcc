@@ -70,6 +70,8 @@ services:
     environment:
       UPSTREAM_RPC_URL: http://anvil:8545
       ALLOWED_ORIGINS: https://client.${PUBLIC_DOMAIN:-gustavodrews.dev},https://distributor.${PUBLIC_DOMAIN:-gustavodrews.dev}
+      # Atrás do Caddy: o limite por IP usa o X-Forwarded-For que ele define.
+      TRUST_PROXY: "1"
     depends_on:
       anvil:
         condition: service_healthy

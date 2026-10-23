@@ -234,6 +234,14 @@ jobs:
         run: docker compose -f compose.yaml config -q
       - name: Compose config (VPS)
         run: docker compose -f compose.yaml -f compose.vps.yaml config -q
+      - name: Caddyfile (VPS)
+        run: docker run --rm -e PUBLIC_DOMAIN=example.com -v "$PWD/docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10.2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: CSP do Caddy confere com o script inline dos dApps
+        run: |
+          for app in client distributor; do
+            hash="$(python3 -c 'import re,sys,hashlib,base64; s=re.search(r"<script>(.*?)</script>",open(sys.argv[1]).read(),re.S).group(1); print(base64.b64encode(hashlib.sha256(s.encode()).digest()).decode())' "apps/$app/index.html")"
+            grep -qF "sha256-$hash" docker/caddy/Caddyfile || { echo "Atualize o hash da CSP em docker/caddy/Caddyfile: sha256-$hash ($app)"; exit 1; }
+          done
       - name: Build images
         run: docker compose -f compose.yaml -f compose.vps.yaml build client distributor oracle ota rpc-gateway
 

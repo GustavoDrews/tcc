@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { createGateway } from "./server.js";
+import { createGateway, createRateLimiter } from "./server.js";
 
 function listen(server) {
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
 }
 
-async function setup() {
+async function setup(options = {}) {
   const seen = [];
   const upstream = http.createServer((request, response) => {
     const chunks = [];
@@ -24,6 +24,7 @@ async function setup() {
   const gateway = createGateway({
     upstreamUrl: `http://127.0.0.1:${upstreamPort}`,
     allowedOrigins: ["https://client.example"],
+    ...options,
   });
   const port = await listen(gateway);
   const call = (body, headers = {}) =>
@@ -110,4 +111,43 @@ test("CORS permite extensões (chrome/moz) e bloqueia origens web arbitrárias",
     assert.equal(r.status, 403, origin);
     assert.equal(r.headers.get("access-control-allow-origin"), null);
   }
+});
+
+test("limite por IP: lote conta cada item e o excesso recebe 429 sem chegar ao upstream", async (t) => {
+  const { seen, call, close } = await setup({ rateLimitPerMinute: 3 });
+  t.after(close);
+  const item = (id) => ({ jsonrpc: "2.0", id, method: "eth_chainId", params: [] });
+  assert.equal((await call([item(1), item(2)])).status, 200);
+  assert.equal((await call(item(3))).status, 200);
+  const blocked = await call(item(4));
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.headers.get("retry-after"), "60");
+  assert.equal((await blocked.json()).error.message, "rate limit exceeded");
+  assert.equal(seen.length, 2);
+});
+
+test("limite por IP usa o X-Forwarded-For só com trustProxy", async (t) => {
+  const item = { jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] };
+  const trusted = await setup({ rateLimitPerMinute: 1, trustProxy: true });
+  t.after(trusted.close);
+  assert.equal((await trusted.call(item, { "x-forwarded-for": "203.0.113.1" })).status, 200);
+  assert.equal((await trusted.call(item, { "x-forwarded-for": "203.0.113.1" })).status, 429);
+  assert.equal((await trusted.call(item, { "x-forwarded-for": "203.0.113.2" })).status, 200);
+
+  // Sem proxy confiável, o cabeçalho é ignorado: trocar o valor não escapa do limite.
+  const direct = await setup({ rateLimitPerMinute: 1 });
+  t.after(direct.close);
+  assert.equal((await direct.call(item, { "x-forwarded-for": "203.0.113.1" })).status, 200);
+  assert.equal((await direct.call(item, { "x-forwarded-for": "203.0.113.2" })).status, 429);
+});
+
+test("balde reabastece com o tempo", () => {
+  let now = 0;
+  const take = createRateLimiter({ perMinute: 60, now: () => now });
+  assert.equal(take("a", 60), true);
+  assert.equal(take("a"), false);
+  now += 1000;
+  assert.equal(take("a"), true);
+  assert.equal(take("a"), false);
+  assert.equal(take("b"), true);
 });
