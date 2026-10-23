@@ -96,7 +96,7 @@ Execute a partir do diretório de cada componente. `contracts/lib/forge-std` é 
 - **Nunca rode** `docker/scripts/vps-up.sh` / `deploy-vps.sh` localmente (`--fresh` apaga o estado da chain). O deploy acontece via `.github/workflows/deploy-vps.yml` em push para `main`, depois que `ci.yml` passa.
 - O Foundry está fixado em `v1.8.5` em `compose.yaml` (padrão de `FOUNDRY_VERSION`), `contracts/Dockerfile` e `ci.yml` (`env.FOUNDRY_VERSION`); altere todos juntos. A tag `stable` do Docker está atrasada (`1.5.1`). Arquivos de estado do Anvil não são compatíveis entre versões (o 1.8.5 não carrega os do 1.5.1), então mudar a versão na chain persistente da VPS exige `vps-up.sh --fresh`.
 - Um merge para `main` nunca reimplanta o contrato: `vps-decide.sh` mantém qualquer contrato com bytecode e o `owner()` correto, sem comparar bytecode. Uma mudança na interface pública do contrato, portanto, quebra o Oracle/dApps da VPS até a migração deliberada descrita em `docs/leitura-consolidada.md` §7 (isso aconteceu na `v0.16.0`). Sinalize isso antes de fazer merge.
-- Na VPS, Client, Distributor e RPC Gateway saem pelo Cloudflare Tunnel; Oracle (`:3001`/`:3002`) e OTA (`:3443`) são acessados direto pelos dispositivos. O Anvil não tem porta pública.
+- Na VPS, Client, Distributor e RPC Gateway saem pelo Caddy (`docker/caddy/Caddyfile`, portas 80/443, DNS-only; o Cloudflare Tunnel ficou só como alternativa); Oracle (`:3001`/`:3002`) e OTA (`:3443`) são acessados direto pelos dispositivos. O Anvil não tem porta pública.
 
 ## Arquitetura (detalhe)
 
@@ -127,7 +127,7 @@ Execute a partir do diretório de cada componente. `contracts/lib/forge-std` é 
 | Enrollment com token de uso único + prova de posse | OTA assinado (binário sem assinatura; hash entregue via Oracle) e anti-rollback em eFuse |
 | OTA só instala binário com SHA-256 = hash on-chain; rollback automático; piso de `securityVersion` | Atestação da versão em execução (hoje autodeclarada) |
 | Regras e latch de tamper impostos pelo contrato | Proteção contra extração física das chaves (NVS não é secure element) |
-| Reenvio idempotente (timeout não duplica transação) | RPC Gateway sem autenticação nem rate limit |
+| Reenvio idempotente (timeout não duplica transação) | RPC Gateway sem autenticação (há limite por IP) |
 
 ## Segredos e arquivos gerados
 

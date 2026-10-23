@@ -1,6 +1,6 @@
 # Segurança: postura atual, achados e pendências
 
-Revisão estática e documental feita em 2026-10-20 sobre a `v0.20.0`. Este documento **não** declara o sistema seguro ou pronto para produção: ele registra o que está protegido, o que não está e os defeitos encontrados, com a correção proposta. Nenhum dos defeitos abaixo foi corrigido na revisão inicial. Cada correção muda comportamento, e algumas mudam a interface ou exigem reimplantar o contrato, então dependem de aprovação explícita. Depois da revisão foram corrigidos B1, B2, B4, B5, B6, B7, B8 e B9, e um defeito novo (B10) foi achado e corrigido durante o reprovisionamento do ESP32 (§4). O B3 foi aceito como está. Nenhum achado da auditoria segue aberto; as limitações estruturais continuam na tabela abaixo e na §3.
+Revisão estática e documental feita em 2026-10-20 sobre a `v0.20.0`. Este documento **não** declara o sistema seguro ou pronto para produção: ele registra o que está protegido, o que não está e os defeitos encontrados, com a correção proposta. Nenhum dos defeitos abaixo foi corrigido na revisão inicial. Cada correção muda comportamento, e algumas mudam a interface ou exigem reimplantar o contrato, então dependem de aprovação explícita. Depois da revisão foram corrigidos B1, B2, B4, B5, B6, B7, B8 e B9, um defeito novo (B10) foi achado e corrigido durante o reprovisionamento do ESP32 (§4), e outro (B11) foi achado e corrigido na revisão de segurança da entrada pública, em 2026-10-22. O B3 foi aceito como está. Nenhum achado da auditoria segue aberto; as limitações estruturais continuam na tabela abaixo e na §3.
 
 ## 1. Postura atual
 
@@ -12,7 +12,7 @@ Revisão estática e documental feita em 2026-10-20 sobre a `v0.20.0`. Este docu
 | Enrollment com token de uso único (só o hash é gravado) + prova de posse + CSR | OTA assinado (binário sem assinatura; hash entregue via Oracle) e anti-rollback em eFuse |
 | OTA só instala binário com SHA-256 igual ao hash on-chain; rollback automático; piso de `securityVersion` | Atestação da versão em execução (hoje autodeclarada) |
 | Regras, consentimento do cliente e latch de tamper impostos pelo contrato | Proteção contra extração física das chaves (NVS não é secure element) |
-| Reenvio idempotente (timeout não duplica transação) | RPC Gateway sem autenticação nem rate limit |
+| Reenvio idempotente (timeout não duplica transação) | RPC Gateway sem autenticação (há limite por IP desde 2026-10-22) |
 
 Pontos verificados no código e considerados adequados:
 
@@ -23,7 +23,8 @@ Pontos verificados no código e considerados adequados:
   - O corpo das requisições é limitado a 32 KiB, e a chave privada do Oracle nunca é logada.
 - **OTA:** o caminho é restrito a `/firmware/<dígitos>.bin` (sem path traversal; há teste) e o mínimo é TLS 1.2.
 - **Contrato:** `payBill` segue checks-effects-interactions, e um revert na transferência desfaz o estado "pago". Não há `assembly`.
-- **RPC Gateway:** a allowlist exclui métodos de conta desbloqueada e administrativos; há limites de corpo, lote e timeout.
+- **RPC Gateway:** a allowlist exclui métodos de conta desbloqueada e administrativos; há limites de corpo, lote e timeout, e um limite por IP de 1200 chamadas/min (429). Na VPS o IP vem do `X-Forwarded-For` definido pelo Caddy, que descarta o valor enviado pelo cliente. Em produção, 6 de 6 tentativas com cabeçalho forjado foram bloqueadas.
+- **Entrada pública (Caddy, desde 2026-10-22):** só TLS 1.2/1.3 e certificados Let's Encrypt. Nas respostas: HSTS (sem `includeSubDomains`, por causa da CA própria de `oracle`/`ota`), `nosniff` e `Referrer-Policy`, sem `Server`/`Via`. Nos dApps também `X-Frame-Options: DENY`, `Permissions-Policy` e CSP com `script-src 'self'` e o hash do script de tema inline. O CI confere o hash. No Chromium, os dApps carregaram sem violação de CSP, e uma página de controle com CSP quebrada registrou a violação, o que mostra que o teste detecta bloqueios.
 - **Repositório:** o CI verifica arquivos sensíveis versionados e valores com cara de segredo; `.gitignore` cobre `.env`, chaves, certificados e `secrets.h`.
 
 ## 2. Achados da auditoria
@@ -121,6 +122,13 @@ Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de
 - **Validação:** `openssl version` dentro da imagem; na VPS, enrollment 201, certificado emitido, leitura 201 e `/device-config` 200.
 - **Pendente:** nenhum teste automatizado exercita o enrollment dentro da imagem Docker; o CI só constrói a imagem.
 
+### B11 — Cabeçalhos de segurança do nginx dos dApps nunca enviados (Baixa) — corrigido e implantado na VPS (2026-10-22)
+
+- **Onde:** `docker/nginx/default.conf`.
+- **Defeito:** `X-Content-Type-Options` e `X-Frame-Options DENY` estavam no bloco `server`, mas os dois `location` têm `add_header Cache-Control`. No nginx, um `add_header` no `location` anula os herdados do `server`, então nenhuma resposta levava os dois cabeçalhos. Sem `X-Frame-Options`, outro site podia abrir o dApp num `iframe` e induzir o usuário a assinar uma transação (clickjacking).
+- **Correção:** os dois cabeçalhos repetidos em cada `location` e `server_tokens off`. Na VPS, o Caddy também aplica os cabeçalhos (§1).
+- **Verificação:** `nginx -t` e cabeçalhos conferidos em produção, na página e nos assets.
+
 ## 3. Outras observações (sem defeito funcional confirmado)
 
 - **Oracle:**
@@ -141,9 +149,17 @@ Em 2026-10-21, com autorização do autor, a chain da VPS foi recriada com `./do
 
 O ESP32-001 foi cadastrado pela primeira vez na VPS como **medidor 4** (o Seed ocupa 1 a 3), pelo dApp Distributor, com firmware 1.0.0 e sem cliente. O dispositivo teve a flash apagada e foi regravado com `METER_ID 4` e hosts/CAs da VPS em `secrets.h`, `tls_ca.h` e `tls_ota_ca.h` (ignorados pelo Git), e refez o enrollment completo. Verificado: chave pública on-chain, leitura `sequence = 1` aceita e `/device-config` com versão em execução e alvo 10000.
 
+Em 2026-10-22 a VPS foi migrada para a `v0.23.0` (correções SC-1 a SC-4 da auditoria integral, que mudam a interface do contrato) com `vps-up.sh --fresh`, autorizado pelo autor.
+- **Backup:** a chain anterior foi guardada antes da migração em `~/backups/tcc-v0.22-20261022-231428/` na VPS (`anvil.json` e `vps.env`, permissões 700/600).
+- **Seed:** recriou os medidores 1 a 3 no mesmo endereço `0x934355951De44913941732BE0fA27a29edc9f749`.
+- **ESP32-001:** era o medidor 4 e **não** foi recriado. Ele precisa ser cadastrado de novo pelo Distributor e refazer o enrollment (apagar a NVS, token novo).
+- **Verificação das correções:** num fork descartável da chain da VPS, 19 de 19 verificações passaram.
+
+No mesmo dia, Client, Distributor e RPC passaram a sair pelo Caddy com registros DNS-only, por causa do incidente de rede descrito em `docker/README.md` §9.
+
 ## 5. Situação dos achados
 
-- **Corrigidos e implantados na VPS:** B1, B2, B4, B5, B6, B9 e B10.
+- **Corrigidos e implantados na VPS:** B1, B2, B4, B5, B6, B9, B10 e B11.
 - **Corrigidos no firmware:** B7 (gravado no ESP32-001 e validado em bancada) e B8 (só afeta o build com Secure Boot).
 - **Aceito:** B3 (atraso e reenvio, sem perda de dados), por decisão do autor.
 - **Sem correção planejada nesta etapa:** as observações da §3 e o roadmap da §1 (calibração, Secure Boot ativo, Flash Encryption, OTA assinado, atestação, sensor físico de tamper, RPC Gateway sem autenticação).

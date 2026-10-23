@@ -1,0 +1,47 @@
+# Entrada pública dos dApps e do RPC na VPS, sem passar pelo proxy do Cloudflare.
+# Os registros client/distributor/rpc são DNS-only (A -> IP da VPS); o Caddy obtém e renova os certificados
+# Let's Encrypt sozinho (desafio HTTP-01 na porta 80, depois redireciona para HTTPS). Só TLS 1.2 e 1.3.
+
+# Cabeçalhos comuns. `defer` aplica depois da resposta do upstream, substituindo em vez de duplicar.
+# HSTS sem includeSubDomains: oracle/ota usam a CA própria do projeto, não um certificado público.
+(seguranca) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+		-Via
+		defer
+	}
+}
+
+# dApps: sem iframe (assinar transações dentro de um frame alheio é clickjacking) e CSP restrita.
+# O hash em script-src é o do script de tema inline de apps/*/index.html; se ele mudar, recalcule:
+#   python3 -c 'import re,hashlib,base64; s=re.search(r"<script>(.*?)</script>",open("apps/client/index.html").read(),re.S).group(1); print(base64.b64encode(hashlib.sha256(s.encode()).digest()).decode())'
+# connect-src: RPC do projeto e a cotação ETH/BRL (CoinGecko).
+(dapp) {
+	import seguranca
+	header {
+		X-Frame-Options "DENY"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-pavF77zBbWaKwJEPe5O6KkOfGgRc7p7Vzi16iJOhgtI='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://rpc.{$PUBLIC_DOMAIN} https://api.coingecko.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		defer
+	}
+}
+
+client.{$PUBLIC_DOMAIN} {
+	import dapp
+	reverse_proxy client:8080
+}
+
+distributor.{$PUBLIC_DOMAIN} {
+	import dapp
+	reverse_proxy distributor:8080
+}
+
+# O RPC Gateway limita chamadas por IP a partir do X-Forwarded-For que o Caddy define (o valor enviado pelo
+# cliente é descartado, porque nenhum proxy à frente do Caddy é confiável).
+rpc.{$PUBLIC_DOMAIN} {
+	import seguranca
+	reverse_proxy rpc-gateway:8080
+}

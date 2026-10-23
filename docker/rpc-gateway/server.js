@@ -31,6 +31,36 @@ export const ALLOWED_METHODS = new Set([
 
 const MAX_BODY_BYTES = 100 * 1024;
 const MAX_BATCH = 50;
+// Padrão do limite por IP: folgado para os dApps (~100 chamadas por atualização), mas barra rajadas contra o Anvil.
+const DEFAULT_RATE_LIMIT_PER_MINUTE = 1200;
+const MAX_TRACKED_CLIENTS = 10_000;
+
+// Balde de fichas por cliente: `capacity` chamadas de uma vez, reabastecido continuamente em `perMinute`.
+export function createRateLimiter({ perMinute, capacity = perMinute, now = () => Date.now() }) {
+  const buckets = new Map();
+  const refill = (bucket, at) => Math.min(capacity, bucket.tokens + ((at - bucket.at) / 60_000) * perMinute);
+  return function take(key, cost = 1) {
+    const at = now();
+    if (buckets.size >= MAX_TRACKED_CLIENTS) {
+      // Esquece clientes já reabastecidos para a memória não crescer sem limite.
+      for (const [k, bucket] of buckets) if (refill(bucket, at) >= capacity) buckets.delete(k);
+    }
+    const bucket = buckets.get(key) ?? { tokens: capacity, at };
+    bucket.tokens = refill(bucket, at);
+    bucket.at = at;
+    buckets.set(key, bucket);
+    if (bucket.tokens < cost) return false;
+    bucket.tokens -= cost;
+    return true;
+  };
+}
+
+// Com `trustProxy`, o IP vem do X-Forwarded-For do proxy da frente (o Caddy sobrescreve o valor enviado pelo
+// cliente, então o último item é o IP real); sem ele, do socket.
+function clientAddress(request, trustProxy) {
+  const forwarded = trustProxy ? String(request.headers["x-forwarded-for"] ?? "").split(",").pop().trim() : "";
+  return forwarded || request.socket.remoteAddress || "unknown";
+}
 
 function rpcError(id, code, message) {
   return { jsonrpc: "2.0", id: id ?? null, error: { code, message } };
@@ -100,8 +130,9 @@ async function handleRpc(upstreamUrl, parsed) {
 // Extensões de navegador (MetaMask) enviam Origin com esquema próprio; valida formato do ID.
 const EXTENSION_ORIGIN = /^(?:chrome-extension:\/\/[a-p]{32}|moz-extension:\/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
-export function createGateway({ upstreamUrl, allowedOrigins = [] }) {
+export function createGateway({ upstreamUrl, allowedOrigins = [], rateLimitPerMinute = DEFAULT_RATE_LIMIT_PER_MINUTE, trustProxy = false }) {
   const origins = new Set(allowedOrigins);
+  const takeQuota = createRateLimiter({ perMinute: rateLimitPerMinute });
   const isAllowedOrigin = (origin) => origins.has(origin) || EXTENSION_ORIGIN.test(origin);
 
   return http.createServer(async (request, response) => {
@@ -159,6 +190,12 @@ export function createGateway({ upstreamUrl, allowedOrigins = [] }) {
         send(400, rpcError(null, -32700, "parse error"));
         return;
       }
+      // Cada item de um lote conta como uma chamada.
+      if (!takeQuota(clientAddress(request, trustProxy), Array.isArray(parsed) ? Math.max(parsed.length, 1) : 1)) {
+        response.setHeader("retry-after", "60");
+        send(429, rpcError(null, -32005, "rate limit exceeded"));
+        return;
+      }
       send(200, await handleRpc(upstreamUrl, parsed));
     } catch (error) {
       if (error?.status === 413) send(413, { error: "payload too large" });
@@ -171,7 +208,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const upstreamUrl = process.env.UPSTREAM_RPC_URL ?? "http://anvil:8545";
   const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const port = Number(process.env.PORT ?? "8080");
-  createGateway({ upstreamUrl, allowedOrigins }).listen(port, "0.0.0.0", () => {
+  const rateLimitPerMinute = Number(process.env.RATE_LIMIT_PER_MINUTE ?? DEFAULT_RATE_LIMIT_PER_MINUTE);
+  const trustProxy = process.env.TRUST_PROXY === "1";
+  createGateway({ upstreamUrl, allowedOrigins, rateLimitPerMinute, trustProxy }).listen(port, "0.0.0.0", () => {
     console.log(`[rpc-gateway] listening on :${port} -> ${upstreamUrl}`);
   });
 }

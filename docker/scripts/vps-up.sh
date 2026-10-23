@@ -74,4 +74,8 @@ docker compose build client distributor oracle ota rpc-gateway
 echo "==> Serviços"
 docker compose up -d --wait
 
+# O Compose não recria o caddy quando só o Caddyfile muda; recarregar aplica a configuração sem derrubar conexões.
+echo "==> Recarregando o Caddyfile"
+docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+
 docker compose ps

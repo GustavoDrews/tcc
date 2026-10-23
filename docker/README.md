@@ -77,12 +77,12 @@ Mesmo `compose.yaml` + override `compose.vps.yaml`; scripts: `./docker/scripts/v
 
 ## Arquitetura
 ```text
-Internet ─ Cloudflare Tunnel ─> cloudflared ─┬─> client:8080
-                                              ├─> distributor:8080
-                                              └─> rpc-gateway:8080 ─> anvil:8545 (não publicado)
+Internet ─ DNS-only ─> caddy :80/:443 (Let's Encrypt) ─┬─> client:8080
+                                                       ├─> distributor:8080
+                                                       └─> rpc-gateway:8080 ─> anvil:8545 (não publicado)
 ESP32 ─ DNS-only ─> oracle.<domínio>:3001/3002 (mTLS/TLS)   ota.<domínio>:3443 (TLS)
 ```
-Hostnames (domínio padrão `gustavodrews.dev`, altere com `PUBLIC_DOMAIN`): `client.`, `distributor.`, `rpc.` (via Tunnel, proxied) e `oracle.`, `ota.` (DNS-only, sem proxy Cloudflare). DNS e ingress ficam no dashboard Cloudflare, não no projeto.
+Hostnames (domínio padrão `gustavodrews.dev`, altere com `PUBLIC_DOMAIN`): `client.`, `distributor.`, `rpc.` (Caddy, `docker/caddy/Caddyfile`) e `oracle.`, `ota.`; todos DNS-only (A -> IP da VPS, sem proxy Cloudflare). O Caddy emite e renova os certificados sozinho (desafio HTTP-01 na porta 80), guardados no volume `tcc_caddy-data`. O Cloudflare Tunnel (§2) continua no Compose como alternativa, sem tráfego enquanto os registros forem DNS-only. Cabeçalhos aplicados pelo Caddy: HSTS (sem `includeSubDomains`, porque `oracle`/`ota` usam a CA própria), `nosniff`, `Referrer-Policy: no-referrer` e, nos dApps, `X-Frame-Options: DENY`, `Permissions-Policy` e CSP (`script-src` com o hash do script de tema inline; o CI confere o hash). Sem o Cloudflare na frente, o RPC Gateway limita as chamadas por IP (ver [`rpc-gateway/README.md`](rpc-gateway/README.md)). Motivo da troca: em 2026-10-22 os IPs do proxy Cloudflare atribuídos ao domínio ficaram inalcançáveis (timeout) a partir de parte das redes brasileiras, residenciais e móveis, enquanto o IP da VPS seguia acessível.
 
 ## 1. `.env` da VPS (criado manualmente; nunca versionado)
 Chaves (valores nunca aparecem no repositório, nos scripts ou nos logs):
@@ -95,7 +95,7 @@ Chaves (valores nunca aparecem no repositório, nos scripts ou nos logs):
 
 A mnemonic fica apenas no ambiente do container do Anvil (passada ao processo em tempo de execução; visível a quem tem acesso root ao Docker na VPS). Restrinja o acesso ao host e use `chmod 600 .env`.
 
-## 2. Tunnel Cloudflare (dashboard, manual)
+## 2. Tunnel Cloudflare (dashboard, manual; alternativa, hoje sem tráfego)
 Crie um Tunnel gerenciado remotamente e configure Public Hostnames:
 | Hostname | Serviço |
 |---|---|
@@ -123,20 +123,51 @@ O `vps-up.sh` não confia na existência de `.docker/vps.env`. Pula Deploy+Seed 
 Gerados no primeiro `vps-up.sh` com CA própria (volumes `tcc_oracle-certs`, `tcc_ota-certs`, `tcc_client-ca`); mTLS e Client CA mantidos. Se já existirem certs com SANs diferentes (ex.: os de desenvolvimento), o `certs-init` falha e pede remoção deliberada dos volumes: **não reutilize certs locais na VPS** (use outra máquina/clone, ou `docker compose down -v`). Copie apenas a `ca.crt` pública para o firmware. O firmware hoje usa nomes configuráveis em `src/secrets.h` (`ORACLE_HOST`, `OTA_HOST`, `OTA_TLS_SERVER_NAME`): ajuste-os para os hostnames reais (fora do escopo desta infraestrutura).
 
 ## 6. rpc-gateway
-Proxy JSON-RPC mínimo (`docker/rpc-gateway/`): allowlist de métodos (leitura, estimativa, `eth_sendRawTransaction`, receipts/logs/blocos); bloqueia `anvil_*`, `evm_*`, `debug_*`, `hardhat_*`, `personal_*`, `eth_sendTransaction`, `eth_sign*`, `eth_accounts`; batch suportado (itens bloqueados não chegam ao Anvil); corpo ≤ 100 KB; CORS somente para `https://client.<domínio>` e `https://distributor.<domínio>`. Testes: `cd docker/rpc-gateway && npm test`. Limitação: sem autenticação/rate limit. Detalhes: [`rpc-gateway/README.md`](rpc-gateway/README.md).
+Proxy JSON-RPC mínimo (`docker/rpc-gateway/`): allowlist de métodos (leitura, estimativa, `eth_sendRawTransaction`, receipts/logs/blocos); bloqueia `anvil_*`, `evm_*`, `debug_*`, `hardhat_*`, `personal_*`, `eth_sendTransaction`, `eth_sign*`, `eth_accounts`; batch suportado (itens bloqueados não chegam ao Anvil); corpo ≤ 100 KB; CORS somente para `https://client.<domínio>` e `https://distributor.<domínio>`. Limite por IP de 1200 chamadas/min (429 acima disso; IP vindo do `X-Forwarded-For` do Caddy). Testes: `cd docker/rpc-gateway && npm test`. Limitação: sem autenticação. Detalhes: [`rpc-gateway/README.md`](rpc-gateway/README.md).
 
 ## 7. Portas
 | Porta | Exposição na VPS |
 |---|---|
 | 3001, 3002 (Oracle) e 3443 (OTA) | **públicas** (ESP32); libere manualmente no firewall/UFW (não é feito automaticamente) |
-| 80/443 | não necessárias (Tunnel é saída) |
+| 80/443 (Caddy) | **públicas**: dApps e RPC; a 80 só atende o desafio do Let's Encrypt e redireciona para HTTPS |
 | 8545 (Anvil), 5173/5174, 8080 | **não publicadas**; só rede Docker |
 
 URLs: Client https://client.gustavodrews.dev · Distributor https://distributor.gustavodrews.dev · RPC https://rpc.gustavodrews.dev · Oracle https://oracle.gustavodrews.dev:3001 (readings, mTLS) e :3002 (enrollment) · OTA https://ota.gustavodrews.dev:3443.
 
 MetaMask na VPS: RPC `https://rpc.gustavodrews.dev`, Chain ID `31337`; importe as contas derivadas da **sua** mnemonic. Atenção: Chain ID 31337 é compartilhado com redes locais; use nome de rede distinto.
 
-## 8. Teste MANUAL do Tunnel (não executado localmente)
+## 8. Registros DNS (Cloudflare)
+Todos **Somente DNS** (nuvem cinza), tipo `A`, apontando para o IP da VPS (`147.79.110.91`):
+
+| Nome | Atende | Porta |
+|---|---|---|
+| `client`, `distributor`, `rpc` | Caddy | 443 (80 redireciona) |
+| `oracle` | Oracle (mTLS e enrollment) | 3001, 3002 |
+| `ota` | OTA | 3443 |
+
+`oracle` e `ota` **nunca** podem ficar com proxy: o Cloudflare não repassa as portas 3001/3002/3443 e o mTLS exige conexão direta com a VPS. Se `client`/`distributor`/`rpc` voltarem a ter proxy, o Cloudflare passa a falar com o Caddy na 443 (funciona, mas o limite por IP do RPC vê o IP do Cloudflare, não o do usuário, e o bloqueio da §9 volta).
+
+## 9. Incidente de 2026-10-22: proxy Cloudflare inalcançável a partir de redes brasileiras
+**Sintoma.** Client, Distributor e RPC davam timeout na rede residencial e no 5G do autor. Na VPS estava tudo saudável, e os logs do nginx não registravam nenhuma das tentativas: a conexão caía antes de chegar ao servidor.
+
+**Diagnóstico** (medido com o Globalping em 12 redes no Brasil):
+- 9 redes abriam o site normalmente.
+- 3 redes (RL NET em Porto Alegre, Hostinger em Campinas e G-Core em Fortaleza) davam timeout e perdiam 100% do ping para `104.21.84.177` e `172.67.195.115`, os IPs que o proxy Cloudflare atribuiu ao domínio.
+- Essas 3 redes alcançavam outro IP do Cloudflare (`104.16.132.229`) e o IP da VPS sem perda.
+
+Nenhum commit entre a `v0.22.1` e a `v0.23.0` mexeu em Compose, nginx, tunnel ou workflows. A causa ficou fora do projeto: rota ou bloqueio desses dois IPs em parte das operadoras. Não foi possível confirmar o motivo, e o plano gratuito do Cloudflare não permite trocar os IPs do domínio.
+
+**Correção.** Os registros `client`, `distributor` e `rpc` passaram a Somente DNS, e o Caddy (`docker/caddy/Caddyfile`) assumiu a entrada pública. Depois disso as 3 redes passaram a abrir o site. Voltar ao Tunnel foi testado e o bloqueio voltou, por isso ficou o Caddy.
+
+**Trocar a entrada (Caddy ↔ Tunnel).** Os nomes `client`, `distributor` e `rpc` precisam de um único registro cada:
+- Caddy: registro `A` Somente DNS.
+- Tunnel: registro "Túnel", criado pela rota em Rede › Túneis.
+
+Um registro `A` que sobra impede a rota de criar o dela. Ao ativar o Caddy, troque o DNS **antes** de subir o serviço: o Let's Encrypt só emite o certificado quando o nome já aponta para a VPS, e tentativas antes disso contam no limite de falhas por hora.
+
+**"Servidor não encontrado" depois da troca.** Se o registro foi apagado e recriado, o resolvedor que consultou o nome nesse intervalo guarda a resposta "não existe" por até 30 min. O DNS público pode estar certo e só aquele aparelho falhar. Para conferir, rode `resolvectl query <nome>` e compare com `curl 'https://dns.google/resolve?name=<nome>&type=A'`. Para limpar: `sudo resolvectl flush-caches` (Linux) e reiniciar o navegador; no celular, modo avião.
+
+## 10. Teste MANUAL do Tunnel (não executado localmente)
 1. `docker compose ps` → `cloudflared` healthy; `docker compose logs cloudflared` sem erros de autenticação.
 2. `curl -s -XPOST https://rpc.gustavodrews.dev -H 'content-type: application/json' -H 'origin: https://client.gustavodrews.dev' -d '{"jsonrpc":"2.0","id":1,"method":"eth_chainId"}'` → `0x7a69`.
 3. O mesmo com `anvil_setBalance` ou `evm_mine` → erro `-32601`.
@@ -161,7 +192,7 @@ Secrets do environment: `VPS_HOST`, `VPS_USER`, `VPS_SSH_PRIVATE_KEY`, `VPS_KNOW
 3. `VPS_KNOWN_HOSTS`: `ssh-keyscan -t ed25519 <host>` executado manualmente, **conferindo o fingerprint** (`ssh-keygen -lf`) com o da VPS. O workflow usa `StrictHostKeyChecking=yes` e nunca faz keyscan.
 
 ## O que o deploy faz
-`docker/scripts/deploy-vps.sh <sha>` na VPS: `git fetch`, `checkout main`, `reset --hard <sha>`, `submodule sync/update`, `./docker/scripts/vps-up.sh` (sem `--fresh`), verificação dos 7 serviços (`anvil client distributor rpc-gateway oracle ota cloudflared`), logs em caso de falha e `Deployed commit: <SHA>` / `git describe`. Não usa `git clean`, `down -v`, `volume rm` nem toca no `.env`. Em seguida o runner executa smoke tests externos: `eth_chainId` = `0x7a69`, `eth_blockNumber`, `eth_accounts`/`anvil_mine` bloqueados (`method not allowed`), Client e Distributor com HTTP 200.
+`docker/scripts/deploy-vps.sh <sha>` na VPS: `git fetch`, `checkout main`, `reset --hard <sha>`, `submodule sync/update`, `./docker/scripts/vps-up.sh` (sem `--fresh`), verificação dos 8 serviços (`anvil client distributor rpc-gateway oracle ota caddy cloudflared`), recarga do Caddyfile, logs em caso de falha e `Deployed commit: <SHA>` / `git describe`. Não usa `git clean`, `down -v`, `volume rm` nem toca no `.env`. Em seguida o runner executa smoke tests externos: `eth_chainId` = `0x7a69`, `eth_blockNumber`, `eth_accounts`/`anvil_mine` bloqueados (`method not allowed`), Client e Distributor com HTTP 200.
 
 ## Estado do Anvil
 O volume `tcc_anvil-state` é preservado; `vps-up.sh` pula Deploy+Seed se o EnergyRegistry salvo continuar válido (ver seção 3). Persistência formal continua sendo teste manual.
