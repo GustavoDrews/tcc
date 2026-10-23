@@ -11,8 +11,10 @@ Revisão estática e documental feita em 2026-10-20 sobre a `v0.20.0`. Este docu
 | Vínculo on-chain `deviceId` ↔ `meterId` ↔ chave pública; o URI SAN do certificado precisa coincidir | Secure Boot ativo (hoje só preparado) e Flash Encryption |
 | Enrollment com token de uso único (só o hash é gravado) + prova de posse + CSR | OTA assinado (binário sem assinatura; hash entregue via Oracle) e anti-rollback em eFuse |
 | OTA só instala binário com SHA-256 igual ao hash on-chain; rollback automático; piso de `securityVersion` | Atestação da versão em execução (hoje autodeclarada) |
-| Regras, consentimento do cliente e latch de tamper impostos pelo contrato | Proteção contra extração física das chaves (NVS não é secure element) |
+| Regras, consentimento do cliente (com ressalva abaixo) e latch de tamper impostos pelo contrato | Proteção contra extração física das chaves (NVS não é secure element) |
 | Reenvio idempotente (timeout não duplica transação) | RPC Gateway sem autenticação (há limite por IP desde 2026-10-22) |
+
+**Ressalva (SC-2 da auditoria integral):** o consentimento vale contra terceiros e impede trocas instantâneas, mas não vincula a distribuidora. O owner controla o cadastro de clientes: com 7 dias de aviso público pode trocar o titular sem veto do cliente atual, e o novo titular passa a decidir as propostas. O abuso fica visível (`CustomerChangeProposed`, `CustomerAssigned`), não impedido.
 
 Pontos verificados no código e considerados adequados:
 
@@ -156,6 +158,10 @@ Em 2026-10-22 a VPS foi migrada para a `v0.23.0` (correções SC-1 a SC-4 da aud
 - **Verificação das correções:** num fork descartável da chain da VPS, 19 de 19 verificações passaram.
 
 No mesmo dia, Client, Distributor e RPC passaram a sair pelo Caddy com registros DNS-only, por causa do incidente de rede descrito em `docker/README.md` §9.
+
+Em 2026-10-23 (verificado por SSH e RPC público):
+- **Deploy:** os deploys de #22 e #23 falharam porque o túnel Cloudflare foi apagado no dashboard (`Unauthorized: Tunnel not found`) e o `cloudflared` unhealthy fazia o `up --wait` abortar antes da recarga do Caddyfile e dos smoke tests. Os contêineres novos tinham subido. O #24 tornou o `cloudflared` opcional (profile `tunnel`), e o `Deploy VPS` de `1a4c6c4` passou.
+- **Chain:** contrato `0x9343…f749` com o bytecode atual (17.186 bytes), só os medidores 1 a 3 do Seed (`nextMeterId = 4`). **O ESP32-001 continua sem recadastro**, então nenhum dispositivo real envia leituras à VPS.
 
 ## 5. Situação dos achados
 

@@ -1,6 +1,6 @@
 # TCC — Medição de energia com ESP32, Oracle e blockchain
 
-**Versão de referência:** `v0.20.0` — atualização remota de firmware (OTA) controlada on-chain com consentimento do cliente: propostas de versão e de intervalo de envio, decisão no Portal do Cliente, exceção de segurança com 7 dias de aviso, rollback automático e versão em execução registrada ([`docs/ota-remoto.md`](docs/ota-remoto.md)). A `v0.20.0` **altera a interface pública do `EnergyRegistry`** em relação à `v0.19.0`; ver [§17](#17-implantação-vps-cloudflare-e-cicd) sobre a migração da VPS.
+**Versão de referência:** `v0.23.0` (interface atual do contrato; ver [`docs/contrato-inteligente.md`](docs/contrato-inteligente.md)). Desde a `v0.20.0`: atualização remota de firmware (OTA) controlada on-chain com consentimento do cliente: propostas de versão e de intervalo de envio, decisão no Portal do Cliente, exceção de segurança com 7 dias de aviso, rollback automático e versão em execução registrada ([`docs/ota-remoto.md`](docs/ota-remoto.md)). A `v0.20.0` **altera a interface pública do `EnergyRegistry`** em relação à `v0.19.0`; ver [§17](#17-implantação-vps-cloudflare-e-cicd) sobre a migração da VPS.
 
 **Tipo de projeto:** protótipo acadêmico (TCC) com ambiente local em Anvil e implantação demonstrativa em VPS. Não é um sistema pronto para produção (ver [§18](#18-limitações-conhecidas) e [§19](#19-considerações-de-segurança)).
 
@@ -43,7 +43,7 @@ Medição de energia é um dado físico. Nada na blockchain, por si só, prova q
 
 **Objetivo geral.** Desenvolver um protótipo de monitoramento de consumo de energia elétrica residencial com ESP32, sensores de tensão e corrente, atualização segura de firmware, Oracle e Smart Contract, possibilitando o registro auditável das medições e da identidade do software executado no dispositivo.
 
-| # | Objetivo específico | Estado na `v0.20.0` |
+| # | Objetivo específico | Estado na `v0.23.0` |
 |---|---|---|
 | 1 | Aquisição de tensão e corrente com ESP32 (ZMPT101B, ZMCT103C) | Parcial: sensores respondem em bancada; modo `REAL` bloqueado |
 | 2 | Processamento: tensão, corrente, potência, FP e energia acumulada | Implementado (`sensor_math.cpp`, contador persistido na NVS) |
@@ -118,7 +118,7 @@ Diagramas de sequência (enrollment, leitura, configuração remota/OTA/rollback
 | Distributor | `apps/distributor/` | Portal da Distribuidora (owner): medidores, catálogo e propostas de firmware/intervalo, tarifa e faturamento em lote. |
 | Pacotes `@tcc/*` | `packages/` | `abi` (ABI versionada), `config` (rede), `types` (structs do contrato) e `ui` (design system dos dApps). |
 | RPC Gateway | `docker/rpc-gateway/` | Proxy com allowlist de métodos JSON-RPC na VPS. |
-| Infraestrutura | `compose*.yaml`, `docker/`, `.github/workflows/` | Compose local e VPS, Cloudflare Tunnel, CI e deploy. |
+| Infraestrutura | `compose*.yaml`, `docker/`, `.github/workflows/` | Compose local e VPS, Caddy (Cloudflare Tunnel opcional), CI e deploy. |
 
 ## 6. Fluxo dos dados
 
@@ -144,7 +144,7 @@ Protocolo completo: [`docs/protocol/esp32-oracle.md`](docs/protocol/esp32-oracle
 | OTA | Python 3.13 (biblioteca padrão, `unittest`) | Servidor mínimo sem dependências; não participa da decisão de instalação |
 | Firmware | PlatformIO (`espressif32@7.1.3`), Arduino + ESP-IDF, Unity | Ecossistema do ESP32 com testes nativos da lógica pura e build Secure Boot V2 preparado |
 | Criptografia do dispositivo | Ed25519 (`rweather/Crypto`), ECDSA P-256 (mbedTLS) | Ed25519 é compatível entre ESP32 e Node para assinar conteúdo; P-256 é suportado pelo mbedTLS para mTLS |
-| Infraestrutura | Docker Compose, Cloudflare Tunnel, GitHub Actions | Mesmo Compose local e na VPS (override), publicação sem abrir portas dos dApps e CI que roda todas as suítes |
+| Infraestrutura | Docker Compose, Caddy, GitHub Actions | Mesmo Compose local e na VPS (override), dApps e RPC publicados pelo Caddy com HTTPS (Cloudflare Tunnel opcional, profile `tunnel`) e CI que roda todas as suítes |
 
 ## 8. Estrutura do repositório
 
@@ -173,7 +173,7 @@ Protocolo completo: [`docs/protocol/esp32-oracle.md`](docs/protocol/esp32-oracle
 - **Desenvolvimento e testes por componente:** Node.js 24 e npm (Client, Distributor, Oracle, RPC Gateway); Foundry `v1.8.5` (contratos e Anvil); Python 3 (OTA); PlatformIO CLI `6.2.0` ou extensão PlatformIO (firmware); `openssl` (enrollment do Oracle).
 - **Carteira:** navegador com MetaMask ou carteira EIP-1193 compatível.
 - **Firmware físico:** ESP32-WROOM-32 (DOIT ESP32 DEVKIT V1), sensores condicionados ZMPT101B e ZMCT103C, alimentação e isolamento elétrico apropriados. **Nunca conecte a tensão de rede diretamente à ESP32.**
-- **VPS:** Docker/Compose, DNS/firewall, Cloudflare Tunnel e os secrets do GitHub Environment `production`. Nenhum valor secreto deve ser copiado para este repositório.
+- **VPS:** Docker/Compose, DNS/firewall (80, 443, 3001, 3002, 3443) e os secrets do GitHub Environment `production`. Nenhum valor secreto deve ser copiado para este repositório.
 
 ## 10. Instalação e configuração
 
@@ -300,10 +300,10 @@ Compose, certificados, persistência, firewall e troubleshooting: [`docker/READM
 
 - O override de produção é `compose.vps.yaml`. O deploy acontece pelo `.github/workflows/deploy-vps.yml` em push para `main`, depois que o `ci.yml` passa, com o Environment `production` protegido, SSH com `known_hosts` conferido e smoke tests externos (chain ID, bloqueio de `eth_accounts`/`anvil_mine`, dApps respondendo 200).
 - Secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_PRIVATE_KEY` e `VPS_KNOWN_HOSTS` ficam no GitHub Environment. Mnemonic do Anvil, chave do Oracle e token Cloudflare ficam só no `.env` da VPS.
-- O Caddy publica `client.`, `distributor.` e `rpc.<domínio>` nas portas 80/443 da VPS, com registros DNS-only (A -> IP da VPS); `oracle.<domínio>` (3001/3002) e `ota.<domínio>:3443` também são DNS-only. O firewall da VPS precisa liberar 80, 443, 3001, 3002 e 3443. O Cloudflare Tunnel continua no Compose como alternativa, mas fica sem tráfego: em 2026-10-22 os IPs do proxy Cloudflare atribuídos ao domínio deixaram de ser alcançáveis por parte das redes brasileiras (timeout), enquanto o IP da VPS seguia acessível.
+- O Caddy publica `client.`, `distributor.` e `rpc.<domínio>` nas portas 80/443 da VPS, com registros DNS-only (A -> IP da VPS); `oracle.<domínio>` (3001/3002) e `ota.<domínio>:3443` também são DNS-only. O firewall da VPS precisa liberar 80, 443, 3001, 3002 e 3443. O Cloudflare Tunnel continua no Compose como alternativa, desligado por padrão (profile `tunnel`, desde 2026-10-23): em 2026-10-22 os IPs do proxy Cloudflare atribuídos ao domínio deixaram de ser alcançáveis por parte das redes brasileiras (timeout), enquanto o IP da VPS seguia acessível.
 - O Foundry está fixado em `v1.8.5` em `compose.yaml`, `contracts/Dockerfile` e `ci.yml`; altere os três juntos. Arquivos de estado do Anvil não são compatíveis entre versões.
 - **Um merge para `main` nunca reimplanta o contrato:** `vps-decide.sh` mantém qualquer contrato com bytecode e `owner()` correto, sem comparar bytecode. Uma mudança na interface pública do contrato, portanto, quebra o Oracle e os dApps da VPS até a migração deliberada (`vps-up.sh --fresh`, com autorização), descrita em [`docs/leitura-consolidada.md` §7](docs/leitura-consolidada.md#7-migração-deliberada-só-com-autorização-explícita).
-- **Situação da `v0.20.0`:** a interface mudou (OTA remoto) e o merge em `main` ocorreu em 2026-10-20. Não há registro neste repositório de que a migração da VPS e a regravação do ESP32 da VPS ([`docs/ota-remoto.md` §7](docs/ota-remoto.md#7-migração-da-vps)) tenham sido feitas; confirme o estado da VPS antes de usá-la na demonstração.
+- **Situação da VPS:** migrada com `vps-up.sh --fresh` (autorizado) em 2026-10-21 e 2026-10-22 (`v0.23.0`); registro em [`docs/seguranca.md` §4](docs/seguranca.md#4-estado-da-vps). O ESP32-001 ainda precisa ser recadastrado e refazer o enrollment.
 - Não há rollback automático de deploy. `deploy-vps.sh` aceita uma tag ou SHA.
 
 Detalhes: [`docker/README.md`](docker/README.md).
@@ -339,6 +339,7 @@ Detalhes: [`docker/README.md`](docker/README.md).
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Guia de desenvolvimento, padrões e checklist para componentes críticos |
 | [`docs/protocol/esp32-oracle.md`](docs/protocol/esp32-oracle.md) | Protocolo e serialização canônica ESP32 ↔ Oracle |
 | [`docs/leitura-consolidada.md`](docs/leitura-consolidada.md) | Leitura periódica (`v0.16.0`) e migração da VPS |
+| [`docs/contrato-inteligente.md`](docs/contrato-inteligente.md) | O que o `EnergyRegistry` faz e armazena, fluxos, invariantes e limitações |
 | [`docs/ota-remoto.md`](docs/ota-remoto.md) | OTA controlado on-chain, rollback, anti-rollback, demonstração e limitações |
 | [`docs/resumo-projeto.md`](docs/resumo-projeto.md) | Material de estudo: eletricidade, medição, segurança, OTA e faturamento |
 | [`docs/tcc/arquitetura_foundry.md`](docs/tcc/arquitetura_foundry.md) | Concepção original do TCC (proposta, não o estado implementado) |

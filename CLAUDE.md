@@ -12,7 +12,7 @@ Protótipo acadêmico (TCC): um medidor de energia ESP32 assina leituras com Ed2
 
 **Objetivo geral.** Desenvolver um protótipo de monitoramento de consumo de energia elétrica residencial com ESP32, sensores de tensão e corrente, atualização segura de firmware, Oracle e Smart Contract, possibilitando o registro auditável das medições e da identidade do software executado no dispositivo.
 
-**Objetivos específicos e estado (`v0.20.0`, OTA remoto integrado à `main`; a interface do contrato mudou em relação à `v0.19.0`, ver `docs/ota-remoto.md` §7):**
+**Objetivos específicos e estado (`v0.23.0`; OTA remoto desde a `v0.20.0`, ver `docs/ota-remoto.md` §7; interface atual do contrato em `docs/contrato-inteligente.md`):**
 
 | # | Objetivo | Estado |
 |---|---|---|
@@ -54,7 +54,7 @@ ESP32 ──(HTTPS + mTLS, leitura assinada Ed25519)──▶ Oracle ──(tx r
 | OTA | `services/ota/` | Manifesto + binário de firmware por HTTPS | Python 3.13 (`unittest`) |
 | Firmware | `firmware/esp32/` | Medição, assinatura, enrollment, OTA | PlatformIO (`espressif32@7.1.3`), Arduino + ESP-IDF, Unity (nativo) |
 | Pacotes | `packages/{abi,config,types,ui}` | ABI versionada, config de rede, tipos, design system dos dApps (`@tcc/*`) | TypeScript / JSON / React |
-| Infra | `compose*.yaml`, `docker/`, `.github/workflows/` | Compose local e VPS, Cloudflare Tunnel, CI e deploy | Docker Compose, GitHub Actions |
+| Infra | `compose*.yaml`, `docker/`, `.github/workflows/` | Compose local e VPS, Caddy (Cloudflare Tunnel opcional), CI e deploy | Docker Compose, GitHub Actions |
 
 Hardware: ESP32-WROOM-32 (DOIT DevKit V1), ZMPT101B (tensão, `GPIO35`), ZMCT103C (corrente, `GPIO34`). Nunca ligue a rede elétrica direto à ESP32.
 
@@ -145,6 +145,7 @@ Nunca commite `.env`, `.docker/vps.env`, diretórios de cert/chave, dados de tok
 | `docs/tcc/arquitetura_foundry.md` | Concepção original e especificação funcional do contrato (proposta, não estado) |
 | `docs/protocol/esp32-oracle.md` | Protocolo e serialização canônica ESP32 ↔ Oracle |
 | `docs/leitura-consolidada.md` | Leitura periódica (`v0.16.0`), migração da VPS |
+| `docs/contrato-inteligente.md` | Revisão do `EnergyRegistry`: papéis, armazenamento, fluxos, invariantes e limitações |
 | `docs/ota-remoto.md` | OTA controlado on-chain pelo dApp, rollback, anti-rollback, demonstração e limitações |
 | `contracts/README.md`, `services/oracle/README.md`, `firmware/esp32/README.md`, `services/ota/README.md` | Detalhes por componente |
 | `apps/client/README.md`, `apps/distributor/README.md`, `packages/*/README.md` | dApps e pacotes compartilhados |
