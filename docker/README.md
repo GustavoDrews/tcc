@@ -77,12 +77,12 @@ Mesmo `compose.yaml` + override `compose.vps.yaml`; scripts: `./docker/scripts/v
 
 ## Arquitetura
 ```text
-Internet ─ Cloudflare Tunnel ─> cloudflared ─┬─> client:8080
-                                              ├─> distributor:8080
-                                              └─> rpc-gateway:8080 ─> anvil:8545 (não publicado)
+Internet ─ DNS-only ─> caddy :80/:443 (Let's Encrypt) ─┬─> client:8080
+                                                       ├─> distributor:8080
+                                                       └─> rpc-gateway:8080 ─> anvil:8545 (não publicado)
 ESP32 ─ DNS-only ─> oracle.<domínio>:3001/3002 (mTLS/TLS)   ota.<domínio>:3443 (TLS)
 ```
-Hostnames (domínio padrão `gustavodrews.dev`, altere com `PUBLIC_DOMAIN`): `client.`, `distributor.`, `rpc.` (via Tunnel, proxied) e `oracle.`, `ota.` (DNS-only, sem proxy Cloudflare). DNS e ingress ficam no dashboard Cloudflare, não no projeto.
+Hostnames (domínio padrão `gustavodrews.dev`, altere com `PUBLIC_DOMAIN`): `client.`, `distributor.`, `rpc.` (Caddy, `docker/caddy/Caddyfile`) e `oracle.`, `ota.`; todos DNS-only (A -> IP da VPS, sem proxy Cloudflare). O Caddy emite e renova os certificados sozinho (desafio HTTP-01 na porta 80), guardados no volume `tcc_caddy-data`. O Cloudflare Tunnel (§2) continua no Compose como alternativa, sem tráfego enquanto os registros forem DNS-only. Motivo da troca: em 2026-10-22 os IPs do proxy Cloudflare atribuídos ao domínio ficaram inalcançáveis (timeout) a partir de parte das redes brasileiras, residenciais e móveis, enquanto o IP da VPS seguia acessível.
 
 ## 1. `.env` da VPS (criado manualmente; nunca versionado)
 Chaves (valores nunca aparecem no repositório, nos scripts ou nos logs):
@@ -95,7 +95,7 @@ Chaves (valores nunca aparecem no repositório, nos scripts ou nos logs):
 
 A mnemonic fica apenas no ambiente do container do Anvil (passada ao processo em tempo de execução; visível a quem tem acesso root ao Docker na VPS). Restrinja o acesso ao host e use `chmod 600 .env`.
 
-## 2. Tunnel Cloudflare (dashboard, manual)
+## 2. Tunnel Cloudflare (dashboard, manual; alternativa, hoje sem tráfego)
 Crie um Tunnel gerenciado remotamente e configure Public Hostnames:
 | Hostname | Serviço |
 |---|---|

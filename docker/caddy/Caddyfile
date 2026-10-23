@@ -1,0 +1,15 @@
+# Entrada pública dos dApps e do RPC na VPS, sem passar pelo proxy do Cloudflare.
+# Os registros client/distributor/rpc são DNS-only (A -> IP da VPS); o Caddy obtém e renova os certificados
+# Let's Encrypt sozinho (desafio HTTP-01 na porta 80, depois redireciona para HTTPS).
+
+client.{$PUBLIC_DOMAIN} {
+	reverse_proxy client:8080
+}
+
+distributor.{$PUBLIC_DOMAIN} {
+	reverse_proxy distributor:8080
+}
+
+rpc.{$PUBLIC_DOMAIN} {
+	reverse_proxy rpc-gateway:8080
+}

@@ -84,7 +84,40 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
-  # Tunnel gerenciado remotamente: hostnames/ingress configurados no dashboard Cloudflare:
+  # Entrada pública de client/distributor/rpc (DNS-only -> IP da VPS), com HTTPS via Let's Encrypt.
+  # Substitui o Tunnel: os IPs do proxy Cloudflare atribuídos ao domínio deixaram de ser alcançáveis por
+  # parte das redes brasileiras (incidente de 2026-10-22), enquanto o IP da VPS segue acessível.
+  caddy:
+    image: caddy:${CADDY_VERSION:-2.10.2-alpine}
+    environment:
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:-gustavodrews.dev}
+    ports:
+      - "${PUBLISH_HOST:-0.0.0.0}:80:80"
+      - "${PUBLISH_HOST:-0.0.0.0}:443:443"
+      - "${PUBLISH_HOST:-0.0.0.0}:443:443/udp"
+    volumes:
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      client:
+        condition: service_healthy
+      distributor:
+        condition: service_healthy
+      rpc-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks: [tcc]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+
+  # Tunnel gerenciado remotamente (mantido como alternativa; sem tráfego enquanto o DNS for DNS-only):
   #   client.<domínio> -> http://client:8080 | distributor.<domínio> -> http://distributor:8080
   #   rpc.<domínio> -> http://rpc-gateway:8080
   cloudflared:
@@ -112,3 +145,5 @@ services:
 
 volumes:
   anvil-state:
+  caddy-data:
+  caddy-config:

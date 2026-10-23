@@ -91,10 +91,10 @@ flowchart LR
   Wallet -->|eth_sendRawTransaction| Registry
 ```
 
-**Local:** os dApps falam direto com o Anvil em `http://127.0.0.1:8545`. **VPS:** os dApps e o RPC passam pelo Cloudflare Tunnel; o navegador nunca acessa o Anvil diretamente, só o [RPC Gateway](docker/rpc-gateway/README.md), que filtra os métodos JSON-RPC. Oracle e OTA são acessados diretamente pelos dispositivos:
+**Local:** os dApps falam direto com o Anvil em `http://127.0.0.1:8545`. **VPS:** os dApps e o RPC entram pelo Caddy da VPS (HTTPS com Let's Encrypt, registros DNS-only); o navegador nunca acessa o Anvil diretamente, só o [RPC Gateway](docker/rpc-gateway/README.md), que filtra os métodos JSON-RPC. Oracle e OTA são acessados diretamente pelos dispositivos:
 
 ```text
-Internet -> Cloudflare Tunnel
+Internet -> Caddy (VPS :443)
   ├── client.<domínio>      -> Client
   ├── distributor.<domínio> -> Distributor
   └── rpc.<domínio>         -> RPC Gateway -> Anvil (sem porta pública)
@@ -300,7 +300,7 @@ Compose, certificados, persistência, firewall e troubleshooting: [`docker/READM
 
 - O override de produção é `compose.vps.yaml`. O deploy acontece pelo `.github/workflows/deploy-vps.yml` em push para `main`, depois que o `ci.yml` passa, com o Environment `production` protegido, SSH com `known_hosts` conferido e smoke tests externos (chain ID, bloqueio de `eth_accounts`/`anvil_mine`, dApps respondendo 200).
 - Secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_PRIVATE_KEY` e `VPS_KNOWN_HOSTS` ficam no GitHub Environment. Mnemonic do Anvil, chave do Oracle e token Cloudflare ficam só no `.env` da VPS.
-- Cloudflare Tunnel publica `client.`, `distributor.` e `rpc.<domínio>`. `oracle.<domínio>` (3001/3002) e `ota.<domínio>:3443` são DNS-only, sem Tunnel; o firewall da VPS precisa liberá-los.
+- O Caddy publica `client.`, `distributor.` e `rpc.<domínio>` nas portas 80/443 da VPS, com registros DNS-only (A -> IP da VPS); `oracle.<domínio>` (3001/3002) e `ota.<domínio>:3443` também são DNS-only. O firewall da VPS precisa liberar 80, 443, 3001, 3002 e 3443. O Cloudflare Tunnel continua no Compose como alternativa, mas fica sem tráfego: em 2026-10-22 os IPs do proxy Cloudflare atribuídos ao domínio deixaram de ser alcançáveis por parte das redes brasileiras (timeout), enquanto o IP da VPS seguia acessível.
 - O Foundry está fixado em `v1.8.5` em `compose.yaml`, `contracts/Dockerfile` e `ci.yml`; altere os três juntos. Arquivos de estado do Anvil não são compatíveis entre versões.
 - **Um merge para `main` nunca reimplanta o contrato:** `vps-decide.sh` mantém qualquer contrato com bytecode e `owner()` correto, sem comparar bytecode. Uma mudança na interface pública do contrato, portanto, quebra o Oracle e os dApps da VPS até a migração deliberada (`vps-up.sh --fresh`, com autorização), descrita em [`docs/leitura-consolidada.md` §7](docs/leitura-consolidada.md#7-migração-deliberada-só-com-autorização-explícita).
 - **Situação da `v0.20.0`:** a interface mudou (OTA remoto) e o merge em `main` ocorreu em 2026-10-20. Não há registro neste repositório de que a migração da VPS e a regravação do ESP32 da VPS ([`docs/ota-remoto.md` §7](docs/ota-remoto.md#7-migração-da-vps)) tenham sido feitas; confirme o estado da VPS antes de usá-la na demonstração.
