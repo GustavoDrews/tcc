@@ -114,6 +114,19 @@ O controle é de interface: os dados on-chain continuam públicos pelo RPC, e qu
 - **Equivalente em R$**: visão geral, tabela de cobranças, cobrança individual e total/prévia do lote mostram o equivalente aproximado em reais abaixo do ETH, calculado com a cotação disponível no momento da visualização. Uma cotação nova muda só o R$, nunca o `amountWei`. Política e limites: [`packages/ui/README.md`](../../packages/ui/README.md#cotação-ethbrl-equivalente-informativo).
 - **Transações**: estados preparada (simulação) → aguardando carteira → enviada → confirmando → confirmada | revertida | erro. Enquanto há uma transação em andamento, todas as ações de escrita ficam bloqueadas.
 
+## Rotas
+
+| Caminho | Tela |
+|---|---|
+| `/` | Visão geral |
+| `/medidores` | Medidores |
+| `/cobrancas` | Cobranças |
+| `/consumo` | Consumo |
+| `/dispositivos` | Dispositivos |
+| `/firmware` | Firmware |
+
+Cada tela tem um caminho próprio (`usePathRoute` de `@tcc/ui`, History API, sem roteador): o link pode ser aberto direto, atualizado (F5) e navegado com voltar/avançar. O caminho só escolhe a tela **depois** do bloqueio de acesso (carteira = `owner()`); não autoriza nada (as regras são do contrato) e não carrega IDs ou endereços. Caminho desconhecido mostra "Página não encontrada". Em produção, `docker/nginx/default.conf` devolve o `index.html` para qualquer caminho fora de `/assets/` (que responde 404 real); o Caddy só repassa o subdomínio e não precisou mudar.
+
 ## Testar
 
 ```sh
