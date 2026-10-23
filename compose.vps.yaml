@@ -98,7 +98,8 @@ services:
       - "${PUBLISH_HOST:-0.0.0.0}:443:443"
       - "${PUBLISH_HOST:-0.0.0.0}:443:443/udp"
     volumes:
-      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Pasta, não o arquivo: o deploy troca o Caddyfile por um arquivo novo, e um bind de arquivo seguiria no antigo.
+      - ./docker/caddy:/etc/caddy:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
