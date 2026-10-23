@@ -51,6 +51,7 @@ export type RegistryWrite =
   | { functionName: "authorizeFirmware" | "revokeFirmware"; args: readonly [bigint] }
   | { functionName: "enforceMeterFirmware" | "cancelMeterProposals"; args: readonly [bigint] }
   | { functionName: "setTariff"; args: readonly [bigint] }
+  | { functionName: "cancelBill"; args: readonly [bigint, string] }
   | {
       functionName: "createBill";
       args: readonly [bigint, bigint, bigint, bigint];

@@ -21,10 +21,10 @@ function reading(energyWh: bigint, sequence: bigint): EnergyReading {
   };
 }
 
-function bill(id: bigint, customer: `0x${string}`, amountWei: bigint, paid = false): Bill {
+function bill(id: bigint, customer: `0x${string}`, amountWei: bigint, paid = false, cancelled = false): Bill {
   return {
     id, meterId: 1n, customer, periodStart: 0n, periodEnd: 1n, startReadingIndex: 0n, endReadingIndex: 1n,
-    consumptionWh: 10n, tariffWeiPerWh: amountWei / 10n, amountWei, dueDate: 9n, paid, createdAt: 1n, paidAt: paid ? 2n : 0n
+    consumptionWh: 10n, tariffWeiPerWh: amountWei / 10n, amountWei, dueDate: 9n, paid, createdAt: 1n, paidAt: paid ? 2n : 0n, cancelled
   };
 }
 
@@ -51,6 +51,9 @@ describe("contexto do cliente", () => {
   it("resume faturas com totais bigint e formata wei/ETH sem perda de precisão", () => {
     const summary = summarizeBills([bill(1n, A, 13000n), bill(2n, A, 40500n), bill(3n, A, 70n, true)]);
     expect(summary).toEqual({ pendingCount: 2, paidCount: 1, pendingTotalWei: 53500n, paidTotalWei: 70n });
+    // Cancelada pela distribuidora não é pendência nem pagamento.
+    expect(summarizeBills([bill(1n, A, 13000n), bill(4n, A, 999n, false, true)]))
+      .toEqual({ pendingCount: 1, paidCount: 0, pendingTotalWei: 13000n, paidTotalWei: 0n });
     expect(formatWei(13000n)).toContain("wei");
     expect(formatEth(13000n)).toBe("0.000000000000013 ETH");
   });
@@ -58,6 +61,7 @@ describe("contexto do cliente", () => {
   it("oferece pagamento só para faturas pendentes da carteira conectada no Anvil", () => {
     const pending = bill(1n, A, 100n);
     expect(canOfferPayment(pending, { address: A, chainId: 31337 }, 31337)).toBe(true);
+    expect(canOfferPayment(bill(5n, A, 100n, false, true), { address: A, chainId: 31337 }, 31337)).toBe(false);
     expect(canOfferPayment(pending, { address: B, chainId: 31337 }, 31337)).toBe(false);
     expect(canOfferPayment(pending, { address: A, chainId: 1 }, 31337)).toBe(false);
     expect(canOfferPayment(bill(1n, A, 100n, true), { address: A, chainId: 31337 }, 31337)).toBe(false);

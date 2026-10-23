@@ -17,6 +17,15 @@ describe("planNextBill", () => {
     expect(plan).toMatchObject({ eligible: true, startIndex: 2n, endIndex: 3n, consumptionWh: 50n });
   });
 
+  it("cobrança cancelada libera o período: não define o início nem conta como já faturada", () => {
+    const view = meterView({ id: 1n, energies: [100n, 130n, 400n, 450n] });
+    // #2 cancelada cobria (1, 3): o próximo período volta a começar no fim da última ativa (#1).
+    const plan = planNextBill(view, [bill(1n, 1n, 0n, 1n), bill(2n, 1n, 1n, 3n, false, true)], TARIFF);
+    expect(plan).toMatchObject({ eligible: true, startIndex: 1n, endIndex: 3n, consumptionWh: 320n });
+    // Mesmo intervalo exato de uma cancelada: elegível de novo.
+    expect(planNextBill(view, [bill(1n, 1n, 0n, 3n, false, true)], TARIFF)).toMatchObject({ eligible: true, startIndex: 0n, endIndex: 3n });
+  });
+
   it("cliente trocado: começa na leitura de entrada do cliente atual, mesmo sem cobrança do anterior", () => {
     const view = meterView({ id: 1n, energies: [100n, 130n, 400n, 450n], customerSinceReadingIndex: 2n });
     expect(planNextBill(view, [], TARIFF)).toMatchObject({ eligible: true, startIndex: 2n, endIndex: 3n, consumptionWh: 50n });
@@ -185,6 +194,15 @@ describe("prepareRetry", () => {
     const second = harness({});
     await runBatch(again, { dueDate: 1n, submit: second.submit, findReceipt: async () => null, onItem: () => undefined });
     expect(second.calls).toHaveLength(0);
+  });
+
+  it("cobrança cancelada no mesmo período não marca o item como já faturado", async () => {
+    const meters = [meterView({ id: 1n, energies: [100n, 110n] })];
+    const items: BatchItem[] = [
+      { plan: planNextBill(meters[0], [], TARIFF), status: { state: "failed", failure: { kind: "rejected", recoverable: true, message: "" } } }
+    ];
+    const retry = await prepareRetry(items, { meters, bills: [bill(10n, 1n, 0n, 1n, false, true)], tariffWeiPerWh: TARIFF }, async () => null);
+    expect(retry[0].status.state).toBe("queued");
   });
 
   it("resultado desconhecido sem receipt não volta à fila", async () => {

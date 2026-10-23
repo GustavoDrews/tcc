@@ -209,6 +209,24 @@
   },
   {
     "type": "function",
+    "name": "cancelBill",
+    "inputs": [
+      {
+        "name": "billId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "internalType": "string"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "cancelMeterCustomerChange",
     "inputs": [
       {
@@ -475,6 +493,11 @@
             "name": "paidAt",
             "type": "uint256",
             "internalType": "uint256"
+          },
+          {
+            "name": "cancelled",
+            "type": "bool",
+            "internalType": "bool"
           }
         ]
       }
@@ -1459,6 +1482,55 @@
   },
   {
     "type": "event",
+    "name": "BillCancelled",
+    "inputs": [
+      {
+        "name": "billId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "customer",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "amountWei",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "startReadingIndex",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "endReadingIndex",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "indexed": false,
+        "internalType": "string"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "BillCreated",
     "inputs": [
       {
@@ -2163,6 +2235,11 @@
   },
   {
     "type": "error",
+    "name": "BillAlreadyCancelled",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "BillAlreadyExists",
     "inputs": []
   },
@@ -2224,6 +2301,11 @@
   {
     "type": "error",
     "name": "DeviceAlreadyRegistered",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "EmptyCancelReason",
     "inputs": []
   },
   {

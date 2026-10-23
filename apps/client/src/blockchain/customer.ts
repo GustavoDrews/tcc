@@ -1,4 +1,5 @@
 import type { Bill, EnergyReading } from "@tcc/types/src/index";
+import { isBillOpen } from "@tcc/ui";
 import type { Address } from "viem";
 import { getConsumptionWh } from "./config";
 import type { ConnectedWallet } from "./wallet";
@@ -58,6 +59,8 @@ export function totalConsumptionWh(segments: readonly ConsumptionSegment[]): big
 export function summarizeBills(bills: readonly Bill[]): BillSummary {
   const summary: BillSummary = { pendingCount: 0, paidCount: 0, pendingTotalWei: 0n, paidTotalWei: 0n };
   for (const bill of bills) {
+    // Cancelada pela distribuidora: não é dívida nem pagamento; aparece só no histórico.
+    if (bill.cancelled) continue;
     if (bill.paid) {
       summary.paidCount += 1;
       summary.paidTotalWei += bill.amountWei;
@@ -72,6 +75,6 @@ export function summarizeBills(bills: readonly Bill[]): BillSummary {
 // Apenas habilita/desabilita o botão; o contrato continua sendo a autoridade do pagamento.
 export function canOfferPayment(bill: Bill, wallet: ConnectedWallet | null, chainId: number): boolean {
   return Boolean(
-    wallet && wallet.chainId === chainId && !bill.paid && sameAddress(bill.customer, wallet.address)
+    wallet && wallet.chainId === chainId && isBillOpen(bill) && sameAddress(bill.customer, wallet.address)
   );
 }

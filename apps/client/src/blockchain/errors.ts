@@ -18,6 +18,8 @@ const contractMessages: Record<string, string> = {
   FirmwareNotAuthorized: "A distribuidora suspendeu esta versão. Aguarde uma nova proposta.",
   FirmwareAlreadyActive: "O medidor já está nesta versão.",
   SecurityVersionRegression: "Esta versão tem nível de segurança menor que o atual do medidor.",
+  BillAlreadyCancelled: "A distribuidora cancelou esta cobrança; ela não pode ser paga.",
+  BillAlreadyPaid: "Esta cobrança já está paga.",
   ContractPaused: "O sistema está temporariamente suspenso."
 };
 

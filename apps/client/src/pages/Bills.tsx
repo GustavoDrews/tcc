@@ -54,7 +54,8 @@ export function Bills({ bills, wallet, chainId, paying, onPay, onStatement }: Bi
     {
       key: "actions",
       header: "",
-      render: (bill) => (
+      // Cancelada não tem segunda via nem recibo: não há o que pagar nem comprovar; fica só o registro na tabela.
+      render: (bill) => bill.cancelled ? null : (
         <div className="row-actions">
           <Button icon={<FileText aria-hidden size={14} />} onClick={() => onStatement(bill)} size="sm" variant="ghost">{bill.paid ? "Recibo" : "Segunda via"}</Button>
           {!bill.paid && (
@@ -82,7 +83,7 @@ export function Bills({ bills, wallet, chainId, paying, onPay, onStatement }: Bi
           filters={[
             {
               label: "Status",
-              options: [{ value: "pending", label: "Em aberto" }, { value: "overdue", label: "Vencidas" }, { value: "paid", label: "Pagas" }],
+              options: [{ value: "pending", label: "Em aberto" }, { value: "overdue", label: "Vencidas" }, { value: "paid", label: "Pagas" }, { value: "cancelled", label: "Canceladas" }],
               predicate: (bill, value) => billState(bill, now) === value
             },
             {

@@ -161,6 +161,7 @@ export async function submitBillPayment(
   onAwaitingWallet: () => void = () => undefined
 ): Promise<PaymentResult> {
   const bill = await readBill(publicClient, config, billId);
+  if (bill.cancelled) throw new Error("Esta cobrança foi cancelada pela distribuidora e não pode ser paga.");
   if (bill.paid) throw new Error("Esta cobrança já está paga.");
   if (!sameAddress(bill.customer, account)) {
     throw new Error("Esta cobrança não pertence à carteira conectada.");

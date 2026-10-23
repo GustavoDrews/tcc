@@ -71,7 +71,8 @@ const writeLabels: Record<RegistryWrite["functionName"], string> = {
   enforceMeterFirmware: "Atualização de segurança",
   cancelMeterProposals: "Cancelamento de propostas",
   setTariff: "Tarifa",
-  createBill: "Cobrança"
+  createBill: "Cobrança",
+  cancelBill: "Cancelamento de cobrança"
 };
 
 const INTERRUPTED = "Operação interrompida pela troca de conta ou de rede; nada foi enviado. Se a carteira ainda exibir a solicitação, recuse-a.";
@@ -478,6 +479,7 @@ export default function App() {
             disabled={writesDisabled}
             meters={meters}
             onCreateBill={(meterId, start, end, due) => void runAdminWrite({ functionName: "createBill", args: [meterId, start, end, due] })}
+            onCancelBill={(billId, reason) => void runAdminWrite({ functionName: "cancelBill", args: [billId, reason] })}
             onSetTariff={(wei) => void runAdminWrite({ functionName: "setTariff", args: [wei] })}
             snapshot={snapshot}
             tariffWeiPerWh={snapshot?.tariffWeiPerWh ?? 0n}

@@ -388,6 +388,21 @@ describe("BatchBilling e Dashboard com equivalente em R$", () => {
   });
 });
 
+describe("Dashboard com cobrança cancelada", () => {
+  it("cancelada não entra em aberto, vencidas nem recebido", () => {
+    const bills = [
+      { ...bill(1n, 1n, 0n, 1n), amountWei: 7n },
+      { ...bill(2n, 2n, 0n, 1n, true), amountWei: 5n },
+      { ...bill(3n, 1n, 0n, 1n, false, true), amountWei: 1_000n, dueDate: 1n }
+    ];
+    render(<Dashboard bills={bills} loading={false} meters={[]} snapshot={snapshotWith()} onNavigate={() => undefined} />);
+    const metric = (label: string) => screen.getByText(label).closest(".ui-metric")!.textContent ?? "";
+    expect(metric("Cobranças em aberto")).toMatch(/^Cobranças em aberto1/);
+    expect(metric("Cobranças em aberto")).not.toContain("vencida");
+    expect(metric("Recebido")).toContain("1 cobrança(s) paga(s)");
+  });
+});
+
 describe("Assistente de tarifa em R$/kWh", () => {
   const nowS = () => BigInt(Math.floor(Date.now() / 1000));
   const quoteAged = (ageS: bigint): EthBrlQuote => ({ priceBrlE8: 12_000n * 10n ** 8n, sourceUpdatedAt: nowS() - ageS, fetchedAt: nowS(), source: "CoinGecko" });
@@ -395,7 +410,7 @@ describe("Assistente de tarifa em R$/kWh", () => {
     const { actions } = actionsWith();
     render(
       <QuoteProvider fetchQuote={async () => quote}>
-        <Bills actions={actions} bills={[]} disabled={false} meters={[]} onCreateBill={vi.fn()} onSetTariff={onSetTariff} snapshot={snapshotWith()} tariffWeiPerWh={100n} />
+        <Bills actions={actions} bills={[]} disabled={false} meters={[]} onCreateBill={vi.fn()} onCancelBill={vi.fn()} onSetTariff={onSetTariff} snapshot={snapshotWith()} tariffWeiPerWh={100n} />
       </QuoteProvider>
     );
     return onSetTariff;
@@ -477,7 +492,7 @@ describe("Mês de referência na geração de cobranças", () => {
     const user = userEvent.setup();
     const onCreateBill = vi.fn();
     const { actions } = actionsWith();
-    render(<Bills actions={actions} bills={snapshot.bills} disabled={false} meters={meters} onCreateBill={onCreateBill} onSetTariff={vi.fn()} snapshot={snapshot} tariffWeiPerWh={snapshot.tariffWeiPerWh} />);
+    render(<Bills actions={actions} bills={snapshot.bills} disabled={false} meters={meters} onCreateBill={onCreateBill} onCancelBill={vi.fn()} onSetTariff={vi.fn()} snapshot={snapshot} tariffWeiPerWh={snapshot.tariffWeiPerWh} />);
     expect(within(screen.getByRole("row", { name: /#1/ })).getByText("09/2026")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Cobrança individual" }));
     await user.selectOptions(within(screen.getByRole("dialog")).getByLabelText(/^Medidor/), "1");
@@ -501,7 +516,7 @@ describe("Mês de referência na geração de cobranças", () => {
   it("tarifa: referência em R$/kWh e wei por Wh lado a lado", async () => {
     const user = userEvent.setup();
     const { actions } = actionsWith();
-    render(<Bills actions={actions} bills={[]} disabled={false} meters={[]} onCreateBill={vi.fn()} onSetTariff={vi.fn()} snapshot={snapshotWith()} tariffWeiPerWh={100n} />);
+    render(<Bills actions={actions} bills={[]} disabled={false} meters={[]} onCreateBill={vi.fn()} onCancelBill={vi.fn()} onSetTariff={vi.fn()} snapshot={snapshotWith()} tariffWeiPerWh={100n} />);
     expect(screen.getByText(/Tarifa vigente:/).textContent).toContain("100 wei");
     await user.click(screen.getByRole("button", { name: "Alterar tarifa" }));
     const grid = screen.getByLabelText(/Referência em R\$\/kWh/).closest(".tariff-grid")!;
