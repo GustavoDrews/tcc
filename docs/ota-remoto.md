@@ -50,6 +50,8 @@ cancelMeterProposals                                                          ap
 | Versão de segurança (`securityVersion` maior que o vigente) **ou substituta de uma versão vigente suspensa**: não recusável (`SecurityUpdateMandatory`); aplicável por qualquer conta após `SECURITY_UPDATE_NOTICE` = 7 dias (`NoticePeriodNotElapsed` antes) | contrato |
 | Intervalo de envio: sempre exige aprovação | contrato |
 | Versão revogada entre proposta e aprovação é recusada na aplicação | contrato (`_applyFirmware` revalida) |
+
+**Ressalva (SC-2 da auditoria integral):** o consentimento vale contra terceiros e impede trocas instantâneas, mas não vincula a distribuidora. O owner controla o cadastro de clientes: com 7 dias de aviso público pode trocar o titular sem veto do cliente atual, e o novo titular passa a decidir as propostas. O abuso fica visível (`CustomerChangeProposed`, `CustomerAssigned`), não impedido.
 | Cada versão tem notas públicas (`description`, até 160 bytes), exibidas ao cliente antes da decisão | contrato + dApps |
 | Oracle e ESP32 só enxergam o valor **vigente** (`Meter.firmwareVersion`, `reportIntervalSeconds`) | Oracle (`getDeviceConfig`), teste de integração |
 
@@ -118,7 +120,7 @@ Os testes automatizados estão na §8. O resultado em hardware está na §9.
 
 A interface pública muda (funções, eventos e erro novos). Pela regra de `vps-decide.sh`, um merge para `main` **não** reimplanta o contrato: Oracle e dApps novos passariam a chamar funções inexistentes no contrato antigo. Siga o roteiro de [`leitura-consolidada.md` §7](leitura-consolidada.md#7-migração-deliberada-só-com-autorização-explícita) (`vps-up.sh --fresh`, com autorização) **antes ou junto** do merge. Também é preciso regravar o ESP32 da VPS com um firmware desta versão, porque o firmware antigo consulta `/api/firmware/latest`, que não existe mais.
 
-> **Situação após o merge (2026-10-20):** não há registro neste repositório de que a migração da VPS e a regravação do ESP32 tenham sido executadas. Confirme o estado da VPS antes de usá-la; ver [`seguranca.md` §4](seguranca.md#4-risco-operacional-atual).
+> **Situação:** a VPS foi migrada com `vps-up.sh --fresh` em 2026-10-21 e de novo em 2026-10-22 (`v0.23.0`), com autorização; registro em [`seguranca.md` §4](seguranca.md#4-estado-da-vps). Depois da migração de 2026-10-22 o ESP32-001 ainda não foi recadastrado.
 
 ## 8. Testes
 

@@ -4,16 +4,54 @@
 |---|---|
 | **Projeto** | Protótipo de medição e faturamento de energia residencial com ESP32, Oracle e `EnergyRegistry` (monorepo `tcc`) |
 | **Data da análise** | 2026-10-22 |
+| **Atualização** | 2026-10-23, sobre a `main` em `1a4c6c4` (após a `v0.23.0` e os PRs #21–#24): situação de cada achado na [§1.1](#11-situação-dos-achados-em-2026-10-23). O texto das demais seções é o da análise original; onde um achado mudou, há uma nota **Situação (2026-10-23)** |
 | **Estado analisado** | branch `feat/filtros-exportacao`, commit `cdcff96`, árvore limpa; contrato e protocolo da `v0.20.0` |
 | **Método** | Leitura do código, testes, configurações e documentos; execução local de `forge test --gas-report`; reprodução de três cenários de lógica em um Anvil efêmero (porta 18777, descartado ao fim); pesquisa regulatória em fontes públicas consultadas em 2026-10-22 |
 | **Escopo excluído** | Nenhuma alteração de código, configuração, VPS ou chain persistente. Nenhum teste em hardware foi refeito: resultados de bancada citados vêm de `docs/ota-remoto.md` §9 e estão identificados como tal |
 | **Natureza** | Análise técnica e informativa. **Não substitui parecer jurídico nem avaliação formal de engenharia, metrologia ou segurança elétrica** |
 
+## 1.1 Situação dos achados em 2026-10-23
+
+Conferida no código da `main` (`1a4c6c4`), na suíte Foundry (77 testes: 68 em `EnergyRegistry.t.sol` e 9 em `DemoScenario.t.sol`, todos passando) e, para a VPS, por leitura via SSH e RPC público em 2026-10-23. Nenhum teste em hardware foi refeito.
+
+| ID | Situação | Evidência |
+|---|---|---|
+| SC-1 | **Corrigido** e implantado na VPS (`v0.23.0`) | `dc400a2`: `approve*/reject*` e `acceptMeterCustomerChange` recebem o valor visto e revertem com `ProposalChanged` se a proposta mudou |
+| SC-2 | **Mitigado** (limitação estrutural continua) | `71e0f61`: trocar um cliente já associado exige `proposeMeterCustomer` + 7 dias de aviso público (`CUSTOMER_CHANGE_NOTICE`) ou anuência do cliente atual. O owner ainda pode trocar o titular sem veto do cliente, mas não no mesmo bloco nem sem aviso público |
+| SC-3 | **Mitigado** | `0d08d35`: a substituta de uma versão ativa revogada é obrigatória (o cliente não recusa; qualquer conta aplica após 7 dias). As leituras continuam rejeitadas durante o aviso (até 7 dias, salvo aprovação antecipada); o contador cumulativo preserva a energia |
+| SC-4 | **Corrigido** e implantado na VPS (`v0.23.0`) | `1225122`: `customerSinceReadingIndex` + `ReadingsBeforeCustomerPeriod` |
+| SC-5 | Aberto | Não há `voidBill`/estorno |
+| SC-6 / OR-1 | Aberto | `recordReading` e `ReadingRecorded` continuam sem a assinatura Ed25519 |
+| SC-7 | Aberto | `billedReadingPeriods` continua no contrato |
+| SC-8, SC-9 | Limitações (sem mudança) | `owner` imutável; "segurança" = `securityVersion` escolhida pelo owner |
+| OTA-1 | Aberto (roadmap) | Binário OTA sem assinatura do publicador |
+| OTA-2 | Aberto | `confirmRunningFirmware` apaga a tentativa sem comparar a versão embutida com o alvo; um binário com versão embutida errada ainda é reinstalado. O B7 (`docs/seguranca.md`) só cobre falha de download/gravação e hash divergente |
+| FW-1 | Não reavaliado | `identity.begin()` continua no `setup()` antes do Wi-Fi |
+| FW-2, FW-3 | Abertos | Dependem dos ensaios de calibração (§10.3) |
+| FW-4 | Aberto | `ArduinoJson@^7.4.2`, `Crypto@^0.4.0` com faixa de versão |
+| OR-2 | Aberto (sem teste) | Não há teste de concorrência de nonce entre medidores |
+| OR-3 | Aberto | `/device-config` não verifica `meter.active` (só `recordReading` verifica) |
+| INF-1 | Aberto | Oracle, OTA e Anvil continuam na mesma rede Docker `tcc`; owner = conta do nó |
+| INF-2 | Aberto | `--state-interval 30`; backup só manual (antes da migração de 2026-10-22) |
+| INF-3 | Limitação (sem mudança) | Anvil controlado pelo operador |
+| INF-4 | **Mitigado** | `f00e3a2` (#24): `cloudflared` saiu do caminho padrão (profile `tunnel`); a imagem segue em `latest` quando ativada |
+| APP-1 | Aberto | dApps consultam eventos com `fromBlock: 0n` |
+| DOC-1 | **Corrigido** nesta atualização | `docs/ota-remoto.md` §7 e `README.md` passam a apontar para a migração registrada em `docs/seguranca.md` §4 |
+| DOC-2 | **Corrigido** nesta atualização | Ressalva de SC-2 adicionada em `docs/seguranca.md` §1 e `docs/ota-remoto.md` §2.1 |
+| DOC-3 | Sem mudança | Diretório local ignorado pelo Git |
+
+**Mudanças de infraestrutura depois da análise** (afetam a §12):
+- 2026-10-22 (#22): Client, Distributor e RPC saem pelo Caddy (DNS-only, Let's Encrypt), com HSTS, CSP, `X-Frame-Options` e `Permissions-Policy`. O RPC Gateway ganhou limite por IP (1200 chamadas/min).
+- 2026-10-23 (#24): o túnel Cloudflare foi apagado no dashboard e o `cloudflared` derrubava todo deploy (`up --wait`). Passou a ser opcional (profile `tunnel`). O CI passou a rodar `docker/scripts/test-vps-decide.sh`.
+- Estado da VPS em 2026-10-23: código em `1a4c6c4`, contrato `0x9343…f749` com o bytecode atual (17.186 bytes), `Deploy VPS` verde. Só os medidores 1 a 3 do Seed existem (`nextMeterId = 4`): **o ESP32-001 ainda não foi recadastrado nem refez o enrollment** depois da migração de 2026-10-22, então hoje nenhum dispositivo real envia leituras à VPS.
+
+**Recomendações (§17):** R3 e R5 concluídas; R4 concluída pela opção (a); R6 parcial (ressalvas desta atualização; a monografia continua pendente); R1, R2, R7, R8 e R9–R18 abertas. R16 avançou só no `cloudflared` (fora do caminho padrão).
+
 ---
 
 ## Sumário
 
-1. [Capa, data e escopo](#auditoria-integral-do-tcc-arquitetura-segurança-smart-contract-ota-aplicabilidade-e-conformidade-regulatória-brasileira)
+1. [Capa, data e escopo](#auditoria-integral-do-tcc-arquitetura-segurança-smart-contract-ota-aplicabilidade-e-conformidade-regulatória-brasileira) · [1.1 Situação em 2026-10-23](#11-situação-dos-achados-em-2026-10-23)
 2. [Resumo executivo](#2-resumo-executivo)
 3. [Conclusões principais](#3-conclusões-principais)
 4. [O que o projeto pretende resolver](#4-o-que-o-projeto-pretende-resolver)
@@ -50,9 +88,11 @@
 
 ## 2. Resumo executivo
 
-O projeto implementa, de ponta a ponta e com testes automatizados, uma cadeia **dispositivo → Oracle → contrato → dApps** em que cada leitura consolidada é assinada por uma chave Ed25519 gerada no ESP32, transportada por mTLS com certificado P-256 próprio, validada pelo Oracle contra a identidade registrada on-chain e gravada no `EnergyRegistry`, que impõe de forma independente monotonicidade de `sequence`, `timestamp` e contador de energia, firmware autorizado, latch de tamper e as regras de faturamento. O fluxo OTA liga o SHA-256 do binário ao valor registrado on-chain, tem rollback do bootloader e piso de `securityVersion`, e já foi exercitado em bancada (10 cenários documentados). A suíte Foundry tem 67 testes, todos passando nesta análise.
+O projeto implementa, de ponta a ponta e com testes automatizados, uma cadeia **dispositivo → Oracle → contrato → dApps** em que cada leitura consolidada é assinada por uma chave Ed25519 gerada no ESP32, transportada por mTLS com certificado P-256 próprio, validada pelo Oracle contra a identidade registrada on-chain e gravada no `EnergyRegistry`, que impõe de forma independente monotonicidade de `sequence`, `timestamp` e contador de energia, firmware autorizado, latch de tamper e as regras de faturamento. O fluxo OTA liga o SHA-256 do binário ao valor registrado on-chain, tem rollback do bootloader e piso de `securityVersion`, e já foi exercitado em bancada (10 cenários documentados). A suíte Foundry tem 67 testes, todos passando nesta análise (77 em 2026-10-23).
 
 O que o projeto **não** demonstra ainda é o elo físico: o modo `REAL` está bloqueado porque não houve calibração, então nenhuma leitura registrada até hoje representa energia medida por sensores. Toda a evidência de ponta a ponta usa o modo `SIMULATION` (220 V, 1 A, 220 W fixos). Isso é declarado com honestidade nos documentos do repositório e precisa continuar assim na monografia.
+
+> **Situação (2026-10-23):** os itens 1 e 4 abaixo foram corrigidos, e os itens 2 e 3 foram mitigados (§1.1).
 
 Esta auditoria encontrou **quatro problemas de lógica confirmados** no contrato, nenhum deles com perda de fundos, mas todos relevantes para o que o TCC afirma sobre consentimento e faturamento:
 
@@ -75,10 +115,10 @@ Do ponto de vista regulatório, o protótipo **não pode substituir um medidor d
 |---|---|---|---|
 | C1 | A cadeia criptográfica dispositivo → Oracle → contrato está implementada e testada | `services/oracle/src/server.ts`, `authentication.ts`, `blockchain.ts`; `contracts/src/EnergyRegistry.sol::recordReading`; testes de integração do Oracle (`test/integration.test.ts`) | Pronto para demonstração |
 | C2 | Nenhuma leitura de sensor real foi registrada; precisão desconhecida | `firmware/esp32/src/config.h:167-168` (`SIMULATION`, `calibrationValid = false`) | Limitação conhecida |
-| C3 | A aprovação de firmware/período não fixa o valor aprovado | `EnergyRegistry.sol:670-676`, `730-736`; reprodução §8.2 | **Confirmado** |
-| C4 | O consentimento do cliente não vincula o owner | `setMeterCustomer` (`:444-458`); reprodução §8.2 | **Confirmado** (limitação estrutural) |
-| C5 | Revogação da versão ativa + recusa do cliente = leituras bloqueadas sem saída | `revokeFirmware` (`:638`), `recordReading` (`:786`), `_checkFirmwareChange` (`:947`); reprodução §8.2 | **Confirmado** |
-| C6 | Cobrança vai para o cliente atual, não para o cliente do período | `_buildBill` (`:549`) | **Confirmado** |
+| C3 | A aprovação de firmware/período não fixa o valor aprovado | `EnergyRegistry.sol:670-676`, `730-736`; reprodução §8.2 | ~~**Confirmado**~~ → **Corrigido (SC-1; situação em 2026-10-23)** |
+| C4 | O consentimento do cliente não vincula o owner | `setMeterCustomer` (`:444-458`); reprodução §8.2 | ~~**Confirmado** (limitação estrutural)~~ → **Mitigado (SC-2; situação em 2026-10-23)** |
+| C5 | Revogação da versão ativa + recusa do cliente = leituras bloqueadas sem saída | `revokeFirmware` (`:638`), `recordReading` (`:786`), `_checkFirmwareChange` (`:947`); reprodução §8.2 | ~~**Confirmado**~~ → **Mitigado (SC-3; situação em 2026-10-23)** |
+| C6 | Cobrança vai para o cliente atual, não para o cliente do período | `_buildBill` (`:549`) | ~~**Confirmado**~~ → **Corrigido (SC-4; situação em 2026-10-23)** |
 | C7 | A autenticidade da origem das leituras não é verificável só pela chain | `recordReading` não recebe a assinatura; evento `ReadingRecorded` não a inclui | **Confirmado** |
 | C8 | O OTA garante integridade do binário em relação ao hash on-chain, mas não autenticidade do publicador contra um Oracle/VPS comprometido | `firmware/esp32/src/ota.cpp:140`; `docs/ota-remoto.md` §6 | Limitação conhecida (já documentada) |
 | C9 | Binário publicado com versão embutida diferente da on-chain causa reinstalação a cada 5 min | `main.cpp:136-154`, `ota.cpp:190-238` | **Provável** (lógica confirmada, não reproduzida) |
@@ -185,7 +225,7 @@ sequenceDiagram
 
 | Funcionalidade | Status | Evidência |
 |---|---|---|
-| Contrato `EnergyRegistry` (medidores, identidade, firmware, propostas, leituras, tarifas, cobranças) | **Implementado e testado** | 67 testes Foundry passando (execução em 2026-10-22) |
+| Contrato `EnergyRegistry` (medidores, identidade, firmware, propostas, leituras, tarifas, cobranças) | **Implementado e testado** | 67 testes Foundry passando (execução em 2026-10-22); 77 em 2026-10-23 |
 | Oracle (validação, enrollment, idempotência) | **Implementado e testado** | `services/oracle/test/*.test.ts`, suíte de integração com Anvil |
 | Assinatura Ed25519 e mTLS | **Implementado; validado em bancada** | `docs/seguranca.md` §4 (ESP32-001 reprovisionado na VPS, `sequence = 1` aceita) |
 | OTA com hash on-chain, rollback, piso de `securityVersion` | **Implementado; validado em bancada** | `docs/ota-remoto.md` §9 (10 cenários, 2026-10-19). Esta auditoria não refez os ensaios |
@@ -359,6 +399,8 @@ As verificações do frontend (ex.: `AccessGate.tsx`) são só de UX; o contrato
 
 ### 8.2 Problemas de lógica confirmados
 
+> A reprodução abaixo é a do contrato analisado (`cdcff96`). Os cenários A, B e C não se reproduzem mais como descritos na `main` atual: ver §1.1.
+
 **Reprodução**: Anvil efêmero na porta 18777, contrato recém-implantado com contas de desenvolvimento do Anvil (#0 = owner, #1 = cliente), comandos `cast send`. Saída resumida:
 
 ```text
@@ -383,6 +425,8 @@ C: firmware vigente = 10300 (revogado)
 
 #### SC-1 — Aprovação vinculada ao medidor, não à proposta (Confirmado; gravidade Média)
 
+> **Situação (2026-10-23): corrigido** em `dc400a2` (`v0.23.0`, implantado na VPS). A decisão do cliente recebe o valor visto e reverte com `ProposalChanged`.
+
 `approveMeterFirmware(uint256 meterId)` (`:670`) lê `_pendingFirmware(meterId).version` no momento da execução. `proposeMeterFirmware` substitui a proposta sem restrição (`:664`). Se o owner substituir a proposta enquanto a transação de aprovação do cliente está pendente (por má-fé ou por coincidência operacional), **o cliente aprova uma versão que não viu**. O mesmo vale para `approveMeterReportInterval` e para `reject*` (recusar uma proposta diferente). Em um Anvil controlado pelo operador, a ordenação das transações também é controlada por ele.
 - *Correção*: `approveMeterFirmware(meterId, expectedVersion)` e `approveMeterReportInterval(meterId, expectedInterval)` que revertem se a proposta mudou (ou um `proposalId` incremental). Muda a ABI (regenerar `packages/abi`, ajustar dApps; migração da VPS conforme `docs/leitura-consolidada.md` §7).
 - *Teste*: proposta A, proposta B, aprovação esperando A → reverte; fuzz sobre sequências proposta/aprovação.
@@ -390,11 +434,15 @@ C: firmware vigente = 10300 (revogado)
 
 #### SC-2 — O owner contorna o consentimento trocando o cliente (Confirmado; limitação estrutural)
 
+> **Situação (2026-10-23): mitigado** em `71e0f61`. A troca de um cliente associado exige 7 dias de aviso público (ou anuência do cliente atual). O owner ainda pode trocar o titular, mas não no mesmo bloco nem sem aviso.
+
 `setMeterCustomer` é `onlyOwner` e aceita qualquer endereço não nulo (`:444-458`). O owner pode associar uma carteira própria, propor, aprovar e devolver o cliente original. A proteção de B4 (cancelar propostas na troca) **não impede** isso, porque a proposta é feita depois da troca. Os eventos `CustomerAssigned` deixam o rastro, então o abuso é **auditável, não impedido**.
 - *Impacto acadêmico*: a frase "consentimento imposto pelo contrato" (`docs/seguranca.md` §1, `docs/ota-remoto.md` §2.1) é verdadeira contra terceiros, não contra a distribuidora.
 - *Correção mínima*: documentar como limitação (o owner é parte interessada e controla o cadastro de clientes). *Mitigação opcional*: troca de cliente em dois passos (o novo cliente aceita) **e** carência após a troca antes que propostas possam ser aprovadas, ou registrar no dApp do cliente o histórico de trocas. Nenhuma mitigação elimina o poder do owner enquanto ele controlar o cadastro.
 
 #### SC-3 — Revogar a versão ativa pode bloquear as leituras indefinidamente (Confirmado; gravidade Média)
+
+> **Situação (2026-10-23): mitigado** em `0d08d35` (opção a). A substituta é obrigatória e pode ser aplicada por qualquer conta após 7 dias; as leituras ficam bloqueadas no máximo durante o aviso.
 
 `recordReading` exige que o **alvo** (`meter.firmwareVersion`) esteja autorizado (`:786`). Se a versão ativa é revogada, o medidor com cliente só sai do estado por proposta aprovada, ou por proposta "de segurança" (nível maior) após 7 dias. Se a substituta tem o mesmo nível e o cliente recusa, **não há caminho**: as leituras são rejeitadas para sempre, inclusive leituras de tamper. O dispositivo segue acumulando energia (o contador cumulativo preserva o total), mas o histórico on-chain fica com uma lacuna e o faturamento para. `docs/ota-remoto.md` §6 já menciona o bloqueio, mas não o caso sem saída.
 - *Correção mínima (escolher uma e documentar)*: (a) revogar a versão ativa transforma a substituição em obrigatória com aviso (como segurança); (b) aceitar leituras de medidor cujo alvo foi revogado, marcando-as com um campo/evento, porque registrar a leitura é justamente o fato auditável (o contrato já faz esse raciocínio em `reportRunningFirmware`, `:748`).
@@ -402,12 +450,16 @@ C: firmware vigente = 10300 (revogado)
 
 #### SC-4 — Cobrança atribuída ao cliente atual, independentemente do período (Confirmado por leitura do código; gravidade Média)
 
+> **Situação (2026-10-23): corrigido** em `1225122` (`customerSinceReadingIndex`, `ReadingsBeforeCustomerPeriod`).
+
 `_buildBill` usa `customerForMeter[meterId]` no momento da criação (`:549`) e não verifica quando esse cliente foi associado. Após uma mudança de titularidade, leituras anteriores ainda não cobradas podem ser cobradas do **novo** cliente. Em faturamento real, isso é cobrança indevida (ver §14.5). O dApp (`batch.ts::planNextBill`) também não verifica isso.
 - *Correção*: registrar `customerSinceReadingIndex[meterId] = readings[meterId].length` em `setMeterCustomer` e exigir `startReadingIndex >= customerSinceReadingIndex` em `_buildBill` (ou permitir só o fechamento do cliente anterior antes da troca).
 - *Gas*: +1 SSTORE (~22 mil) por troca de cliente, +1 SLOAD (~2,1 mil) por cobrança.
 - *Teste*: leituras → troca de cliente → cobrança que atravessa a troca deve reverter.
 
 #### SC-5 — Sem cancelamento, estorno ou correção de cobrança (Limitação conhecida; gravidade Média para piloto)
+
+> **Situação (2026-10-23): aberto.**
 
 Não existe função para anular ou substituir uma `Bill`. Uma cobrança errada permanece e, como o intervalo fica marcado como cobrado, não pode ser refeita. Para a demonstração, aceitável; para qualquer uso com consumidores reais, é incompatível com o dever de corrigir e devolver valores cobrados indevidamente (§14.5).
 - *Correção*: `voidBill(billId, reason)` pelo owner para cobranças não pagas (libera o intervalo, mantém o registro e emite evento) e um registro de crédito/estorno para cobranças pagas. Histórico nunca é apagado.
@@ -637,7 +689,7 @@ Não se recomenda mover validações para fora do contrato nem remover campos qu
 | Tema | Situação | Avaliação |
 |---|---|---|
 | Composição | Anvil, contracts-init, certs-init, Oracle, OTA, Client, Distributor, RPC Gateway, cloudflared, todos na rede Docker `tcc` | Adequado para demo |
-| Portas públicas (VPS) | Oracle 3001/3002 e OTA 3443 em `0.0.0.0`; dApps e Gateway via Cloudflare Tunnel; Anvil sem porta pública | Coerente com o desenho |
+| Portas públicas (VPS) | Oracle 3001/3002 e OTA 3443 em `0.0.0.0`; dApps e Gateway via Cloudflare Tunnel; Anvil sem porta pública | Coerente com o desenho. **2026-10-23:** dApps e Gateway saem pelo Caddy (80/443); o Tunnel é opcional (profile `tunnel`) |
 | **Isolamento do Anvil** | O Oracle (exposto à internet) está na mesma rede que `anvil:8545`. O Anvil aceita todos os métodos, inclusive `anvil_*`/`evm_*`, e mantém desbloqueada a conta #0 do `ANVIL_MNEMONIC`, que é o owner (`vps-decide.sh` usa `eth_accounts[0]` como owner esperado) | **Potencial, alto impacto**: uma execução remota de código no Oracle ou no OTA dá controle total da chain (reescrever storage, enviar transações como owner). *Correção para piloto*: rede interna separada só Gateway/Oracle↔Anvil com proxy de allowlist também para o Oracle; owner em carteira externa, não em conta desbloqueada do nó |
 | Persistência | `--state /state/anvil.json --state-interval 30` | **Potencial**: queda abrupta perde até 30 s de transações já confirmadas aos clientes (leituras, cobranças, **pagamentos**). Após recarregar, o Oracle aceita novas sequências e o histórico fica com lacuna; um pagamento confirmado na carteira pode desaparecer do contrato. Mitigar com backup externo do estado e registro off-chain de recibos para conciliação |
 | Backup/recuperação | Não identificado | Lacuna operacional |
@@ -645,7 +697,7 @@ Não se recomenda mover validações para fora do contrato nem remover campos qu
 | Certificados | Gerados por `gen-certs.sh`; CA de dev; sem CRL; sem renovação automática | Documentado; Limitação |
 | CA privada | `services/ota/certs/ca.key` existe localmente (ignorado pelo Git) junto do certificado do servidor | Na VPS, a CA que assina certificados de cliente/servidor não deve residir no host público. Conteúdo não lido |
 | Segredos | `.env`, `vps.env`, chaves, `secrets.h` ignorados; CI verifica | Bom |
-| RPC Gateway | Allowlist correta, limites de corpo e lote, CORS por origem; sem autenticação nem rate limit (documentado); `eth_getLogs` sem limite de intervalo de blocos | Risco de DoS; aceitável na demo |
+| RPC Gateway | Allowlist correta, limites de corpo e lote, CORS por origem; sem autenticação nem rate limit (documentado; **limite por IP de 1200 chamadas/min desde 2026-10-22**); `eth_getLogs` sem limite de intervalo de blocos | Risco de DoS; aceitável na demo |
 | Imagens | `cloudflared:${CLOUDFLARED_VERSION:-latest}` | Fixar versão (reprodutibilidade) |
 | Deploy | CI → deploy em push para `main`; contrato nunca reimplantado automaticamente | Bom; mudança de ABI exige migração manual |
 | Gestão de chaves | Owner = conta do nó; Oracle = env | Sem *multisig*, sem rotação, sem HSM |
@@ -684,7 +736,7 @@ Não se recomenda mover validações para fora do contrato nem remover campos qu
 | 6 | Rollback e anti-rollback | Implementado | Implementado (NVS, não eFuse) |
 | 7 | Identidade por dispositivo | Implementado | Implementado |
 | 8 | Smart Contract | Implementado | Implementado; SC-1 a SC-5 |
-| 9 | Testes Foundry | Implementado | 67/67 passando; sem invariantes |
+| 9 | Testes Foundry | Implementado | 67/67 passando (77/77 em 2026-10-23); sem invariantes |
 | 10 | Oracle | Implementado | Implementado |
 | 11 | Hashes on-chain | Implementado | Implementado; assinatura do dispositivo ausente da chain |
 | 12 | Tamper | Parcial | Simulado |
@@ -830,6 +882,8 @@ A "cobrança" do protótipo é uma **demonstração de regra de negócio**, não
 
 ## 16. Falhas e riscos encontrados
 
+> Tabela da análise original (2026-10-22). Situação atual de cada ID: [§1.1](#11-situação-dos-achados-em-2026-10-23).
+
 | ID | Achado | Onde | Classificação | Gravidade |
 |---|---|---|---|---|
 | SC-1 | Aprovação/recusa não fixa a proposta | `approveMeterFirmware`, `approveMeterReportInterval`, `reject*` | Confirmado (reproduzido) | Média |
@@ -863,6 +917,8 @@ A "cobrança" do protótipo é uma **demonstração de regra de negócio**, não
 ---
 
 ## 17. Matriz priorizada de recomendações
+
+> Situação em 2026-10-23: R3, R4 e R5 concluídas; R6 parcial; demais abertas ([§1.1](#11-situação-dos-achados-em-2026-10-23)).
 
 ### P1 — Importante (sustenta os objetivos centrais)
 
@@ -948,12 +1004,12 @@ gantt
 **O que pode ser afirmado na monografia, com evidência**:
 - Leituras simuladas são assinadas por uma identidade de dispositivo, transportadas por mTLS e só registradas se coerentes com o estado on-chain (testes e bancada).
 - O firmware só instala binários cujo SHA-256 coincide com o autorizado on-chain, com rollback quando a nova imagem não alcança o Oracle (bancada documentada).
-- O contrato impõe monotonicidade, faturamento sem sobreposição e pagamento exato (67 testes).
+- O contrato impõe monotonicidade, faturamento sem sobreposição e pagamento exato (67 testes na análise; 77 em 2026-10-23).
 - O custo de gas por operação, com a metodologia explicitada.
 
 **O que não pode ser afirmado**:
 - Que as medições são precisas ou que o protótipo mede energia real.
-- Que o consentimento do cliente vincula a distribuidora (SC-2) ou que a aprovação é sempre da versão vista (SC-1, até a correção).
+- Que o consentimento do cliente vincula a distribuidora (SC-2: desde `71e0f61` a troca de titular exige aviso público de 7 dias, mas o owner ainda decide). A aprovação passou a ser sempre da versão vista (SC-1, corrigido em 2026-10-22).
 - Que o registro é imutável ou descentralizado no Anvil da VPS.
 - Que a autenticidade das leituras é verificável sem confiar no Oracle (até R2).
 - Que a solução pode faturar consumidores no Brasil.

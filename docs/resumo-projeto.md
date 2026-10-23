@@ -1,6 +1,6 @@
 # Resumo do projeto — Medição de energia com ESP32, Oracle e blockchain
 
-> Material de estudo. Resume o que está implementado no repositório (`v0.20.0`) e aponta o que ainda é etapa futura. Detalhes completos: [`README.md`](../README.md), [`firmware/esp32/README.md`](../firmware/esp32/README.md), [`services/ota/README.md`](../services/ota/README.md), [protocolo ESP32–Oracle](protocol/esp32-oracle.md) e [leitura consolidada periódica](leitura-consolidada.md).
+> Material de estudo. Resume o que está implementado no repositório (`v0.20.0`; mudanças de contrato até a `v0.23.0` em [`contrato-inteligente.md`](contrato-inteligente.md)) e aponta o que ainda é etapa futura. Detalhes completos: [`README.md`](../README.md), [`firmware/esp32/README.md`](../firmware/esp32/README.md), [`services/ota/README.md`](../services/ota/README.md), [protocolo ESP32–Oracle](protocol/esp32-oracle.md) e [leitura consolidada periódica](leitura-consolidada.md).
 
 ## 1. A ideia em uma frase
 

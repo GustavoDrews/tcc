@@ -1,6 +1,6 @@
 # Arquitetura implementada
 
-Descreve os fluxos **como estão no código** da `v0.20.0`. A proposta original do TCC está em [`tcc/arquitetura_foundry.md`](tcc/arquitetura_foundry.md) e não reflete necessariamente o estado atual. Legenda de estado usada abaixo:
+Descreve os fluxos **como estão no código** da `v0.20.0`. Mudanças de contrato da `v0.21.0` à `v0.23.0` (aviso de troca de cliente, `ProposalChanged`, substituta obrigatória de versão revogada, cobrança só do período do titular, não sobreposição de cobranças) estão em [`contrato-inteligente.md`](contrato-inteligente.md). A proposta original do TCC está em [`tcc/arquitetura_foundry.md`](tcc/arquitetura_foundry.md) e não reflete necessariamente o estado atual. Legenda de estado usada abaixo:
 
 - **Implementado:** existe no código e é coberto por testes automatizados.
 - **Validado em hardware:** além disso, exercitado na ESP32 real (com data e método registrados).
