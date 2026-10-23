@@ -120,14 +120,17 @@ services:
     cap_add: [NET_BIND_SERVICE]
     security_opt: ["no-new-privileges:true"]
 
-  # Tunnel gerenciado remotamente (mantido como alternativa; sem tráfego enquanto o DNS for DNS-only):
+  # Tunnel gerenciado remotamente (alternativa ao Caddy; desligado por padrão). Ativar: COMPOSE_PROFILES=tunnel
+  # e CLOUDFLARE_TUNNEL_TOKEN no .env da VPS. Fora do profile, `up --wait` não espera por ele: um túnel
+  # apagado no dashboard deixava o serviço unhealthy e falhava todo deploy.
   #   client.<domínio> -> http://client:8080 | distributor.<domínio> -> http://distributor:8080
   #   rpc.<domínio> -> http://rpc-gateway:8080
   cloudflared:
     image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-latest}
+    profiles: [tunnel]
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
-      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Defina CLOUDFLARE_TUNNEL_TOKEN no .env da VPS}
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
       TUNNEL_METRICS: 127.0.0.1:2000
     depends_on:
       client:

@@ -46,6 +46,10 @@ jobs:
         working-directory: contracts
         run: forge test -vvv
 
+      # Decisão Deploy/Seed do vps-up.sh (nunca reimplantar um contrato válido) contra um Anvil efêmero.
+      - name: vps-decide.sh
+        run: ./docker/scripts/test-vps-decide.sh
+
   rpc-gateway:
     name: RPC Gateway
     runs-on: ubuntu-latest
@@ -233,7 +237,9 @@ jobs:
       - name: Compose config (local)
         run: docker compose -f compose.yaml config -q
       - name: Compose config (VPS)
-        run: docker compose -f compose.yaml -f compose.vps.yaml config -q
+        run: |
+          docker compose -f compose.yaml -f compose.vps.yaml config -q
+          docker compose -f compose.yaml -f compose.vps.yaml --profile tunnel config -q
       - name: Caddyfile (VPS)
         run: docker run --rm -e PUBLIC_DOMAIN=example.com -v "$PWD/docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10.2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: CSP do Caddy confere com o script inline dos dApps

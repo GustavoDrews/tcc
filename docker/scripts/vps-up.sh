@@ -19,11 +19,18 @@ fi
 
 # Valida presença (sem imprimir valores) lendo apenas as chaves do .env.
 missing=()
-for key in ANVIL_MNEMONIC ORACLE_PRIVATE_KEY CLOUDFLARE_TUNNEL_TOKEN BROWSER_RPC_URL; do
+for key in ANVIL_MNEMONIC ORACLE_PRIVATE_KEY BROWSER_RPC_URL; do
     if ! grep -Eq "^${key}=.+" .env; then missing+=("$key"); fi
 done
 if ((${#missing[@]} > 0)); then
     echo "Variáveis obrigatórias ausentes/vazias no .env: ${missing[*]}" >&2
+    exit 1
+fi
+# Tunnel Cloudflare só com COMPOSE_PROFILES=tunnel (no ambiente ou no .env); aí o token passa a ser obrigatório.
+TUNNEL=0
+if [[ ",${COMPOSE_PROFILES:-$(sed -n 's/^COMPOSE_PROFILES=//p' .env)}," == *,tunnel,* ]]; then TUNNEL=1; fi
+if ((TUNNEL)) && ! grep -Eq '^CLOUDFLARE_TUNNEL_TOKEN=.+' .env; then
+    echo "COMPOSE_PROFILES inclui tunnel, mas CLOUDFLARE_TUNNEL_TOKEN está vazio no .env." >&2
     exit 1
 fi
 if grep -Eq '^BROWSER_RPC_URL=http://(127\.0\.0\.1|localhost)' .env; then
@@ -72,6 +79,8 @@ echo "==> Build (VITE_ENERGY_REGISTRY_ADDRESS embutido nos frontends)"
 docker compose build client distributor oracle ota rpc-gateway
 
 echo "==> Serviços"
+# Sem o profile, remove um cloudflared de deploys anteriores (senão ele segue rodando, unhealthy, fora do Compose).
+((TUNNEL)) || docker compose rm -sf cloudflared
 docker compose up -d --wait
 
 # O Compose não recria o caddy quando só o Caddyfile muda; recarregar aplica a configuração sem derrubar conexões.

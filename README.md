@@ -196,7 +196,7 @@ Arquivo `.env` na raiz (modelo: [`.env.example`](.env.example); nunca versionado
 | `BROWSER_RPC_URL` | opcional | RPC embutido no build dos dApps (`http://127.0.0.1:8545` local; `https://rpc.<domínio>` na VPS) |
 | `FOUNDRY_VERSION` | opcional | Versão do Foundry (padrão `v1.8.5`, igual ao CI) |
 | `ANVIL_MNEMONIC` | VPS | Mnemonic própria do Anvil da VPS; vazio localmente |
-| `CLOUDFLARE_TUNNEL_TOKEN` | VPS | Token do Tunnel gerenciado no dashboard Cloudflare |
+| `CLOUDFLARE_TUNNEL_TOKEN`, `COMPOSE_PROFILES=tunnel` | VPS, opcional | Tunnel Cloudflare (alternativa ao Caddy, desligado por padrão) |
 | `PUBLIC_DOMAIN`, `CLOUDFLARED_VERSION` | VPS, opcional | Domínio base dos hostnames e versão do `cloudflared` |
 
 Definidas pelos scripts, não pelo `.env`: `ENERGY_REGISTRY_ADDRESS` (lido de `.docker/local.env` após o Deploy + Seed), `HOST_UID`/`HOST_GID`, `CERT_SAN_ORACLE`/`CERT_SAN_OTA` (com padrões no `compose.yaml`).
