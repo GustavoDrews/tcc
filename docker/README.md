@@ -82,20 +82,21 @@ Internet ─ DNS-only ─> caddy :80/:443 (Let's Encrypt) ─┬─> client:8080
                                                        └─> rpc-gateway:8080 ─> anvil:8545 (não publicado)
 ESP32 ─ DNS-only ─> oracle.<domínio>:3001/3002 (mTLS/TLS)   ota.<domínio>:3443 (TLS)
 ```
-Hostnames (domínio padrão `gustavodrews.dev`, altere com `PUBLIC_DOMAIN`): `client.`, `distributor.`, `rpc.` (Caddy, `docker/caddy/Caddyfile`) e `oracle.`, `ota.`; todos DNS-only (A -> IP da VPS, sem proxy Cloudflare). O Caddy emite e renova os certificados sozinho (desafio HTTP-01 na porta 80), guardados no volume `tcc_caddy-data`. O Cloudflare Tunnel (§2) continua no Compose como alternativa, sem tráfego enquanto os registros forem DNS-only. Cabeçalhos aplicados pelo Caddy: HSTS (sem `includeSubDomains`, porque `oracle`/`ota` usam a CA própria), `nosniff`, `Referrer-Policy: no-referrer` e, nos dApps, `X-Frame-Options: DENY`, `Permissions-Policy` e CSP (`script-src` com o hash do script de tema inline; o CI confere o hash). Sem o Cloudflare na frente, o RPC Gateway limita as chamadas por IP (ver [`rpc-gateway/README.md`](rpc-gateway/README.md)). Motivo da troca: em 2026-10-22 os IPs do proxy Cloudflare atribuídos ao domínio ficaram inalcançáveis (timeout) a partir de parte das redes brasileiras, residenciais e móveis, enquanto o IP da VPS seguia acessível.
+Hostnames (domínio padrão `gustavodrews.dev`, altere com `PUBLIC_DOMAIN`): `client.`, `distributor.`, `rpc.` (Caddy, `docker/caddy/Caddyfile`) e `oracle.`, `ota.`; todos DNS-only (A -> IP da VPS, sem proxy Cloudflare). O Caddy emite e renova os certificados sozinho (desafio HTTP-01 na porta 80), guardados no volume `tcc_caddy-data`. O Cloudflare Tunnel (§2) continua no Compose como alternativa, no profile `tunnel` (desligado por padrão). Cabeçalhos aplicados pelo Caddy: HSTS (sem `includeSubDomains`, porque `oracle`/`ota` usam a CA própria), `nosniff`, `Referrer-Policy: no-referrer` e, nos dApps, `X-Frame-Options: DENY`, `Permissions-Policy` e CSP (`script-src` com o hash do script de tema inline; o CI confere o hash). Sem o Cloudflare na frente, o RPC Gateway limita as chamadas por IP (ver [`rpc-gateway/README.md`](rpc-gateway/README.md)). Motivo da troca: em 2026-10-22 os IPs do proxy Cloudflare atribuídos ao domínio ficaram inalcançáveis (timeout) a partir de parte das redes brasileiras, residenciais e móveis, enquanto o IP da VPS seguia acessível.
 
 ## 1. `.env` da VPS (criado manualmente; nunca versionado)
 Chaves (valores nunca aparecem no repositório, nos scripts ou nos logs):
 - `ANVIL_MNEMONIC` — mnemonic própria (gere offline, ex.: `cast wallet new-mnemonic`). Nunca use a mnemonic padrão do Anvil.
 - `ORACLE_PRIVATE_KEY` — chave da conta #0 da mnemonic: `cast wallet private-key --mnemonic "$ANVIL_MNEMONIC" --mnemonic-index 0` (execute no seu terminal, guarde só no `.env`). A conta #0 é owner/distribuidor e Oracle autorizado pelo Seed; `deploy-seed.sh` aborta se a chave não corresponder ao owner. Clientes A/B/C = contas #1..#3 da mnemonic.
-- `CLOUDFLARE_TUNNEL_TOKEN` — token do Tunnel gerenciado remotamente.
+- Opcional: `COMPOSE_PROFILES=tunnel` + `CLOUDFLARE_TUNNEL_TOKEN` (token do Tunnel gerenciado remotamente) para subir o `cloudflared`. Sem o profile, `vps-up.sh` remove um `cloudflared` antigo e não exige o token.
 - `BROWSER_RPC_URL=https://rpc.gustavodrews.dev` (`vps-up.sh` recusa localhost).
 - `PUBLISH_HOST` — padrão `0.0.0.0` apenas para Oracle/OTA no modo VPS.
 - Opcional: `PUBLIC_DOMAIN`, `CLOUDFLARED_VERSION`, `FOUNDRY_VERSION` (padrão `v1.8.5`, o mesmo do CI). Mudar a versão do Foundry na VPS exige `vps-up.sh --fresh`: o Anvil 1.8.5 não lê o arquivo de estado gravado pelo 1.5.1 (`SerializableTransactionType`), e um estado incompatível deixa o Anvil reiniciando em loop.
 
 A mnemonic fica apenas no ambiente do container do Anvil (passada ao processo em tempo de execução; visível a quem tem acesso root ao Docker na VPS). Restrinja o acesso ao host e use `chmod 600 .env`.
 
-## 2. Tunnel Cloudflare (dashboard, manual; alternativa, hoje sem tráfego)
+## 2. Tunnel Cloudflare (dashboard, manual; alternativa, desligado por padrão)
+Até 2026-10-23 o `cloudflared` subia sempre; com o túnel apagado no dashboard (`Unauthorized: Tunnel not found`), ele ficava unhealthy e o `up --wait` derrubava todos os deploys depois do incidente de 2026-10-22. Agora só sobe com `COMPOSE_PROFILES=tunnel` no `.env`.
 Crie um Tunnel gerenciado remotamente e configure Public Hostnames:
 | Hostname | Serviço |
 |---|---|
@@ -168,7 +169,7 @@ Um registro `A` que sobra impede a rota de criar o dela. Ao ativar o Caddy, troq
 **"Servidor não encontrado" depois da troca.** Se o registro foi apagado e recriado, o resolvedor que consultou o nome nesse intervalo guarda a resposta "não existe" por até 30 min. O DNS público pode estar certo e só aquele aparelho falhar. Para conferir, rode `resolvectl query <nome>` e compare com `curl 'https://dns.google/resolve?name=<nome>&type=A'`. Para limpar: `sudo resolvectl flush-caches` (Linux) e reiniciar o navegador; no celular, modo avião.
 
 ## 10. Teste MANUAL do Tunnel (não executado localmente)
-1. `docker compose ps` → `cloudflared` healthy; `docker compose logs cloudflared` sem erros de autenticação.
+1. Com `COMPOSE_PROFILES=tunnel`: `docker compose ps` → `cloudflared` healthy; `docker compose logs cloudflared` sem erros de autenticação.
 2. `curl -s -XPOST https://rpc.gustavodrews.dev -H 'content-type: application/json' -H 'origin: https://client.gustavodrews.dev' -d '{"jsonrpc":"2.0","id":1,"method":"eth_chainId"}'` → `0x7a69`.
 3. O mesmo com `anvil_setBalance` ou `evm_mine` → erro `-32601`.
 4. Abrir Client/Distributor, conectar MetaMask e pagar uma cobrança.
@@ -180,7 +181,7 @@ Um registro `A` que sobra impede a rota de criar o dela. Ao ativar o Caddy, troq
 push main ─> Deploy VPS workflow ─> CI (ci.yml via workflow_call) ─> deploy (environment production)
 PR → main ─> ci.yml apenas (sem deploy)
 ```
-- `.github/workflows/ci.yml` (PR, manual e chamado pelo deploy; `contents: read`, sem secrets de produção): `contracts` (forge fmt/build/test), `rpc-gateway` (`npm test`), `frontends` (client/distributor: `npm ci`, testes, build com RPC `https://rpc.gustavodrews.dev`), `frontend-integration` (client/distributor contra Anvil efêmero com Deploy + Seed, relatório JUnit), `firmware` (`pio test -e native` e `pio run -e esp32dev`), `services` (oracle typecheck/test e integração com Anvil efêmero, OTA `test_server.py`), `docker` (`compose config` local e VPS com placeholders fictícios + build das imagens, sem subir a stack) e `security` (arquivos sensíveis, `.env`/`.docker/vps.env` ignorados, padrões de chaves/segredos).
+- `.github/workflows/ci.yml` (PR, manual e chamado pelo deploy; `contents: read`, sem secrets de produção): `contracts` (forge fmt/build/test e `docker/scripts/test-vps-decide.sh` contra Anvil efêmero), `rpc-gateway` (`npm test`), `frontends` (client/distributor: `npm ci`, testes, build com RPC `https://rpc.gustavodrews.dev`), `frontend-integration` (client/distributor contra Anvil efêmero com Deploy + Seed, relatório JUnit), `firmware` (`pio test -e native` e `pio run -e esp32dev`), `services` (oracle typecheck/test e integração com Anvil efêmero, OTA `test_server.py`), `docker` (`compose config` local, VPS e VPS com profile `tunnel`, com placeholders fictícios + build das imagens, sem subir a stack) e `security` (arquivos sensíveis, `.env`/`.docker/vps.env` ignorados, padrões de chaves/segredos).
 - `.github/workflows/deploy-vps.yml`: `push` em `main` e `workflow_dispatch` (GitHub → Actions → Deploy VPS → Run workflow; só executa a partir de `main`). Job `deploy` `needs: ci`, `environment: production` (URL do Client), `concurrency: production` com `cancel-in-progress: false`. Não há deploy por PR, tag, release ou outra branch. Runner GitHub-hosted + SSH (sem self-hosted runner).
 
 ## Configuração no GitHub (Settings → Environments → `production`)
@@ -192,7 +193,7 @@ Secrets do environment: `VPS_HOST`, `VPS_USER`, `VPS_SSH_PRIVATE_KEY`, `VPS_KNOW
 3. `VPS_KNOWN_HOSTS`: `ssh-keyscan -t ed25519 <host>` executado manualmente, **conferindo o fingerprint** (`ssh-keygen -lf`) com o da VPS. O workflow usa `StrictHostKeyChecking=yes` e nunca faz keyscan.
 
 ## O que o deploy faz
-`docker/scripts/deploy-vps.sh <sha>` na VPS: `git fetch`, `checkout main`, `reset --hard <sha>`, `submodule sync/update`, `./docker/scripts/vps-up.sh` (sem `--fresh`), verificação dos 8 serviços (`anvil client distributor rpc-gateway oracle ota caddy cloudflared`), recarga do Caddyfile, logs em caso de falha e `Deployed commit: <SHA>` / `git describe`. Não usa `git clean`, `down -v`, `volume rm` nem toca no `.env`. Em seguida o runner executa smoke tests externos: `eth_chainId` = `0x7a69`, `eth_blockNumber`, `eth_accounts`/`anvil_mine` bloqueados (`method not allowed`), Client e Distributor com HTTP 200.
+`docker/scripts/deploy-vps.sh <sha>` na VPS: `git fetch`, `checkout main`, `reset --hard <sha>`, `submodule sync/update`, `./docker/scripts/vps-up.sh` (sem `--fresh`), verificação dos 7 serviços (`anvil client distributor rpc-gateway oracle ota caddy`; o `cloudflared` só existe com o profile `tunnel`), recarga do Caddyfile, logs em caso de falha e `Deployed commit: <SHA>` / `git describe`. Não usa `git clean`, `down -v`, `volume rm` nem toca no `.env`. Em seguida o runner executa smoke tests externos: `eth_chainId` = `0x7a69`, `eth_blockNumber`, `eth_accounts`/`anvil_mine` bloqueados (`method not allowed`), Client e Distributor com HTTP 200.
 
 ## Estado do Anvil
 O volume `tcc_anvil-state` é preservado; `vps-up.sh` pula Deploy+Seed se o EnergyRegistry salvo continuar válido (ver seção 3). Persistência formal continua sendo teste manual.
