@@ -41,6 +41,7 @@
   min-height: 40px;
   padding: 0 10px 0 7px;
   text-align: left;
+  text-decoration: none;
 }
 .nav-item svg { color: var(--muted); flex: none; }
 .nav-item:hover { background: var(--gray-100); color: var(--ink); }

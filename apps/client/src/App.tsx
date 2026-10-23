@@ -30,11 +30,12 @@ import { pendingDecisionCount } from "./updates/updates";
 import type { Bill } from "@tcc/types/src/index";
 import type { Address, Hash } from "viem";
 import { ChartColumn, CloudDownload, Gauge, House, ReceiptText, RefreshCw, Wallet } from "lucide-react";
-import { Button, LumenMark, ThemeToggle, Notice, TxStatus, formatAddress, isTransactionInFlight, nowSeconds, type TransactionState } from "@tcc/ui";
+import { Button, EmptyState, LumenMark, ThemeToggle, Notice, TxStatus, formatAddress, isTransactionInFlight, nowSeconds, usePathRoute, type TransactionState } from "@tcc/ui";
 
 type Page = "home" | "consumption" | "bills" | "meter" | "updates";
 
 const CHAIN_ID = 31337;
+const paths: Record<Page, string> = { home: "/", consumption: "/consumo", bills: "/cobrancas", meter: "/medidor", updates: "/atualizacoes" };
 const navigation = [
   { id: "home", label: "Início", icon: House },
   { id: "consumption", label: "Consumo", icon: ChartColumn },
@@ -66,7 +67,7 @@ function messageFromError(error: unknown): string {
 }
 
 export default function App() {
-  const [page, setPage] = useState<Page>("home");
+  const { page, navigate, link } = usePathRoute(paths);
   const [statementBill, setStatementBill] = useState<Bill | null>(null);
   const [paymentTx, setPaymentTx] = useState<{ billId: bigint; hash: Hash | null } | null>(null);
   const [config, setConfig] = useState<BlockchainConfig | null>(null);
@@ -288,11 +289,11 @@ export default function App() {
           </div>
           {wallet && <nav aria-label="Navegação principal" className="topnav">
             {navigation.map(({ id, label, icon: Icon }) => (
-              <button aria-current={page === id ? "page" : undefined} className="topnav-item" key={id} onClick={() => setPage(id)} type="button">
+              <a {...link(id)} aria-current={page === id ? "page" : undefined} className="topnav-item" key={id}>
                 <Icon aria-hidden size={18} strokeWidth={1.75} />
                 <span>{label}</span>
                 {id === "updates" && pending > 0 && <span aria-label={`${pending} pendente(s)`} className="nav-count">{pending}</span>}
-              </button>
+              </a>
             ))}
           </nav>}
           <div className="wallet-area">
@@ -331,7 +332,7 @@ export default function App() {
           )}
           {visibleContext && pending > 0 && page !== "updates" && (
             <Notice
-              action={<Button onClick={() => setPage("updates")} size="sm">Ver atualizações</Button>}
+              action={<Button onClick={() => navigate("updates")} size="sm">Ver atualizações</Button>}
               title={`${pending} mudança(s) no seu medidor aguardando sua decisão`}
               tone="info"
             >
@@ -371,12 +372,17 @@ export default function App() {
               <Home
                 chainId={CHAIN_ID}
                 context={visibleContext}
-                onNavigate={setPage}
+                onNavigate={navigate}
                 onPay={(bill) => void payBill(bill)}
                 onStatement={setStatementBill}
                 paying={paying}
                 wallet={wallet}
               />
+            )}
+            {page === null && (
+              <EmptyState action={<a className="ui-link-button" {...link("home")}>Ir para o início</a>} title="Página não encontrada">
+                O endereço acessado não corresponde a nenhuma tela do portal.
+              </EmptyState>
             )}
             {page === "consumption" && <Consumption meters={visibleContext.meters} />}
             {page === "bills" && (

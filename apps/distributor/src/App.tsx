@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getAddress, isAddress, type Address, type Hash } from "viem";
 import { ArrowLeftRight, ChartColumn, CircuitBoard, Fingerprint, Gauge, LayoutDashboard, Menu, ReceiptText, RefreshCw, X } from "lucide-react";
-import { Button, LumenMark, Notice, ThemeToggle, TxStatus, formatAddress, isTransactionInFlight, type TransactionState } from "@tcc/ui";
+import { Button, EmptyState, LumenMark, Notice, ThemeToggle, TxStatus, formatAddress, isTransactionInFlight, usePathRoute, type TransactionState } from "@tcc/ui";
 import { accessKey, ownerCheck, resolveAccess, type AccessCheck } from "./blockchain/access";
 import { createRegistryPublicClient } from "./blockchain/clients";
 import { resolveBlockchainConfig, type BlockchainConfig } from "./blockchain/config";
@@ -36,6 +36,14 @@ import { Meters } from "./pages/Meters";
 type Page = "dashboard" | "meters" | "bills" | "consumption" | "devices" | "firmware";
 
 const CHAIN_ID = 31337;
+const paths: Record<Page, string> = {
+  dashboard: "/",
+  meters: "/medidores",
+  bills: "/cobrancas",
+  consumption: "/consumo",
+  devices: "/dispositivos",
+  firmware: "/firmware"
+};
 const navigation = [
   { id: "dashboard", label: "Visão geral", icon: LayoutDashboard },
   { id: "meters", label: "Medidores", icon: Gauge },
@@ -80,7 +88,7 @@ export interface AdminActions {
 const sameWallet = (a: ConnectedWallet | null, b: ConnectedWallet | null) => accessKey(a) === accessKey(b);
 
 export default function App() {
-  const [page, setPage] = useState<Page>("dashboard");
+  const { page, navigate, link } = usePathRoute(paths);
   const [menuOpen, setMenuOpen] = useState(false);
   const [config, setConfig] = useState<BlockchainConfig | null>(null);
   const [configError, setConfigError] = useState("");
@@ -400,18 +408,12 @@ export default function App() {
           </button>
         </div>
         <div className={`sidebar-body${menuOpen ? " sidebar-open" : ""}`}>
-          <nav aria-label="Navegação principal" id="main-navigation">
+          <nav aria-label="Navegação principal" id="main-navigation" onClick={() => setMenuOpen(false)}>
             {navigation.map(({ id, label, icon: Icon }) => (
-              <button
-                aria-current={page === id ? "page" : undefined}
-                className="nav-item"
-                key={id}
-                onClick={() => { setPage(id); setMenuOpen(false); }}
-                type="button"
-              >
+              <a {...link(id)} aria-current={page === id ? "page" : undefined} className="nav-item" key={id}>
                 <Icon aria-hidden size={18} strokeWidth={1.75} />
                 <span>{label}</span>
-              </button>
+              </a>
             ))}
           </nav>
           <div className="sidebar-foot">
@@ -450,7 +452,12 @@ export default function App() {
           {sharedNotices}
         </div>
 
-        {page === "dashboard" && <Dashboard bills={bills} loading={initialLoading} meters={meters} snapshot={snapshot} onNavigate={setPage} />}
+        {page === null && (
+          <EmptyState action={<a className="ui-link-button" {...link("dashboard")}>Ir para a visão geral</a>} title="Página não encontrada">
+            O endereço acessado não corresponde a nenhuma tela do portal.
+          </EmptyState>
+        )}
+        {page === "dashboard" && <Dashboard bills={bills} loading={initialLoading} meters={meters} snapshot={snapshot} onNavigate={navigate} />}
         {page === "meters" && (
           <Meters
             actions={actions}
@@ -459,7 +466,7 @@ export default function App() {
             meters={meters}
             onAssociate={associateCustomer}
             onCustomerChange={(meterId, action) => void runAdminWrite({ functionName: action === "apply" ? "applyMeterCustomerChange" : "cancelMeterCustomerChange", args: [meterId] })}
-            onOpenFirmware={() => setPage("firmware")}
+            onOpenFirmware={() => navigate("firmware")}
             onSetActive={(meterId, active) => void runAdminWrite({ functionName: active ? "activateMeter" : "deactivateMeter", args: [meterId] })}
             snapshot={snapshot}
           />
