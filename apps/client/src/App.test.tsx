@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Address } from "viem";
 import type { CustomerContext } from "./blockchain/registry";
@@ -42,6 +43,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllEnvs();
   delete window.ethereum;
+  window.history.replaceState(null, "", "/");
 });
 
 describe("portal do cliente", () => {
@@ -72,5 +74,49 @@ describe("portal do cliente", () => {
     await act(async () => resolveA(context(A)));
     expect(screen.queryByRole("heading", { name: "Início" })).toBeNull();
     expect(screen.getByText("Carregando seus dados…")).toBeTruthy();
+  });
+});
+
+describe("rotas do portal do cliente", () => {
+  it("link direto abre a tela após conectar; menu e voltar atualizam a URL", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, "", "/medidor");
+    installWallet(A);
+    registry.loadCustomerContext.mockResolvedValue(context(A));
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Medidor" })).toBeTruthy();
+
+    await user.click(screen.getByRole("link", { name: "Cobranças" }));
+    expect(window.location.pathname).toBe("/cobrancas");
+    expect(screen.getByRole("link", { name: "Cobranças" }).getAttribute("aria-current")).toBe("page");
+
+    await act(async () => {
+      window.history.back();
+      await new Promise((resolve) => window.addEventListener("popstate", resolve, { once: true }));
+    });
+    expect(window.location.pathname).toBe("/medidor");
+    expect(screen.getByRole("heading", { name: "Medidor" })).toBeTruthy();
+    // Navegar não recarrega dados da blockchain.
+    expect(registry.loadCustomerContext).toHaveBeenCalledTimes(1);
+  });
+
+  it("caminho desconhecido mostra página não encontrada com volta ao início", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, "", "/nao-existe");
+    installWallet(A);
+    registry.loadCustomerContext.mockResolvedValue(context(A));
+    render(<App />);
+    expect(await screen.findByText("Página não encontrada")).toBeTruthy();
+    await user.click(screen.getByRole("link", { name: "Ir para o início" }));
+    expect(window.location.pathname).toBe("/");
+    expect(screen.getByRole("heading", { name: "Início" })).toBeTruthy();
+  });
+
+  it("link direto sem carteira continua na tela de conexão", async () => {
+    window.history.replaceState(null, "", "/cobrancas");
+    installWallet(null);
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Conecte a carteira associada ao seu medidor" })).toBeTruthy();
+    expect(registry.loadCustomerContext).not.toHaveBeenCalled();
   });
 });

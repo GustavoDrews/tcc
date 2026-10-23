@@ -49,6 +49,18 @@ Configure `VITE_ANVIL_RPC_URL` e `VITE_ENERGY_REGISTRY_ADDRESS` para a rede de d
 
 Carteira sem medidor associado vê "Nenhum medidor associado a esta carteira.".
 
+## Rotas
+
+| Caminho | Tela |
+|---|---|
+| `/` | Início |
+| `/consumo` | Consumo |
+| `/cobrancas` | Cobranças |
+| `/medidor` | Medidor |
+| `/atualizacoes` | Atualizações |
+
+Cada tela tem um caminho próprio (`usePathRoute` de `@tcc/ui`, History API, sem roteador): o link pode ser aberto direto, atualizado (F5) e navegado com voltar/avançar. O caminho só escolhe a tela **depois** de conectar a carteira; não autoriza nada (as regras são do contrato) e não carrega IDs ou endereços. Caminho desconhecido mostra "Página não encontrada". Em produção, `docker/nginx/default.conf` devolve o `index.html` para qualquer caminho fora de `/assets/` (que responde 404 real); o Caddy só repassa o subdomínio e não precisou mudar.
+
 ## Testes
 
 ```bash

@@ -18,6 +18,7 @@ export {
   Stepper,
   type Tone
 } from "./components/primitives";
+export { usePathRoute } from "./route";
 export { ThemeToggle } from "./components/ThemeToggle";
 export { THEME_STORAGE_KEY, applyTheme, readStoredTheme, storeTheme, type Theme } from "./theme";
 export { TxStatus, isTransactionInFlight, type TransactionPhase, type TransactionState } from "./components/TxStatus";

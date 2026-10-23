@@ -79,6 +79,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   delete window.ethereum;
+  window.history.replaceState(null, "", "/");
 });
 
 // Só os métodos de download: o construtor URL continua o real (o viem depende dele).
@@ -198,7 +199,7 @@ describe("filtros e exportação não tocam a blockchain", () => {
     registry.loadRegistrySnapshot.mockResolvedValue(snapshot(OWNER, { bills: [bill(1n, 1n, 0n, 1n), bill(2n, 2n, 0n, 1n, true)] }));
     stubDownload();
     render(<App />);
-    await user.click(await screen.findByRole("button", { name: "Cobranças" }));
+    await user.click(await screen.findByRole("link", { name: "Cobranças" }));
     await waitFor(() => expect(registry.loadRegistrySnapshot).toHaveBeenCalledTimes(1));
     const verifications = registry.verifyAdminAccess.mock.calls.length;
 
@@ -339,7 +340,7 @@ describe("transações durante troca de conta", () => {
     registry.loadRegistrySnapshot.mockResolvedValue(snapshot(OWNER));
     const user = userEvent.setup();
     render(<App />);
-    await user.click(await screen.findByRole("button", { name: "Firmware" }));
+    await user.click(await screen.findByRole("link", { name: "Firmware" }));
     await user.click(await screen.findByRole("button", { name: "Liberar" }));
     return wallet;
   }
@@ -375,5 +376,48 @@ describe("transações durante troca de conta", () => {
     expect(await screen.findByText(/Liberação de versão de firmware enviada por/)).toBeTruthy();
     await write.mine();
     expect(await screen.findByText(/Liberação de versão de firmware confirmada/)).toBeTruthy();
+  });
+});
+
+describe("rotas do portal da distribuidora", () => {
+  it("link direto sem permissão de owner fica no bloqueio de acesso", async () => {
+    window.history.replaceState(null, "", "/firmware");
+    installWallet({ account: CUSTOMER });
+    registry.verifyAdminAccess.mockResolvedValue(OWNER);
+    render(<App />);
+    expect(await screen.findByText("Esta carteira não é a administradora do registro")).toBeTruthy();
+    expect(panel()).toBeNull();
+    expect(registry.loadRegistrySnapshot).not.toHaveBeenCalled();
+  });
+
+  it("link direto abre a tela; menu e voltar atualizam a URL sem recarregar o snapshot", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, "", "/cobrancas/");
+    installWallet({ account: OWNER });
+    registry.verifyAdminAccess.mockResolvedValue(OWNER);
+    registry.loadRegistrySnapshot.mockResolvedValue(snapshot(OWNER));
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Cobranças" })).toBeTruthy();
+
+    await user.click(screen.getByRole("link", { name: "Visão geral" }));
+    expect(window.location.pathname).toBe("/");
+    expect(screen.getByRole("heading", { name: "Visão geral" })).toBeTruthy();
+
+    await act(async () => {
+      window.history.back();
+      await new Promise((resolve) => window.addEventListener("popstate", resolve, { once: true }));
+    });
+    expect(screen.getByRole("heading", { name: "Cobranças" })).toBeTruthy();
+    expect(registry.loadRegistrySnapshot).toHaveBeenCalledTimes(1);
+  });
+
+  it("caminho desconhecido mostra página não encontrada", async () => {
+    window.history.replaceState(null, "", "/medidores/1");
+    installWallet({ account: OWNER });
+    registry.verifyAdminAccess.mockResolvedValue(OWNER);
+    registry.loadRegistrySnapshot.mockResolvedValue(snapshot(OWNER));
+    render(<App />);
+    expect(await screen.findByText("Página não encontrada")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ir para a visão geral" }).getAttribute("href")).toBe("/");
   });
 });
