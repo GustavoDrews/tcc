@@ -316,8 +316,8 @@ Detalhes: [`docker/README.md`](docker/README.md).
 - O binário OTA não é assinado: a integridade depende do SHA-256 on-chain, que chega ao ESP32 via Oracle. O anti-rollback é um piso de `securityVersion` no contrato e na NVS, não em eFuse. A versão em execução é autodeclarada.
 - As chaves privadas ficam na NVS sem proteção de hardware (não é secure element).
 - A VPS roda Anvil com chain ID `31337`, controlado pelo operador; não é Ethereum pública, testnet independente nem consenso descentralizado.
-- O RPC Gateway não tem autenticação nem rate limit.
-- Cobranças e pagamentos em ETH são demonstração. O contrato rejeita cobranças com intervalos sobrepostos no mesmo medidor (correção do B1); o contrato implantado na VPS só terá essa regra após uma reimplantação autorizada.
+- O RPC Gateway não tem autenticação; há só um limite por IP (1200 chamadas/min).
+- Cobranças e pagamentos em ETH são demonstração. O contrato rejeita cobranças com intervalos sobrepostos no mesmo medidor (correção do B1); o contrato da VPS tem essa regra desde a reimplantação de 2026-10-21.
 - O equivalente em R$ vem da cotação pública do CoinGecko e é só informativo: não entra em transações nem é registrado on-chain, e o navegador expõe o IP ao provedor.
 - Lista completa de pendências técnicas, com impacto e correção proposta: [`docs/seguranca.md`](docs/seguranca.md).
 

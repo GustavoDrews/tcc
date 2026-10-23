@@ -127,7 +127,7 @@ Execute a partir do diretório de cada componente. `contracts/lib/forge-std` é 
 | Enrollment com token de uso único + prova de posse | OTA assinado (binário sem assinatura; hash entregue via Oracle) e anti-rollback em eFuse |
 | OTA só instala binário com SHA-256 = hash on-chain; rollback automático; piso de `securityVersion` | Atestação da versão em execução (hoje autodeclarada) |
 | Regras e latch de tamper impostos pelo contrato | Proteção contra extração física das chaves (NVS não é secure element) |
-| Reenvio idempotente (timeout não duplica transação) | RPC Gateway sem autenticação nem rate limit |
+| Reenvio idempotente (timeout não duplica transação) | RPC Gateway sem autenticação (há limite por IP) |
 
 ## Segredos e arquivos gerados
 
