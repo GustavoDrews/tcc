@@ -82,8 +82,12 @@ contract EnergyRegistry {
     error BillAlreadyExists();
     /// @notice Cobrança inexistente.
     error BillNotFound();
-    /// @notice A cobrança já foi paga.
+    /// @notice A cobrança já foi paga (não pode ser paga de novo nem cancelada).
     error BillAlreadyPaid();
+    /// @notice A cobrança foi cancelada pelo owner (não pode ser paga nem cancelada de novo).
+    error BillAlreadyCancelled();
+    /// @notice O motivo do cancelamento está vazio.
+    error EmptyCancelReason();
     /// @notice Chamador não é o cliente da cobrança.
     error NotBillCustomer();
     /// @notice O valor enviado difere do valor da cobrança.
@@ -203,6 +207,7 @@ contract EnergyRegistry {
         bool paid;
         uint256 createdAt;
         uint256 paidAt;
+        bool cancelled;
     }
 
     /// @notice Conta da distribuidora: administra o contrato e recebe os pagamentos.
@@ -239,8 +244,9 @@ contract EnergyRegistry {
     mapping(uint256 => FirmwareProposal) private firmwareProposals;
     mapping(uint256 => IntervalProposal) private intervalProposals;
     mapping(uint256 => CustomerChange) private customerChanges;
-    // Maior endReadingIndex já cobrado por medidor (0 sem cobranças). Uma cobrança que começa nesse índice ou
-    // depois dele não pode se sobrepor a nenhuma outra, o que dispensa a varredura no faturamento normal.
+    // Maior endReadingIndex entre as cobranças ativas (não canceladas) do medidor (0 sem nenhuma). Uma cobrança que
+    // começa nesse índice ou depois dele não pode se sobrepor a nenhuma outra, o que dispensa a varredura no
+    // faturamento normal. `cancelBill` o recalcula.
     mapping(uint256 => uint256) private billedUntilReadingIndex;
     /// @notice Índice da leitura de entrada do cliente atual: a última leitura aceita antes de ele substituir o
     ///         cliente anterior (0 para o primeiro cliente). Cobranças do cliente atual só começam nesse índice ou depois.
@@ -329,6 +335,17 @@ contract EnergyRegistry {
     /// @notice Cobrança paga em ETH e repassada ao owner.
     event BillPaid(
         uint256 indexed billId, uint256 indexed meterId, address indexed customer, uint256 amountWei, uint256 paidAt
+    );
+    /// @notice Cobrança não paga cancelada pelo owner; o intervalo de leituras volta a poder ser cobrado.
+    /// @dev O motivo fica só no evento (trilha de auditoria); não há estorno, a cobrança nunca foi paga.
+    event BillCancelled(
+        uint256 indexed billId,
+        uint256 indexed meterId,
+        address indexed customer,
+        uint256 amountWei,
+        uint256 startReadingIndex,
+        uint256 endReadingIndex,
+        string reason
     );
     /// @notice Contrato pausado.
     event Paused(address indexed account);
@@ -585,16 +602,17 @@ contract EnergyRegistry {
     ///      então dois intervalos semiabertos [s, e) se sobrepõem quando start < e && s < end; intervalos
     ///      adjacentes (o fim de um é o início do outro) compartilham só a leitura de fronteira e são aceitos.
     ///      Caminho comum (cobrança depois de tudo o que já foi cobrado): custo constante, sem varredura. Só o
-    ///      preenchimento de uma lacuna anterior percorre as cobranças do medidor. Pagas ou não, todas contam: o que
-    ///      importa é o consumo já cobrado.
+    ///      preenchimento de uma lacuna anterior percorre as cobranças do medidor. Pagas ou não, todas as ativas contam:
+    ///      o que importa é o consumo já cobrado. Cobranças canceladas são ignoradas (o intervalo foi liberado).
     function _revertIfPeriodOverlaps(uint256 meterId, uint256 startReadingIndex, uint256 endReadingIndex) private view {
-        // Toda cobrança existente termina em billedUntilReadingIndex ou antes; começar ali é sempre adjacente ou posterior.
+        // Toda cobrança ativa termina em billedUntilReadingIndex ou antes; começar ali é sempre adjacente ou posterior.
         if (startReadingIndex >= billedUntilReadingIndex[meterId]) return;
         uint256[] storage meterBillIds = billIdsForMeter[meterId];
         // Comprimento lido uma vez: evita um SLOAD por iteração (~100 de gás por cobrança, medido).
         uint256 billCount = meterBillIds.length;
         for (uint256 i = 0; i < billCount; i++) {
             Bill storage existing = bills[meterBillIds[i]];
+            if (existing.cancelled) continue;
             if (startReadingIndex < existing.endReadingIndex && existing.startReadingIndex < endReadingIndex) {
                 revert BillAlreadyExists();
             }
@@ -640,6 +658,7 @@ contract EnergyRegistry {
     /// @param billId Cobrança pendente do chamador; `msg.value` deve ser exatamente `amountWei`.
     function payBill(uint256 billId) external payable {
         Bill storage bill = _billOrRevert(billId);
+        if (bill.cancelled) revert BillAlreadyCancelled();
         if (bill.paid) revert BillAlreadyPaid();
         if (msg.sender != bill.customer) revert NotBillCustomer();
         if (msg.value != bill.amountWei) revert IncorrectPaymentAmount();
@@ -652,6 +671,37 @@ contract EnergyRegistry {
         if (!transferred) revert PaymentTransferFailed();
 
         emit BillPaid(billId, bill.meterId, bill.customer, msg.value, bill.paidAt);
+    }
+
+    /// @notice Cancela uma cobrança ainda não paga e libera seu intervalo de leituras para uma nova cobrança.
+    /// @dev Administrativo e sem estorno: cobrança paga reverte (o ETH já foi repassado ao owner). O registro da
+    ///      cobrança é mantido, marcado como cancelado. Libera a chave exata do período e recalcula a marca d'água
+    ///      `billedUntilReadingIndex` só com as cobranças ativas, para que o faturamento normal continue sem varredura.
+    ///      A varredura aqui custa uma leitura por cobrança do medidor, num caminho administrativo raro.
+    /// @param billId Cobrança existente, não paga e não cancelada.
+    /// @param reason Motivo (não vazio); registrado apenas no evento `BillCancelled`.
+    function cancelBill(uint256 billId, string calldata reason) external onlyOwner {
+        Bill storage bill = _billOrRevert(billId);
+        if (bill.paid) revert BillAlreadyPaid();
+        if (bill.cancelled) revert BillAlreadyCancelled();
+        if (bytes(reason).length == 0) revert EmptyCancelReason();
+
+        bill.cancelled = true;
+        billedReadingPeriods[keccak256(abi.encode(bill.meterId, bill.startReadingIndex, bill.endReadingIndex))] = false;
+
+        // Recalcula o maior índice final entre as cobranças que continuam ativas.
+        uint256[] storage meterBillIds = billIdsForMeter[bill.meterId];
+        uint256 billCount = meterBillIds.length;
+        uint256 activeUntil = 0;
+        for (uint256 i = 0; i < billCount; i++) {
+            Bill storage other = bills[meterBillIds[i]];
+            if (!other.cancelled && other.endReadingIndex > activeUntil) activeUntil = other.endReadingIndex;
+        }
+        billedUntilReadingIndex[bill.meterId] = activeUntil;
+
+        emit BillCancelled(
+            billId, bill.meterId, bill.customer, bill.amountWei, bill.startReadingIndex, bill.endReadingIndex, reason
+        );
     }
 
     /// @notice Registra uma versão de firmware (ainda não autorizada). O binário fica fora da cadeia.

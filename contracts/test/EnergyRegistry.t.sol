@@ -25,6 +25,15 @@ contract EnergyRegistryTest is Test {
     event BillPaid(
         uint256 indexed billId, uint256 indexed meterId, address indexed customer, uint256 amountWei, uint256 paidAt
     );
+    event BillCancelled(
+        uint256 indexed billId,
+        uint256 indexed meterId,
+        address indexed customer,
+        uint256 amountWei,
+        uint256 startReadingIndex,
+        uint256 endReadingIndex,
+        string reason
+    );
     event EnergySummaryRecorded(
         uint256 indexed meterId,
         uint256 indexed sequence,
@@ -818,6 +827,296 @@ contract EnergyRegistryTest is Test {
             registry.createBill(meterId, starts[k], ends[k], dueDate);
             accepted[k] = !overlaps;
         }
+    }
+
+    // ---- Cancelamento de cobranças (SC-5, sem estorno) ----
+    // Só o owner cancela, só cobrança não paga; o registro fica (cancelled = true) e o intervalo volta a ser faturável.
+
+    // Slots de armazenamento privados, conferidos com `forge inspect EnergyRegistry storageLayout`. Lidos com
+    // vm.load para provar que o cancelamento mantém as estruturas de controle de período coerentes.
+    uint256 private constant BILLED_READING_PERIODS_SLOT = 14;
+    uint256 private constant BILLED_UNTIL_READING_INDEX_SLOT = 21;
+
+    function _billedUntil(uint256 targetMeterId) private view returns (uint256) {
+        return
+            uint256(vm.load(address(registry), keccak256(abi.encode(targetMeterId, BILLED_UNTIL_READING_INDEX_SLOT))));
+    }
+
+    function _periodMarked(uint256 targetMeterId, uint256 start, uint256 end) private view returns (bool) {
+        bytes32 periodKey = keccak256(abi.encode(targetMeterId, start, end));
+        return uint256(vm.load(address(registry), keccak256(abi.encode(periodKey, BILLED_READING_PERIODS_SLOT)))) != 0;
+    }
+
+    function _payBill(uint256 billId) private {
+        uint256 amountWei = registry.getBill(billId).amountWei;
+        vm.deal(customer, amountWei);
+        vm.prank(customer);
+        registry.payBill{value: amountWei}(billId);
+    }
+
+    function test_CancelBillByOwnerKeepsHistoryAndEmitsReason() public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 3);
+        uint256 billId = registry.createBill(meterId, 0, 2, dueDate);
+        EnergyRegistry.Bill memory before = registry.getBill(billId);
+
+        vm.expectEmit(true, true, true, true);
+        emit BillCancelled(billId, meterId, customer, before.amountWei, 0, 2, "Tarifa errada");
+        registry.cancelBill(billId, "Tarifa errada");
+
+        EnergyRegistry.Bill memory bill = registry.getBill(billId);
+        assertTrue(bill.cancelled);
+        assertFalse(bill.paid);
+        // Todo o resto do registro permanece igual (histórico).
+        assertEq(bill.id, before.id);
+        assertEq(bill.customer, before.customer);
+        assertEq(bill.startReadingIndex, 0);
+        assertEq(bill.endReadingIndex, 2);
+        assertEq(bill.consumptionWh, before.consumptionWh);
+        assertEq(bill.amountWei, before.amountWei);
+        assertEq(bill.createdAt, before.createdAt);
+        assertEq(registry.getBillIdsForMeter(meterId).length, 1);
+        assertEq(registry.getBillIdsForCustomer(customer).length, 1);
+        assertFalse(_periodMarked(meterId, 0, 2));
+        assertEq(_billedUntil(meterId), 0);
+    }
+
+    function test_CancelBillRequiresOwner() public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 3);
+        uint256 billId = registry.createBill(meterId, 0, 2, dueDate);
+
+        vm.prank(stranger);
+        vm.expectRevert(EnergyRegistry.NotOwner.selector);
+        registry.cancelBill(billId, "motivo");
+        vm.prank(customer);
+        vm.expectRevert(EnergyRegistry.NotOwner.selector);
+        registry.cancelBill(billId, "motivo");
+        assertFalse(registry.getBill(billId).cancelled);
+    }
+
+    function test_CancelBillRejectsMissingCancelledPaidAndEmptyReason() public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 4);
+        uint256 open = registry.createBill(meterId, 0, 1, dueDate);
+        uint256 paid = registry.createBill(meterId, 1, 2, dueDate);
+        _payBill(paid);
+
+        vm.expectRevert(EnergyRegistry.BillNotFound.selector);
+        registry.cancelBill(999, "motivo");
+        vm.expectRevert(EnergyRegistry.BillNotFound.selector);
+        registry.cancelBill(0, "motivo");
+
+        vm.expectRevert(EnergyRegistry.EmptyCancelReason.selector);
+        registry.cancelBill(open, "");
+
+        // Paga não cancela: o ETH já foi repassado e cancelar daria a entender um estorno que não existe.
+        vm.expectRevert(EnergyRegistry.BillAlreadyPaid.selector);
+        registry.cancelBill(paid, "motivo");
+        assertFalse(registry.getBill(paid).cancelled);
+        assertTrue(_periodMarked(meterId, 1, 2));
+
+        registry.cancelBill(open, "motivo");
+        vm.expectRevert(EnergyRegistry.BillAlreadyCancelled.selector);
+        registry.cancelBill(open, "outro motivo");
+    }
+
+    function test_CancelledBillCannotBePaid() public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 3);
+        uint256 billId = registry.createBill(meterId, 0, 2, dueDate);
+        uint256 amountWei = registry.getBill(billId).amountWei;
+        registry.cancelBill(billId, "Leitura inconsistente");
+
+        uint256 ownerBalanceBefore = registry.owner().balance;
+        vm.deal(customer, amountWei);
+        vm.prank(customer);
+        vm.expectRevert(EnergyRegistry.BillAlreadyCancelled.selector);
+        registry.payBill{value: amountWei}(billId);
+        assertEq(registry.owner().balance, ownerBalanceBefore);
+        assertEq(customer.balance, amountWei);
+        assertFalse(registry.getBill(billId).paid);
+    }
+
+    function test_CancelledPeriodCanBeBilledAgainWithCorrectedValues() public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 3);
+        uint256 wrong = registry.createBill(meterId, 0, 2, dueDate);
+        registry.cancelBill(wrong, "Tarifa errada");
+
+        registry.setTariff(TARIFF_WEI_PER_WH * 2);
+        uint256 corrected = registry.createBill(meterId, 0, 2, dueDate + 1 days);
+
+        assertTrue(corrected != wrong);
+        EnergyRegistry.Bill memory oldBill = registry.getBill(wrong);
+        EnergyRegistry.Bill memory newBill = registry.getBill(corrected);
+        assertTrue(oldBill.cancelled);
+        assertEq(oldBill.tariffWeiPerWh, TARIFF_WEI_PER_WH);
+        assertFalse(newBill.cancelled);
+        assertEq(newBill.tariffWeiPerWh, TARIFF_WEI_PER_WH * 2);
+        assertEq(newBill.amountWei, 200 * TARIFF_WEI_PER_WH * 2);
+        assertEq(newBill.dueDate, dueDate + 1 days);
+        assertEq(registry.getBillIdsForMeter(meterId).length, 2);
+        assertTrue(_periodMarked(meterId, 0, 2));
+        assertEq(_billedUntil(meterId), 2);
+
+        // A nova cobrança bloqueia o intervalo de novo e pode ser paga normalmente.
+        _expectOverlapRejected(0, 2, dueDate);
+        _expectOverlapRejected(1, 2, dueDate);
+        _payBill(corrected);
+        assertTrue(registry.getBill(corrected).paid);
+    }
+
+    function test_CancelBillDoesNotReleaseOtherActiveBills() public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 6);
+        uint256 first = registry.createBill(meterId, 0, 2, dueDate);
+        uint256 second = registry.createBill(meterId, 2, 4, dueDate);
+        uint256 third = registry.createBill(meterId, 4, 5, dueDate);
+
+        // Cancela a do meio: as vizinhas continuam bloqueando, inclusive parcialmente.
+        registry.cancelBill(second, "motivo");
+        assertTrue(_periodMarked(meterId, 0, 2));
+        assertFalse(_periodMarked(meterId, 2, 4));
+        assertTrue(_periodMarked(meterId, 4, 5));
+        assertEq(_billedUntil(meterId), 5);
+        _expectOverlapRejected(1, 3, dueDate);
+        _expectOverlapRejected(3, 5, dueDate);
+        _expectOverlapRejected(0, 2, dueDate);
+        // O trecho liberado é exatamente (2, 4), adjacente às duas vizinhas.
+        uint256 refill = registry.createBill(meterId, 2, 4, dueDate);
+        assertEq(registry.getBill(refill).consumptionWh, 200);
+        assertFalse(registry.getBill(first).cancelled);
+        assertFalse(registry.getBill(third).cancelled);
+    }
+
+    function test_CancelLastBillLowersWatermarkToActiveBills() public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 6);
+        registry.createBill(meterId, 0, 2, dueDate);
+        uint256 last = registry.createBill(meterId, 2, 5, dueDate);
+        assertEq(_billedUntil(meterId), 5);
+
+        registry.cancelBill(last, "motivo");
+        // A marca d'água volta ao fim da maior cobrança ativa: o refaturamento a partir dali não precisa de varredura.
+        assertEq(_billedUntil(meterId), 2);
+        registry.createBill(meterId, 2, 3, dueDate);
+        assertEq(_billedUntil(meterId), 3);
+        _expectOverlapRejected(1, 3, dueDate);
+    }
+
+    function test_CancelOnlyBillResetsWatermark() public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 4);
+        uint256 billId = registry.createBill(meterId, 1, 3, dueDate);
+        registry.cancelBill(billId, "motivo");
+        assertEq(_billedUntil(meterId), 0);
+        // Intervalo maior que o cancelado, cobrindo-o: aceito porque nada ativo resta.
+        registry.createBill(meterId, 0, 3, dueDate);
+    }
+
+    function test_CancelBillIsScopedPerMeter() public {
+        uint256 secondMeterId = registry.registerMeter(bytes32("ESP-002"), bytes32("identity-002"));
+        registry.setMeterFirmware(secondMeterId, 1);
+        uint256 dueDate = _prepareBillableReadings(meterId, 3);
+        _prepareBillableReadings(secondMeterId, 3);
+        uint256 billA = registry.createBill(meterId, 0, 2, dueDate);
+        registry.createBill(secondMeterId, 0, 2, dueDate);
+
+        registry.cancelBill(billA, "motivo");
+        assertEq(_billedUntil(secondMeterId), 2);
+        assertTrue(_periodMarked(secondMeterId, 0, 2));
+        vm.expectRevert(EnergyRegistry.BillAlreadyExists.selector);
+        registry.createBill(secondMeterId, 0, 2, dueDate);
+        registry.createBill(meterId, 0, 2, dueDate);
+    }
+
+    function test_CancelBillBoundaryAndRepeatedCycles() public {
+        uint256 dueDate = _prepareBillableReadings(meterId, 3);
+        // Cancelar e recriar várias vezes nunca deixa duas cobranças ativas no mesmo intervalo.
+        uint256 billId = registry.createBill(meterId, 0, 2, dueDate);
+        for (uint256 i = 0; i < 3; i++) {
+            registry.cancelBill(billId, "ciclo");
+            billId = registry.createBill(meterId, 0, 2, dueDate);
+            _expectOverlapRejected(0, 2, dueDate);
+            _expectOverlapRejected(0, 1, dueDate);
+            _expectOverlapRejected(1, 2, dueDate);
+        }
+        uint256[] memory ids = registry.getBillIdsForMeter(meterId);
+        uint256 active = 0;
+        for (uint256 i = 0; i < ids.length; i++) {
+            if (!registry.getBill(ids[i]).cancelled) active++;
+        }
+        assertEq(ids.length, 4);
+        assertEq(active, 1);
+        // Recancelar uma antiga continua proibido e não mexe na ativa.
+        vm.expectRevert(EnergyRegistry.BillAlreadyCancelled.selector);
+        registry.cancelBill(ids[0], "de novo");
+        assertTrue(_periodMarked(meterId, 0, 2));
+    }
+
+    /// @dev Sequência aleatória de criar/cancelar/pagar contra um modelo em memória das cobranças ativas. A cada
+    ///      passo, o contrato aceita uma cobrança só se ela não sobrepõe nenhuma ativa, e as estruturas de
+    ///      controle (chave exata e marca d'água) refletem exatamente as cobranças ativas.
+    function testFuzz_CancelBillKeepsBillingConsistent(uint256 seed) public {
+        uint256 readingCount = 7;
+        uint256 dueDate = _prepareBillableReadings(meterId, readingCount);
+        uint256[] memory ids = new uint256[](24);
+        uint256 billCount = 0;
+
+        for (uint256 step = 0; step < 24; step++) {
+            uint256 r = uint256(keccak256(abi.encode(seed, step)));
+            if (r % 3 == 0 && billCount > 0) {
+                uint256 billId = ids[(r >> 8) % billCount];
+                EnergyRegistry.Bill memory bill = registry.getBill(billId);
+                if (bill.cancelled) vm.expectRevert(EnergyRegistry.BillAlreadyCancelled.selector);
+                else if (bill.paid) vm.expectRevert(EnergyRegistry.BillAlreadyPaid.selector);
+                registry.cancelBill(billId, "fuzz");
+            } else if (r % 7 == 1 && billCount > 0) {
+                uint256 billId = ids[(r >> 8) % billCount];
+                EnergyRegistry.Bill memory bill = registry.getBill(billId);
+                if (!bill.paid && !bill.cancelled) _payBill(billId);
+            } else {
+                uint256 start = (r >> 16) % (readingCount - 1);
+                uint256 end = start + 1 + ((r >> 32) % (readingCount - 1 - start));
+                bool overlaps = false;
+                for (uint256 i = 0; i < billCount; i++) {
+                    EnergyRegistry.Bill memory existing = registry.getBill(ids[i]);
+                    if (!existing.cancelled && start < existing.endReadingIndex && existing.startReadingIndex < end) {
+                        overlaps = true;
+                    }
+                }
+                if (overlaps) {
+                    vm.expectRevert(EnergyRegistry.BillAlreadyExists.selector);
+                    registry.createBill(meterId, start, end, dueDate);
+                } else {
+                    ids[billCount++] = registry.createBill(meterId, start, end, dueDate);
+                }
+            }
+
+            uint256 expectedUntil = 0;
+            for (uint256 i = 0; i < billCount; i++) {
+                EnergyRegistry.Bill memory bill = registry.getBill(ids[i]);
+                if (!bill.cancelled && bill.endReadingIndex > expectedUntil) expectedUntil = bill.endReadingIndex;
+                // Uma chave exata pode ser reutilizada por uma cobrança posterior: vale o estado da ativa, se houver.
+                bool activeSamePeriod = false;
+                for (uint256 j = 0; j < billCount; j++) {
+                    EnergyRegistry.Bill memory other = registry.getBill(ids[j]);
+                    if (
+                        !other.cancelled && other.startReadingIndex == bill.startReadingIndex
+                            && other.endReadingIndex == bill.endReadingIndex
+                    ) activeSamePeriod = true;
+                }
+                assertEq(_periodMarked(meterId, bill.startReadingIndex, bill.endReadingIndex), activeSamePeriod);
+            }
+            assertEq(_billedUntil(meterId), expectedUntil);
+        }
+    }
+
+    function test_CancelBillGasGrowsWithMeterBills() public {
+        uint256 count = 100;
+        uint256 dueDate = _prepareBillableReadings(meterId, count + 1);
+        for (uint256 i = 0; i < count; i++) {
+            registry.createBill(meterId, i, i + 1, dueDate);
+        }
+        uint256 gasBefore = gasleft();
+        registry.cancelBill(count, "ultima");
+        uint256 used = gasBefore - gasleft();
+        emit log_named_uint("gas cancelBill com 100 cobrancas", used);
+        // Teto folgado: varredura de 100 cobranças, ordem de 1 milhão de gás.
+        assertLt(used, 1_500_000);
     }
 
     // ---- Consentimento do cliente ----
