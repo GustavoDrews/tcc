@@ -389,6 +389,7 @@ export default function App() {
               <Bills
                 bills={visibleContext.bills}
                 chainId={CHAIN_ID}
+                meters={visibleContext.meters}
                 onPay={(bill) => void payBill(bill)}
                 onStatement={setStatementBill}
                 paying={paying}

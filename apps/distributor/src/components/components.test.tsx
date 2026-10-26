@@ -513,6 +513,27 @@ describe("Mês de referência na geração de cobranças", () => {
     expect((screen.getByRole("button", { name: "Gerar cobrança" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("violação: aviso na cobrança individual e badge só na cobrança cujo período termina em leitura com tamper", async () => {
+    const user = userEvent.setup();
+    const { actions } = actionsWith();
+    // Tamper registrado na leitura de outubro do medidor 1: a cobrança já emitida (até setembro) segue limpa.
+    const tampered = [{ ...meters[0], readings: meters[0].readings.map((r, index) => (index === 2 ? { ...r, tamperDetected: true } : r)) }, meters[1]];
+    const october = { ...bill(2n, 1n, 1n, 2n), periodStart: tampered[0].readings[1].timestamp, periodEnd: tampered[0].readings[2].timestamp };
+    const snap = snapshotWith({ meters: tampered, bills: [billed, october], tariffWeiPerWh: snapshot.tariffWeiPerWh });
+    render(<Bills actions={actions} bills={snap.bills} disabled={false} meters={tampered} onCreateBill={vi.fn()} onCancelBill={vi.fn()} onSetTariff={vi.fn()} snapshot={snap} tariffWeiPerWh={snap.tariffWeiPerWh} />);
+    const billRow = (id: string) => screen.getByText(id, { selector: "strong" }).closest("tr")!;
+    expect(within(billRow("#2")).getByText("Violação")).toBeTruthy();
+    expect(within(billRow("#1")).queryByText("Violação")).toBeNull();
+
+    // Sem a cobrança de outubro, a individual de 10/2026 ainda é elegível e mostra o aviso.
+    cleanup();
+    render(<Bills actions={actions} bills={[billed]} disabled={false} meters={tampered} onCreateBill={vi.fn()} onCancelBill={vi.fn()} onSetTariff={vi.fn()} snapshot={snap} tariffWeiPerWh={snap.tariffWeiPerWh} />);
+    await user.click(screen.getByRole("button", { name: "Cobrança individual" }));
+    await user.selectOptions(within(screen.getByRole("dialog")).getByLabelText(/^Medidor/), "1");
+    expect(within(screen.getByRole("dialog")).getByText("Violação registrada")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Gerar cobrança" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it("tarifa: referência em R$/kWh e wei por Wh lado a lado", async () => {
     const user = userEvent.setup();
     const { actions } = actionsWith();

@@ -40,7 +40,7 @@ import {
 import type { AdminActions } from "../App";
 import type { MeterView, RegistrySnapshot } from "../blockchain/registry";
 import { BatchBilling, defaultDueDate, parseDueDate } from "../components/BatchBilling";
-import { defaultReferenceMonth, ineligibilityLabels, planNextBill, referenceMonthOptions, type BillPlan } from "../billing/batch";
+import { billTampered, defaultReferenceMonth, ineligibilityLabels, planNextBill, referenceMonthOptions, warningLabels, type BillPlan } from "../billing/batch";
 
 interface BillsProps {
   meters: MeterView[];
@@ -74,7 +74,12 @@ export function Bills({ meters, bills, snapshot, tariffWeiPerWh, disabled, actio
       header: "Status",
       render: (bill) => {
         const state = billStateLabels[billState(bill, now)];
-        return <Badge tone={state.tone}>{state.label}</Badge>;
+        return (
+          <span className="badge-stack">
+            <Badge tone={state.tone}>{state.label}</Badge>
+            {billTampered(bill, meters) && <Badge tone="danger">Violação</Badge>}
+          </span>
+        );
       },
       sortValue: (bill) => billState(bill, now)
     },
@@ -493,6 +498,9 @@ function SingleBillDialog({
           </Field>
         </div>
         {selected && <p className="ui-muted">Cliente: {selected.customer ?? "não associado"}</p>}
+        {plan && plan.warnings.length > 0 && (
+          <div className="badge-stack">{plan.warnings.map((warning) => <Badge key={warning} tone="warning">{warningLabels[warning]}</Badge>)}</div>
+        )}
         {plan?.eligible && <PlanSummary plan={plan} />}
         {plan && !plan.eligible && !formError && <p className="ui-field-error" role="alert">{ineligibilityLabels[plan.reason!]}</p>}
         {formError && <p className="ui-field-error" role="alert">{formError}</p>}

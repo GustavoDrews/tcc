@@ -33,6 +33,7 @@ import {
   referenceMonthOptions,
   runBatch,
   summarizeBatch,
+  warningLabels,
   type BatchItem,
   type BillPlan,
   type ItemStatus
@@ -60,8 +61,6 @@ export function parseDueDate(value: string, nowMs = Date.now()): { dueDate?: big
   if (time <= nowMs) return { error: "O vencimento precisa ser uma data futura." };
   return { dueDate: BigInt(Math.floor(time / 1000)) };
 }
-
-const warningLabels = { inactive: "Medidor inativo", tamper: "Violação detectada" };
 
 function periodLabel(plan: BillPlan): string {
   return plan.start && plan.end && plan.endIndex > plan.startIndex

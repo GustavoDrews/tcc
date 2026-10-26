@@ -130,6 +130,9 @@ export function BillStatement({ statement, onClose, paymentTx = null, print = ()
 
         <section>
           <h4>Leituras</h4>
+          {statement.tamperDetected && (
+            <p className="statement-note"><Badge tone="danger">Violação</Badge> O medidor registrou violação (tampa aberta) até o fim deste período. As leituras seguem válidas; a distribuidora foi alertada.</p>
+          )}
           <table className="statement-table">
             <thead>
               <tr><th>Leitura anterior</th><th>Leitura atual</th><th className="ui-align-end">Nº de dias</th><th className="ui-align-end">Consumo</th></tr>

@@ -190,6 +190,22 @@ describe("Bills (cliente)", () => {
     expect(within(row).queryByRole("button")).toBeNull();
   });
 
+  it("marca violação na lista e na segunda via quando a leitura final do período tem tamper", () => {
+    const tampered = { ...meter, readings: meter.readings.map((r, index) => (index === 2 ? { ...r, tamperDetected: true } : r)) };
+    const earlier = { ...bill, id: 1n, startReadingIndex: 0n, endReadingIndex: 1n };
+    render(<Bills bills={[bill, earlier]} chainId={31337} meters={[tampered]} onPay={() => undefined} onStatement={() => undefined} paying={false} wallet={null} />);
+    const billRow = (id: string) => screen.getByText(id, { selector: "strong" }).closest("tr")!;
+    expect(within(billRow("#2")).getByText("Violação")).toBeTruthy();
+    expect(within(billRow("#1")).queryByText("Violação")).toBeNull();
+
+    cleanup();
+    render(<BillStatement onClose={() => undefined} statement={buildStatement(bill, [tampered], network, 1_000n)} />);
+    expect(within(screen.getByRole("article")).getByText(/registrou violação/)).toBeTruthy();
+    cleanup();
+    render(<BillStatement onClose={() => undefined} statement={buildStatement(bill, [meter], network, 1_000n)} />);
+    expect(within(screen.getByRole("article")).queryByText(/registrou violação/)).toBeNull();
+  });
+
   it("bloqueia Pagar durante transação pendente", () => {
     render(<Bills bills={[bill]} chainId={31337} onPay={() => undefined} onStatement={() => undefined} paying wallet={{ address: CUSTOMER, chainId: 31337 }} />);
     expect((screen.getByRole("button", { name: "Pagar" }) as HTMLButtonElement).disabled).toBe(true);
