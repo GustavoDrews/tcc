@@ -25,6 +25,13 @@ export const ineligibilityLabels: Record<Ineligibility, string> = {
 
 export type BillWarning = "inactive" | "tamper";
 
+export const warningLabels: Record<BillWarning, string> = { inactive: "Medidor inativo", tamper: "Violação registrada" };
+
+// O latch de tamper não volta: leitura final marcada = violação registrada durante ou antes do período cobrado.
+export function billTampered(bill: Pick<Bill, "meterId" | "endReadingIndex">, meters: readonly Pick<MeterView, "meter" | "readings">[]): boolean {
+  return meters.find(({ meter }) => meter.id === bill.meterId)?.readings[Number(bill.endReadingIndex)]?.tamperDetected === true;
+}
+
 export interface BillPlan {
   meterId: bigint;
   customer: Address | null;
@@ -56,7 +63,7 @@ export function planNextBill(view: MeterView, bills: readonly Bill[], tariffWeiP
   const end = lastIndex >= 0 ? view.readings[lastIndex] : null;
   const warnings: BillWarning[] = [];
   if (!view.meter.active) warnings.push("inactive");
-  if (view.meter.tamperDetected) warnings.push("tamper");
+  if (end?.tamperDetected) warnings.push("tamper");
 
   const base = { meterId: view.meter.id, customer: view.customer, startIndex, endIndex, month, start, end, warnings };
   const ineligible = (reason: Ineligibility, consumptionWh: bigint | null = null): BillPlan =>

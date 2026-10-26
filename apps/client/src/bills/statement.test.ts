@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Bill, EnergyReading, Meter } from "@tcc/types/src/index";
 import { stringToHex } from "viem";
-import { buildStatement } from "./statement";
+import { billTampered, buildStatement } from "./statement";
 
 const CUSTOMER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
 const network = { registryAddress: "0x5FbDB2315678afecb367f032d93F642f64180aa3" as const, chainId: 31337 };
@@ -51,6 +51,7 @@ describe("buildStatement", () => {
       state: "pending",
       paidAt: null,
       readingsConsistent: true,
+      tamperDetected: false,
       registryAddress: network.registryAddress,
       chainId: 31337,
       issuedAt: 500n
@@ -70,6 +71,15 @@ describe("buildStatement", () => {
     expect(statement.startReading).toBeNull();
     expect(statement.readingsConsistent).toBeNull();
     expect(statement.amountWei).toBe(40_500n);
+  });
+
+  it("marca violação pela leitura final do período", () => {
+    const tampered = { ...meter, readings: [...meter.readings.slice(0, 2), { ...meter.readings[2], tamperDetected: true }] };
+    expect(buildStatement(bill, [tampered], network, 500n).tamperDetected).toBe(true);
+    expect(billTampered(bill, [tampered])).toBe(true);
+    // Violação depois do período (só na leitura 2) não marca a cobrança que termina na leitura 1.
+    expect(billTampered({ meterId: 1n, endReadingIndex: 1n }, [tampered])).toBe(false);
+    expect(billTampered(bill, [])).toBe(false);
   });
 
   it("não modifica o objeto da cobrança", () => {

@@ -265,7 +265,7 @@ Cobertura: `contracts/test/EnergyRegistry.t.sol` (80 testes, positivos e negativ
 - **Cancelamento só de cobrança não paga, sem estorno.** O owner cancela e refatura (§4.6), mas uma cobrança **paga** errada não tem correção on-chain: não há estorno, crédito nem restituição, e o cliente não tem como contestar pelo contrato. O cancelamento é decisão unilateral do owner (o motivo fica no evento, sem aceite do cliente).
 - **Vencimento é informativo:** `payBill` aceita pagamento depois do `dueDate`; não há multa, juros nem bloqueio.
 - **`createBill` não exige medidor ativo:** é possível faturar um medidor desativado pelo consumo já registrado.
-- **Leituras com tamper continuam aceitas:** o latch marca o medidor, mas não bloqueia leituras nem cobranças. A decisão sobre o que fazer fica fora do contrato.
+- **Leituras com tamper continuam aceitas:** o latch marca o medidor, mas não bloqueia leituras nem cobranças. A decisão sobre o que fazer fica fora do contrato. Os dApps exibem a marcação: medidor (Distributor e Client), aviso "Violação registrada" na cobrança individual e em lote, e badge "Violação" na lista de cobranças e na segunda via quando a leitura final do período tem `tamperDetected = true`.
 - **Datas do período da cobrança vêm do relógio do dispositivo** (`Reading.timestamp`), limitado a 5 min no futuro e crescente, não do bloco.
 - **Armazenamento cresce sem limite** (`readings`, listas de cobranças). Com 1 leitura/dia por medidor é aceitável para o protótipo. Em escala, o histórico deveria ficar em eventos ou num indexador.
 - **`setMeterCustomer` com o mesmo cliente** reemite `CustomerAssigned` sem mudar nada.

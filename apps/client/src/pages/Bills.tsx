@@ -21,11 +21,15 @@ import {
   type Column,
   type CsvExport
 } from "@tcc/ui";
+import { billTampered } from "../bills/statement";
 import { canOfferPayment } from "../blockchain/customer";
+import type { CustomerMeterView } from "../blockchain/registry";
 import type { ConnectedWallet } from "../blockchain/wallet";
 
 interface BillsProps {
   bills: Bill[];
+  // Leituras dos medidores, para marcar cobranças com violação registrada.
+  meters?: readonly Pick<CustomerMeterView, "meter" | "readings">[];
   wallet: ConnectedWallet | null;
   chainId: number;
   paying: boolean;
@@ -33,7 +37,7 @@ interface BillsProps {
   onStatement: (bill: Bill) => void;
 }
 
-export function Bills({ bills, wallet, chainId, paying, onPay, onStatement }: BillsProps) {
+export function Bills({ bills, meters = [], wallet, chainId, paying, onPay, onStatement }: BillsProps) {
   const now = nowSeconds();
   const columns: Array<Column<Bill>> = [
     { key: "id", header: "Cobrança", render: (bill) => <strong>#{bill.id.toString()}</strong>, sortValue: (bill) => bill.id },
@@ -47,7 +51,12 @@ export function Bills({ bills, wallet, chainId, paying, onPay, onStatement }: Bi
       header: "Status",
       render: (bill) => {
         const state = billStateLabels[billState(bill, now)];
-        return <Badge tone={state.tone}>{state.label}</Badge>;
+        return (
+          <>
+            <Badge tone={state.tone}>{state.label}</Badge>
+            {billTampered(bill, meters) && <> <Badge tone="danger">Violação</Badge></>}
+          </>
+        );
       },
       sortValue: (bill) => billState(bill, now)
     },

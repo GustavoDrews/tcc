@@ -18,6 +18,8 @@ export interface BillStatement {
   startReading: EnergyReading | null;
   endReading: EnergyReading | null;
   readingsConsistent: boolean | null;
+  // O latch de tamper não volta: leitura final marcada = violação registrada durante ou antes do período.
+  tamperDetected: boolean;
   consumptionWh: bigint;
   tariffWeiPerWh: bigint;
   amountWei: bigint;
@@ -52,6 +54,7 @@ export function buildStatement(
     startReading,
     endReading,
     readingsConsistent: startReading && endReading ? endReading.energyWh - startReading.energyWh === bill.consumptionWh : null,
+    tamperDetected: endReading?.tamperDetected === true,
     consumptionWh: bill.consumptionWh,
     tariffWeiPerWh: bill.tariffWeiPerWh,
     amountWei: bill.amountWei,
@@ -64,6 +67,10 @@ export function buildStatement(
     chainId: network.chainId,
     issuedAt: nowSeconds
   };
+}
+
+export function billTampered(bill: Pick<Bill, "meterId" | "endReadingIndex">, meters: readonly Pick<CustomerMeterView, "meter" | "readings">[]): boolean {
+  return meters.find((view) => view.meter.id === bill.meterId)?.readings[Number(bill.endReadingIndex)]?.tamperDetected === true;
 }
 
 // Requisição de pagamento EIP-681: payBill(billId) com o valor exato da cobrança. Lida por wallets via QR code.

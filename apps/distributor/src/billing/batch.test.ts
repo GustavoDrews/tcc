@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { RegistryWrite, WritePhase, WriteResult } from "../blockchain/registry";
 import { TransactionOutcomeUnknownError } from "../blockchain/errors";
 import { HASH, bill, billCreatedLog, contractRevert, meterView, reading, receipt, userRejection } from "../test/fixtures";
-import { defaultReferenceMonth, planNextBill, prepareRetry, referenceMonthOptions, runBatch, summarizeBatch, type BatchItem } from "./batch";
+import { billTampered, defaultReferenceMonth, planNextBill, prepareRetry, referenceMonthOptions, runBatch, summarizeBatch, type BatchItem } from "./batch";
 
 const TARIFF = 150n;
 
@@ -45,9 +45,22 @@ describe("planNextBill", () => {
   });
 
   it("avisa sobre inativo/tamper sem excluir (o contrato aceita)", () => {
-    const plan = planNextBill(meterView({ id: 1n, energies: [1n, 2n], active: false, tamper: true }), [], TARIFF);
+    const view = meterView({ id: 1n, energies: [1n, 2n], active: false, tamper: true });
+    view.readings[1] = { ...view.readings[1], tamperDetected: true };
+    const plan = planNextBill(view, [], TARIFF);
     expect(plan.eligible).toBe(true);
     expect(plan.warnings).toEqual(["inactive", "tamper"]);
+  });
+
+  it("marca violação pela leitura final do período, não pelo estado atual do medidor", () => {
+    // Violação detectada depois do período: a leitura final cobrada ainda é limpa.
+    const view = meterView({ id: 1n, energies: [1n, 2n, 3n], tamper: true });
+    view.readings[2] = { ...view.readings[2], tamperDetected: true };
+    const cleanBill = bill(1n, 1n, 0n, 1n);
+    expect(billTampered(cleanBill, [view])).toBe(false);
+    expect(billTampered(bill(2n, 1n, 1n, 2n), [view])).toBe(true);
+    expect(planNextBill(view, [cleanBill], TARIFF).warnings).toEqual(["tamper"]);
+    expect(planNextBill({ ...view, readings: view.readings.slice(0, 2) }, [], TARIFF).warnings).toEqual([]);
   });
 });
 
