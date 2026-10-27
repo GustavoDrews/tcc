@@ -6,6 +6,7 @@ import {
   assertRegistryDeployed,
   findBillPaymentTx,
   loadCustomerContext,
+  loadReadingRecords,
   loadUpdateHistory,
   submitBillPayment,
   submitMeterDecision,
@@ -25,22 +26,24 @@ import { Bills } from "./pages/Bills";
 import { Consumption } from "./pages/Consumption";
 import { Home } from "./pages/Home";
 import { MyMeters } from "./pages/MyMeters";
+import { Records } from "./pages/Records";
 import { Updates } from "./pages/Updates";
 import { pendingDecisionCount } from "./updates/updates";
 import type { Bill } from "@tcc/types/src/index";
 import type { Address, Hash } from "viem";
-import { ChartColumn, CloudDownload, Gauge, House, ReceiptText, RefreshCw, Wallet } from "lucide-react";
+import { Blocks, ChartColumn, CloudDownload, Gauge, House, ReceiptText, RefreshCw, Wallet } from "lucide-react";
 import { Button, EmptyState, LumenMark, ThemeToggle, Notice, TxStatus, formatAddress, isTransactionInFlight, nowSeconds, usePathRoute, type TransactionState } from "@tcc/ui";
 
-type Page = "home" | "consumption" | "bills" | "meter" | "updates";
+type Page = "home" | "consumption" | "bills" | "meter" | "records" | "updates";
 
 const CHAIN_ID = 31337;
-const paths: Record<Page, string> = { home: "/", consumption: "/consumo", bills: "/cobrancas", meter: "/medidor", updates: "/atualizacoes" };
+const paths: Record<Page, string> = { home: "/", consumption: "/consumo", bills: "/cobrancas", meter: "/medidor", records: "/registros", updates: "/atualizacoes" };
 const navigation = [
   { id: "home", label: "Início", icon: House },
   { id: "consumption", label: "Consumo", icon: ChartColumn },
   { id: "bills", label: "Cobranças", icon: ReceiptText },
   { id: "meter", label: "Medidor", icon: Gauge },
+  { id: "records", label: "Registros", icon: Blocks },
   { id: "updates", label: "Atualizações", icon: CloudDownload }
 ] as const satisfies ReadonlyArray<{ id: Page; label: string; icon: unknown }>;
 
@@ -263,6 +266,12 @@ export default function App() {
     return loadUpdateHistory(publicClient, config, meterId);
   }, [publicClient, config]);
 
+  // Sem cliente RPC lança erro: uma lista vazia seria lida como "registros não localizados".
+  const loadRecords = useCallback(async (meterId: bigint) => {
+    if (!publicClient || !config) throw new Error("Serviço da rede ainda não configurado.");
+    return loadReadingRecords(publicClient, config, meterId);
+  }, [publicClient, config]);
+
   useEffect(() => {
     if (!statementBill?.paid || !publicClient || !config) return;
     let active = true;
@@ -397,6 +406,7 @@ export default function App() {
               />
             )}
             {page === "meter" && <MyMeters meters={visibleContext.meters} />}
+            {page === "records" && <Records loadRecords={loadRecords} meters={visibleContext.meters} />}
             {page === "updates" && (
               <Updates busy={paying} loadHistory={loadHistory} meters={visibleContext.meters} now={visibleContext.chainTimestamp} onDecide={(decision, meterId, proposed) => void decide(decision, meterId, proposed)} />
             )}

@@ -4,7 +4,8 @@ import {
   custom,
   parseEventLogs,
   type Address,
-  type Hash
+  type Hash,
+  type Hex
 } from "viem";
 import { anvil } from "viem/chains";
 import { createRegistryPublicClient, energyRegistryAbi } from "./clients";
@@ -12,6 +13,7 @@ import type { BlockchainConfig } from "./config";
 import { sameAddress, selectBillsForCustomer, selectMeterIdsForCustomer } from "./customer";
 import type { InjectedProvider } from "../types/window";
 import { TransactionRevertedError } from "./errors";
+import type { ChainReadingEvent, ChainReadingLog } from "../records/records";
 
 type PublicClient = ReturnType<typeof createRegistryPublicClient>;
 
@@ -279,4 +281,45 @@ export async function loadUpdateHistory(publicClient: PublicClient, config: Bloc
       security: Boolean(args.enforceableAt)
     };
   }).reverse();
+}
+
+// Localização on-chain das leituras: eventos ReadingRecorded do medidor até o bloco capturado no início, com o
+// horário de cada bloco distinto. Erros de RPC propagam: falha de consulta não pode virar "registro inexistente".
+// shortcut: getLogs de 0 até latest numa chamada; paginar em faixas [from, to] contíguas se a rede impuser limite de faixa ou o histórico passar de alguns milhares de leituras.
+export async function loadReadingRecords(publicClient: PublicClient, config: BlockchainConfig, meterId: bigint): Promise<ChainReadingLog> {
+  const latestBlock = await publicClient.getBlockNumber();
+  const logs = await publicClient.getContractEvents({
+    address: config.registryAddress,
+    abi: energyRegistryAbi,
+    eventName: "ReadingRecorded",
+    args: { meterId },
+    fromBlock: 0n,
+    toBlock: latestBlock
+  });
+  for (const log of logs) {
+    if (log.blockNumber === null || log.transactionHash === null || log.logIndex === null) {
+      throw new Error("Resposta incompleta do serviço: evento sem bloco ou transação.");
+    }
+  }
+  const times = new Map<bigint, bigint>();
+  await Promise.all([...new Set(logs.map((log) => log.blockNumber))].map(async (blockNumber) => {
+    times.set(blockNumber, (await publicClient.getBlock({ blockNumber })).timestamp);
+  }));
+  const events = logs.map((log): ChainReadingEvent => {
+    const args = log.args as { sequence?: bigint; timestamp?: bigint; dataHash?: Hex; tamperDetected?: boolean };
+    if (args.sequence === undefined || args.timestamp === undefined || args.dataHash === undefined || args.tamperDetected === undefined) {
+      throw new Error("Resposta incompleta do serviço: evento sem os campos da leitura.");
+    }
+    return {
+      sequence: args.sequence,
+      timestamp: args.timestamp,
+      dataHash: args.dataHash,
+      tamperDetected: args.tamperDetected,
+      blockNumber: log.blockNumber,
+      blockTimestamp: times.get(log.blockNumber)!,
+      transactionHash: log.transactionHash,
+      logIndex: log.logIndex
+    };
+  });
+  return { latestBlock, events };
 }
