@@ -125,6 +125,11 @@ contract SeedScript is Script {
         registry.proposeMeterFirmware(m1, 10100);
         registry.proposeMeterFirmware(m2, 10200);
         registry.proposeMeterReportInterval(m1, 12 hours);
+
+        // Código em execução (relatos simulados, feitos depois das leituras): o medidor 1 informa o código publicado
+        // da 1.0.0; o 3 informa uma build não publicada e passa a ter leituras recusadas; o 2 não informa.
+        registry.reportRunningFirmware(m1, SEED_FIRMWARE_VERSION, bytes32("demo-firmware"));
+        registry.reportRunningFirmware(m3, SEED_FIRMWARE_VERSION, bytes32("demo-build-nao-publicada"));
     }
 
     function _record(
