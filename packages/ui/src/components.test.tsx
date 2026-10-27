@@ -186,6 +186,18 @@ describe("DataTable", () => {
     expect(screen.getByText("Nada aqui")).toBeTruthy();
   });
 
+  it("texto curto (data, intervalo) não quebra; frase longa e conteúdo composto quebram normalmente", () => {
+    const cells: Array<Column<{ id: string }>> = [
+      { key: "short", header: "Curto", render: () => "26/10/2026, 12:04" },
+      { key: "long", header: "Longo", render: () => "Correção de segurança na conexão com o Oracle" },
+      { key: "node", header: "Composto", render: () => <span>Aguardando</span> }
+    ];
+    render(<DataTable caption="Quebra" columns={cells} empty="—" rowKey={(row) => row.id} rows={[{ id: "1" }]} />);
+    expect(screen.getByText("26/10/2026, 12:04").className).toContain("ui-nowrap");
+    expect(screen.getByText(/Correção de segurança/).className).not.toContain("ui-nowrap");
+    expect(screen.getByText("Aguardando").closest("td")!.className).not.toContain("ui-nowrap");
+  });
+
   it("compareSortValues ordena nulos por último", () => {
     expect([3n, null, 1n].sort(compareSortValues)).toEqual([1n, 3n, null]);
   });

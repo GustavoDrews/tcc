@@ -14,8 +14,8 @@ const columns: Array<Column<MeterView>> = [
   { key: "meter", header: "Medidor", render: ({ meter }) => `#${meter.id}`, sortValue: ({ meter }) => meter.id },
   { key: "key", header: "Chave de assinatura", priority: "low", render: ({ meter }) => /^0x0+$/.test(meter.publicKey) ? <span className="ui-muted">Aguardando ativação</span> : <code>{formatBytes32(meter.publicKey)}</code> },
   { key: "firmware", header: "Versão vigente", render: ({ firmware }) => firmware ? <>{formatFirmwareVersion(firmware.version)} {!firmware.authorized && <Badge tone="danger">Suspensa</Badge>}</> : <span className="ui-muted">Não definida</span>, sortValue: ({ meter }) => meter.firmwareVersion },
-  { key: "running", header: "Em execução", render: ({ runningFirmwareVersion }) => runningFirmwareVersion ? formatFirmwareVersion(runningFirmwareVersion) : <span className="ui-muted">Ainda não informada</span>, sortValue: ({ runningFirmwareVersion }) => runningFirmwareVersion },
-  { key: "hash", header: "Impressão digital do firmware", priority: "low", render: ({ firmware }) => firmware ? <code>{formatBytes32(firmware.firmwareHash)}</code> : "—" },
+  { key: "running", header: "Em execução", render: ({ runningFirmwareVersion }) => runningFirmwareVersion ? formatFirmwareVersion(runningFirmwareVersion) : <span className="ui-muted">Não informada</span>, sortValue: ({ runningFirmwareVersion }) => runningFirmwareVersion },
+  { key: "hash", header: "Impressão digital", priority: "low", render: ({ firmware }) => firmware ? <code>{formatBytes32(firmware.firmwareHash)}</code> : "—" },
   {
     key: "status",
     header: "Status",

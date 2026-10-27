@@ -1,6 +1,6 @@
 import type { Bill } from "@tcc/types/src/index";
 import { CircleCheck } from "lucide-react";
-import { Badge, BrlEquivalent, Button, EmptyState, Metric, PageHeader, Section, billState, formatValue, isBillOpen, formatWei, nowSeconds } from "@tcc/ui";
+import { Badge, BrlEquivalent, Button, EmptyState, Metric, PageHeader, Section, billState, formatValue, isBillOpen, nowSeconds } from "@tcc/ui";
 import type { MeterView, RegistrySnapshot } from "../blockchain/registry";
 import { issueExplanations, meterStatus, statusSummary } from "../meters/meterStatus";
 
@@ -55,7 +55,7 @@ export function Dashboard({ meters, bills, snapshot, loading, onNavigate }: Dash
         <Metric label="Requerem atenção" tone={attention.length ? "warning" : undefined} value={loading ? "…" : attention.length} hint="Configuração pendente, inativo ou com violação" />
         <Metric label="Cobranças em aberto" value={loading ? "…" : pending.length} hint={<>{formatValue(pendingWei)}{overdue.length ? ` · ${overdue.length} vencida(s)` : ""}{!loading && <BrlEquivalent amountWei={pendingWei} />}</>} tone={overdue.length ? "danger" : undefined} />
         <Metric label="Recebido" value={loading ? "…" : formatValue(paidWei)} hint={<>{paid.length} cobrança(s) paga(s){!loading && <BrlEquivalent amountWei={paidWei} />}</>} />
-        <Metric label="Tarifa vigente" value={snapshot ? formatWei(snapshot.tariffWeiPerWh) : "…"} hint="por Wh · aplicada a novas cobranças" />
+        <Metric label="Tarifa vigente" value={snapshot ? snapshot.tariffWeiPerWh.toLocaleString("pt-BR") : "…"} hint="wei por Wh · aplicada a novas cobranças" />
       </div>
     </>
   );

@@ -141,7 +141,7 @@ const columns: Array<Column<ReadingRecord>> = [
   { key: "status", header: "Registro", render: (record) => <Badge title={recordTitle(record)} tone={recordLabels[record.status].tone}>{recordLabels[record.status].label}</Badge>, sortValue: (record) => record.status },
   {
     key: "consumption",
-    header: "Consumo no período",
+    header: "Consumo",
     align: "end",
     render: (record) => record.consumption.kind === "decreased"
       ? <Badge title={`O contador caiu ${formatKwh(record.consumption.wh)} em relação à leitura anterior.`} tone="danger">Contador regrediu</Badge>

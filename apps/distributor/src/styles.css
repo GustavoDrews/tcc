@@ -80,6 +80,7 @@
 }
 .metric-strip > .ui-metric { border-right: 1px solid var(--line); padding: 16px 20px; }
 .metric-strip > .ui-metric:last-child { border-right: 0; }
+.metric-strip .ui-metric-value { font-size: 20px; }
 
 .attention-list { display: grid; list-style: none; margin: 0; padding: 0; }
 .attention-list li {

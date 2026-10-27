@@ -272,15 +272,20 @@ export function DataTable<Row>({
                       />
                     </td>
                   )}
-                  {columns.map((column) => (
-                    <td
-                      className={[column.align === "end" ? "ui-align-end" : "", column.priority === "low" ? "ui-col-low" : ""].join(" ").trim() || undefined}
-                      data-label={column.header}
-                      key={column.key}
-                    >
-                      {column.render(row)}
-                    </td>
-                  ))}
+                  {columns.map((column) => {
+                    const content = column.render(row);
+                    // Texto curto (data, intervalo, valor) fica numa linha; frases e conteúdo composto quebram normalmente.
+                    const short = typeof content === "string" && content.length <= 32;
+                    return (
+                      <td
+                        className={[column.align === "end" ? "ui-align-end" : "", column.priority === "low" ? "ui-col-low" : "", short ? "ui-nowrap" : ""].join(" ").trim() || undefined}
+                        data-label={column.header}
+                        key={column.key}
+                      >
+                        {content}
+                      </td>
+                    );
+                  })}
                 </tr>
               );
             })}

@@ -382,7 +382,7 @@ function MeterDetail({
               {view.readings.slice().reverse().slice(0, 20).map((reading) => (
                 <tr key={reading.sequence.toString()}>
                   <td>{reading.sequence.toString()}</td>
-                  <td>{formatDate(reading.timestamp)}</td>
+                  <td className="ui-nowrap">{formatDate(reading.timestamp)}</td>
                   <td className="ui-align-end">{formatKwh(reading.energyWh)}</td>
                   <td className="ui-align-end">{formatMilli(reading.activePowerMw, "W")}</td>
                   <td className="ui-align-end">{formatMilli(reading.voltageMv, "V")}</td>

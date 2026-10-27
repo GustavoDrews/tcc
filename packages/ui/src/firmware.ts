@@ -5,7 +5,7 @@ export function formatFirmwareVersion(version: bigint): string {
 
 // Intervalo de envio das leituras; 0 = padrão do medidor (uma leitura consolidada por dia).
 export function formatReportInterval(seconds: bigint): string {
-  if (seconds === 0n) return "Padrão do medidor (a cada 24 h)";
+  if (seconds === 0n) return "A cada 24 h (padrão)";
   if (seconds % 86_400n === 0n) return seconds === 86_400n ? "A cada 24 h" : `A cada ${seconds / 86_400n} dias`;
   if (seconds % 3_600n === 0n) return `A cada ${seconds / 3_600n} h`;
   if (seconds % 60n === 0n) return `A cada ${seconds / 60n} min`;
