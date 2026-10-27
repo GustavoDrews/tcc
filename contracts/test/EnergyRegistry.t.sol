@@ -43,6 +43,7 @@ contract EnergyRegistryTest is Test {
         bool tamperDetected
     );
     event TamperDetected(uint256 indexed meterId, uint256 timestamp);
+    event TamperCleared(uint256 indexed meterId, uint256 timestamp, string reason);
     event MeterReportIntervalUpdated(uint256 indexed meterId, uint256 intervalSeconds);
     event FirmwareUpdateProposed(uint256 indexed meterId, uint256 indexed version, uint256 enforceableAt);
     event FirmwareUpdateApproved(uint256 indexed meterId, uint256 indexed version, address indexed customer);
@@ -225,6 +226,52 @@ contract EnergyRegistryTest is Test {
         vm.prank(oracle);
         vm.expectRevert(EnergyRegistry.TamperAlreadyDetected.selector);
         registry.recordReading(meterId, timestamp, 1, 1, 1, 1, 1, 2, false, hash);
+    }
+
+    function test_ClearTamperReleasesLatchAndKeepsHistory() public {
+        _recordReadingWithTamper(100, block.timestamp + 1, true);
+
+        vm.expectEmit(true, false, false, true);
+        emit TamperCleared(meterId, block.timestamp, "OS 123: lacre conferido");
+        registry.clearTamper(meterId, "OS 123: lacre conferido");
+
+        assertFalse(registry.getMeter(meterId).tamperDetected);
+        assertTrue(registry.getReading(meterId, 0).tamperDetected);
+        _recordReadingWithTamper(200, block.timestamp + 2, false);
+        assertEq(registry.getReadingCount(meterId), 2);
+    }
+
+    function test_TamperLatchesAgainAfterClear() public {
+        _recordReadingWithTamper(100, block.timestamp + 1, true);
+        registry.clearTamper(meterId, "vistoria ok");
+
+        vm.expectEmit(true, false, false, true);
+        emit TamperDetected(meterId, block.timestamp + 2);
+        _recordReadingWithTamper(200, block.timestamp + 2, true);
+        assertTrue(registry.getMeter(meterId).tamperDetected);
+
+        uint256 timestamp = block.timestamp + 3;
+        bytes32 hash = registry.computeDataHash(meterId, timestamp, 220000, 1000, 220000000, 300, 1000, 3, false);
+        vm.prank(oracle);
+        vm.expectRevert(EnergyRegistry.TamperAlreadyDetected.selector);
+        registry.recordReading(meterId, timestamp, 220000, 1000, 220000000, 300, 1000, 3, false, hash);
+    }
+
+    function test_ClearTamperRejectsInvalidCalls() public {
+        vm.expectRevert(EnergyRegistry.TamperNotDetected.selector);
+        registry.clearTamper(meterId, "vistoria ok");
+
+        _recordReadingWithTamper(100, block.timestamp + 1, true);
+        vm.prank(oracle);
+        vm.expectRevert(EnergyRegistry.NotOwner.selector);
+        registry.clearTamper(meterId, "vistoria ok");
+
+        vm.expectRevert(EnergyRegistry.EmptyTamperClearReason.selector);
+        registry.clearTamper(meterId, "");
+
+        vm.expectRevert(EnergyRegistry.InvalidMeter.selector);
+        registry.clearTamper(999, "vistoria ok");
+        assertTrue(registry.getMeter(meterId).tamperDetected);
     }
 
     function test_FirmwareSecurityVersionCannotRegress() public {

@@ -66,6 +66,10 @@ contract EnergyRegistry {
     error DataHashMismatch();
     /// @notice Tentativa de enviar `tamperDetected = false` depois que o latch de tamper foi acionado.
     error TamperAlreadyDetected();
+    /// @notice O medidor não tem violação registrada para regularizar.
+    error TamperNotDetected();
+    /// @notice O motivo da regularização (ordem de serviço, laudo da vistoria) está vazio.
+    error EmptyTamperClearReason();
     /// @notice O contrato está pausado.
     error ContractPaused();
     /// @notice O medidor não tem cliente associado.
@@ -310,8 +314,11 @@ contract EnergyRegistry {
         uint256 consumptionWh,
         bool tamperDetected
     );
-    /// @notice Latch de tamper acionado pela primeira vez para o medidor.
+    /// @notice Latch de tamper acionado para o medidor (na primeira vez ou de novo depois de uma regularização).
     event TamperDetected(uint256 indexed meterId, uint256 timestamp);
+    /// @notice Latch de tamper liberado pelo owner após vistoria em campo.
+    /// @dev O motivo fica só no evento (trilha de auditoria); as leituras antigas mantêm `tamperDetected = true`.
+    event TamperCleared(uint256 indexed meterId, uint256 timestamp, string reason);
     /// @notice Cliente associado (ou substituído) no medidor.
     event CustomerAssigned(uint256 indexed meterId, address indexed customer);
     /// @notice Troca de cliente proposta; vale em `effectiveAt` ou antes, se o cliente atual aceitar.
@@ -469,6 +476,21 @@ contract EnergyRegistry {
         Meter storage meter = _meterOrRevert(meterId);
         meter.active = false;
         emit MeterDeactivated(meterId);
+    }
+
+    /// @notice Regulariza um medidor com violação registrada, depois que a equipe de manutenção vistoriou o local.
+    /// @dev Libera o latch para que leituras com `tamperDetected = false` voltem a ser aceitas. Não apaga histórico:
+    ///      as leituras já gravadas mantêm a marcação e `TamperDetected`/`TamperCleared` formam a trilha de auditoria.
+    ///      É um ato de confiança no owner: nada on-chain prova que a vistoria aconteceu. Se o dispositivo voltar a
+    ///      enviar `tamperDetected = true`, o latch é acionado de novo.
+    /// @param meterId Medidor existente com violação registrada.
+    /// @param reason Motivo (não vazio), como nº da ordem de serviço ou resultado da vistoria; registrado só no evento.
+    function clearTamper(uint256 meterId, string calldata reason) external onlyOwner {
+        Meter storage meter = _meterOrRevert(meterId);
+        if (!meter.tamperDetected) revert TamperNotDetected();
+        if (bytes(reason).length == 0) revert EmptyTamperClearReason();
+        meter.tamperDetected = false;
+        emit TamperCleared(meterId, block.timestamp, reason);
     }
 
     /// @notice Altera a identidade lógica do dispositivo (não altera `deviceId` nem a chave pública).
