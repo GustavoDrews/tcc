@@ -4,32 +4,32 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EnergyReading, Meter } from "@tcc/types/src/index";
 import type { Hex } from "viem";
-import { computeReadingHash, type ChainReadingLog } from "../records/records";
+import type { ChainReadingLog } from "../records/records";
 import { Records } from "./Records";
 
 afterEach(cleanup);
 
-function reading(meterId: bigint, sequence: bigint, energyWh: bigint): EnergyReading {
-  const base = { timestamp: 1_800_000_000n + sequence * 86_400n, voltageMv: 220_000n, currentMa: 1_000n, activePowerMw: 220_000n, energyWh, powerFactor: 950, sequence, tamperDetected: false, dataHash: "0x" as Hex };
-  return { ...base, dataHash: computeReadingHash(meterId, base)! };
+function reading(sequence: bigint, energyWh: bigint, tamperDetected = false): EnergyReading {
+  const dataHash = `0x${sequence.toString(16).padStart(64, "0")}` as Hex;
+  return { timestamp: 1_800_000_000n + sequence * 86_400n, voltageMv: 220_000n, currentMa: 1_000n, activePowerMw: 220_000n, energyWh, powerFactor: 950, sequence, tamperDetected, dataHash };
 }
 const TX = `0x${"ab".repeat(32)}` as const;
-const r1 = reading(1n, 1n, 1_000_000n);
-const r2 = reading(1n, 2n, 1_005_500n);
-const r3 = { ...reading(1n, 3n, 1_010_000n), energyWh: 1_010_001n }; // campo não bate com o código gravado
+const r1 = reading(1n, 1_000_000n);
+const r2 = reading(2n, 1_005_500n);
+const r3 = reading(3n, 1_004_000n, true); // contador menor que o anterior e violação
 const meters = [
   { meter: { id: 1n } as Meter, readings: [r1, r2, r3] },
   { meter: { id: 2n } as Meter, readings: [] }
 ];
 const log: ChainReadingLog = {
   latestBlock: 40n,
-  events: [r1, r3].map((r, index) => ({ sequence: r.sequence, timestamp: r.timestamp, dataHash: r.dataHash, tamperDetected: false, blockNumber: 10n + BigInt(index) * 20n, blockTimestamp: r.timestamp + 7n, transactionHash: TX, logIndex: 0 }))
+  events: [r1, r3].map((r, index) => ({ sequence: r.sequence, timestamp: r.timestamp, dataHash: r.dataHash, tamperDetected: r.tamperDetected, blockNumber: 10n + BigInt(index) * 20n, blockTimestamp: r.timestamp + 7n, transactionHash: TX, logIndex: 0 }))
 };
 
 const row = (text: string) => screen.getAllByRole("row").find((element) => element.textContent?.includes(text))!;
 
 describe("Registros on-chain", () => {
-  it("mostra bloco, confirmações, transação, consumo e a conferência do código por leitura", async () => {
+  it("mostra bloco, confirmações, transação, consumo, violação e estado do registro por leitura", async () => {
     const loadRecords = vi.fn(async (meterId: bigint) => (meterId === 1n ? log : { latestBlock: 40n, events: [] }));
     render(<Records loadRecords={loadRecords} meters={meters} />);
     expect(screen.getByText("Consultando os registros…")).toBeTruthy();
@@ -38,7 +38,7 @@ describe("Registros on-chain", () => {
     const first = within(row("#10"));
     expect(first.getByText("· 31 confirmação(ões)")).toBeTruthy();
     expect(first.getByText("Registrado")).toBeTruthy();
-    expect(first.getByText("Confere")).toBeTruthy();
+    expect(first.getByText("—", { selector: "span" })).toBeTruthy(); // primeira leitura: sem período anterior
     expect(first.getAllByTitle(TX).length).toBe(1);
 
     const second = within(row("1.005,500 kWh")); // seq. 2: sem evento na consulta
@@ -46,7 +46,8 @@ describe("Registros on-chain", () => {
     expect(second.getByText("5,500 kWh")).toBeTruthy();
 
     const third = within(row("#30"));
-    expect(third.getByText("Diverge")).toBeTruthy();
+    expect(third.getByText("Contador regrediu")).toBeTruthy();
+    expect(third.getByText("Detectada")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Exportar/ })).toBeTruthy();
     expect(loadRecords).toHaveBeenCalledWith(1n);
   });

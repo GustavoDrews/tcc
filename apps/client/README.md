@@ -95,13 +95,7 @@ A tela **Registros** lista cada leitura do medidor com a localização dela na b
 - **Dois horários.**
   - *Medição* é o `timestamp` informado pelo medidor na leitura.
   - *Horário do bloco* é o `timestamp` atribuído pela rede ao bloco que contém a transação do Oracle. Não é o instante exato do envio.
-- **Conferência do código (`dataHash`).**
-  - O navegador recalcula `keccak256(abi.encode(meterId, timestamp, voltageMv, currentMa, activePowerMw, energyWh, powerFactor, sequence, tamperDetected))`, com os tipos `uint256 ×6, uint16, uint256, bool`, exatamente como `EnergyRegistry.computeDataHash`. Usa o `viem`, já instalado.
-  - O resultado é comparado com o `dataHash` gravado e pode ser *Confere*, *Diverge* ou *Indisponível* (campo ausente ou não codificável; não conta como aprovação).
-  - A equivalência tem dois testes:
-    - um vetor fixo, com contador acima de 2^53, compartilhado entre `contracts/test/EnergyRegistry.t.sol` (`test_ComputeDataHashKnownVector`) e `src/records/records.test.ts`;
-    - a suíte `src/records/records.integration.test.ts`, que compara com `computeDataHash` on-chain em transações reais.
-  - **Limite:** o código conferido prova que os campos exibidos correspondem ao compromisso gravado. Não prova que a medição física estava correta, que os sensores estavam calibrados (o modo `REAL` continua bloqueado) nem que o dispositivo não foi adulterado.
+- **Limite:** a tela mostra onde cada leitura foi gravada. Não prova que a medição física estava correta, que os sensores estavam calibrados (o modo `REAL` continua bloqueado) nem que o dispositivo não foi adulterado.
 - **Consumo no período.**
   - É o `energyWh` da leitura menos o `energyWh` da leitura anterior (ordem por `sequence`), em `bigint` e kWh com 3 casas (resolução de 1 Wh).
   - A primeira leitura mostra "—", porque não há leitura anterior; nenhuma leitura inicial é inventada.
@@ -113,7 +107,7 @@ A tela **Registros** lista cada leitura do medidor com a localização dela na b
 - **Limite da consulta.**
   - Cada abertura da tela faz um `eth_getLogs` do bloco 0 ao mais recente e um `getBlock` por bloco com leitura. Com a cadência padrão de 24 h, isso dá cerca de 365 blocos por medidor por ano.
   - Paginar por faixas contíguas de blocos (`[from, to]`, sem sobreposição nem lacuna) passa a ser necessário se a rede impuser limite de faixa no `eth_getLogs` (comum em RPCs públicos) ou se o histórico chegar a milhares de leituras, ao se aproximar do limite por IP do gateway.
-- A tabela filtra por estado do registro e da conferência e busca por bloco, transação ou código. "Exportar para Excel" gera o CSV com os hashes completos.
+- A tabela filtra por estado do registro e busca por bloco, transação ou código (`dataHash`). "Exportar para Excel" gera o CSV com os hashes completos.
 
 ## Privacidade e limites
 

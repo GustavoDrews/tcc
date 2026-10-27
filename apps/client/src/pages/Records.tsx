@@ -18,18 +18,12 @@ import {
   type Tone
 } from "@tcc/ui";
 import type { CustomerMeterView } from "../blockchain/registry";
-import { buildRecords, type ChainReadingLog, type Consumption, type HashStatus, type ReadingRecord, type RecordStatus } from "../records/records";
+import { buildRecords, type ChainReadingLog, type Consumption, type ReadingRecord, type RecordStatus } from "../records/records";
 
 const recordLabels: Record<RecordStatus, { label: string; tone: Tone }> = {
   found: { label: "Registrado", tone: "success" },
   "not-found": { label: "Não localizado", tone: "warning" },
   inconsistent: { label: "Inconsistente", tone: "danger" }
-};
-
-const hashLabels: Record<HashStatus, { label: string; tone: Tone; title: string }> = {
-  valid: { label: "Confere", tone: "success", title: "O código recalculado neste navegador é igual ao gravado no registro." },
-  divergent: { label: "Diverge", tone: "danger", title: "O código recalculado a partir dos campos exibidos é diferente do gravado." },
-  unavailable: { label: "Indisponível", tone: "neutral", title: "Não foi possível recalcular o código com os dados recebidos." }
 };
 
 function consumptionText(consumption: Consumption): string {
@@ -64,7 +58,7 @@ export function Records({ meters, loadRecords }: { meters: Pick<CustomerMeterVie
   }, [loadRecords, meterId, attempt]);
 
   const result = useMemo(
-    () => (selected && state.phase === "ready" ? buildRecords(selected.meter.id, selected.readings, state.log) : null),
+    () => (selected && state.phase === "ready" ? buildRecords(selected.readings, state.log) : null),
     [selected, state]
   );
 
@@ -78,7 +72,7 @@ export function Records({ meters, loadRecords }: { meters: Pick<CustomerMeterVie
           </select>
         </label>
       ) : undefined}
-      description="Cada leitura do seu medidor, com o bloco e a transação em que foi gravada, e o código de autenticação conferido neste navegador."
+      description="Cada leitura do seu medidor, com o bloco e a transação em que foi gravada."
       title="Registros"
     />
   );
@@ -110,8 +104,7 @@ export function Records({ meters, loadRecords }: { meters: Pick<CustomerMeterVie
               empty={<EmptyState icon={<Blocks size={20} />} title="Ainda não há leituras deste medidor" />}
               exportCsv={recordsExport}
               filters={[
-                { label: "Registro", options: Object.entries(recordLabels).map(([value, { label }]) => ({ value, label })), predicate: (record, value) => record.status === value },
-                { label: "Código", options: Object.entries(hashLabels).map(([value, { label }]) => ({ value, label })), predicate: (record, value) => record.hash === value }
+                { label: "Registro", options: Object.entries(recordLabels).map(([value, { label }]) => ({ value, label })), predicate: (record, value) => record.status === value }
               ]}
               initialSort={{ key: "sequence", direction: "desc" }}
               rowKey={(record) => record.reading.sequence.toString()}
@@ -125,7 +118,6 @@ export function Records({ meters, loadRecords }: { meters: Pick<CustomerMeterVie
           <p className="footnote">
             Horário da medição: informado pelo medidor na leitura. Horário do bloco: atribuído pela rede ao bloco que contém a transação, não o instante exato do envio.
             Confirmações contam o próprio bloco; nesta rede de demonstração, operada pela distribuidora, não equivalem a consenso descentralizado.
-            O código conferido prova que os campos exibidos correspondem ao que foi gravado, não que a medição física esteja correta.
           </p>
         </>
       )}
@@ -164,8 +156,7 @@ const columns: Array<Column<ReadingRecord>> = [
     priority: "low",
     render: (record) => (record.event ? <><code title={record.event.transactionHash}>{formatBytes32(record.event.transactionHash)}</code> <CopyButton label="Copiar" value={record.event.transactionHash} /></> : "—")
   },
-  { key: "status", header: "Registro", render: (record) => <Badge title={recordTitle(record)} tone={recordLabels[record.status].tone}>{recordLabels[record.status].label}</Badge>, sortValue: (record) => record.status },
-  { key: "hash", header: "Conferência", render: (record) => <Badge title={hashLabels[record.hash].title} tone={hashLabels[record.hash].tone}>{hashLabels[record.hash].label}</Badge>, sortValue: (record) => record.hash }
+  { key: "status", header: "Registro", render: (record) => <Badge title={recordTitle(record)} tone={recordLabels[record.status].tone}>{recordLabels[record.status].label}</Badge>, sortValue: (record) => record.status }
 ];
 
 // Valores completos (hashes inteiros, bloco, Wh exatos) para auditoria fora do navegador.
@@ -183,7 +174,6 @@ const recordsExport: CsvExport<ReadingRecord> = {
     { header: "Código (dataHash)", value: (record) => record.reading.dataHash },
     { header: "Transação", value: (record) => record.event?.transactionHash ?? "" },
     { header: "Registro", value: (record) => recordLabels[record.status].label },
-    { header: "Observação", value: (record) => record.issue ?? "" },
-    { header: "Conferência do código", value: (record) => hashLabels[record.hash].label }
+    { header: "Observação", value: (record) => record.issue ?? "" }
   ]
 };
