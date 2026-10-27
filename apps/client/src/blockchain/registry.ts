@@ -23,6 +23,12 @@ export interface CustomerMeterView {
   // Versão vigente (autorizada no registro) e a que o próprio medidor informou estar executando.
   firmware: Firmware | null;
   runningFirmwareVersion: bigint;
+  // Código (SHA-256 da imagem) que o medidor mediu e informou; zero = não informado. Autodeclarado, não atestado.
+  runningFirmwareHash: Hex;
+  // Decisão do contrato (isRunningFirmwareDivergent): código diferente do registrado para a versão bloqueia leituras.
+  runningFirmwareDivergent: boolean;
+  // Registro on-chain da versão em execução, com o código publicado para comparação.
+  runningFirmware: Firmware | null;
   reportIntervalSeconds: bigint;
   // Mudanças propostas pela distribuidora aguardando a decisão do cliente.
   firmwareProposal: FirmwareProposal;
@@ -99,7 +105,7 @@ export async function loadCustomerContext(
     selectMeterIdsForCustomer(assignments, account).map(async (meterId): Promise<CustomerMeterView> => {
       const read = <T,>(functionName: string, args: readonly unknown[]) =>
         publicClient.readContract({ address: config.registryAddress, abi: energyRegistryAbi, functionName, args }) as Promise<T>;
-      const [meter, readingCount, runningFirmwareVersion, reportIntervalSeconds, firmwareProposal, intervalProposal, customerChange] = await Promise.all([
+      const [meter, readingCount, runningFirmwareVersion, reportIntervalSeconds, firmwareProposal, intervalProposal, customerChange, runningFirmwareHash, runningFirmwareDivergent] = await Promise.all([
         publicClient.readContract({
           address: config.registryAddress,
           abi: energyRegistryAbi,
@@ -116,7 +122,9 @@ export async function loadCustomerContext(
         read<bigint>("reportIntervalSeconds", [meterId]),
         read<FirmwareProposal>("getFirmwareProposal", [meterId]),
         read<IntervalProposal>("getIntervalProposal", [meterId]),
-        read<CustomerChange>("getCustomerChange", [meterId])
+        read<CustomerChange>("getCustomerChange", [meterId]),
+        read<Hex>("runningFirmwareHash", [meterId]),
+        read<boolean>("isRunningFirmwareDivergent", [meterId])
       ]);
       if (readingCount > BigInt(Number.MAX_SAFE_INTEGER)) {
         throw new Error(`O histórico do medidor ${meterId} é grande demais para esta interface local.`);
@@ -131,11 +139,12 @@ export async function loadCustomerContext(
           }) as Promise<EnergyReading>
         )
       );
-      const [firmware, proposedFirmware] = await Promise.all([
+      const [firmware, proposedFirmware, runningFirmware] = await Promise.all([
         meter.firmwareVersion > 0n ? read<Firmware>("getFirmware", [meter.firmwareVersion]) : null,
-        firmwareProposal.version > 0n ? read<Firmware>("getFirmware", [firmwareProposal.version]) : null
+        firmwareProposal.version > 0n ? read<Firmware>("getFirmware", [firmwareProposal.version]) : null,
+        runningFirmwareVersion > 0n ? read<Firmware>("getFirmware", [runningFirmwareVersion]) : null
       ]);
-      return { meter, readings, firmware, runningFirmwareVersion, reportIntervalSeconds, firmwareProposal, proposedFirmware, intervalProposal, customerChange };
+      return { meter, readings, firmware, runningFirmwareVersion, runningFirmwareHash, runningFirmwareDivergent, runningFirmware, reportIntervalSeconds, firmwareProposal, proposedFirmware, intervalProposal, customerChange };
     })
   );
 
