@@ -162,19 +162,29 @@ export function validateEnrollmentPayload(payload: unknown): ValidatedEnrollment
     };
 }
 
+const ZERO_HASH = `0x${"00".repeat(32)}` as const;
+
 /**
  * Valida o corpo de `POST /device-config`.
  *
  * A identidade do dispositivo vem do certificado mTLS; o corpo só traz o que o dispositivo declara sobre si.
- * @throws ValidationError se `runningFirmwareVersion` estiver ausente ou não for inteiro positivo.
+ * `runningFirmwareSha256` (SHA-256 da imagem em execução, 64 hex) é opcional: firmwares anteriores não o enviam e
+ * precisam continuar recebendo a configuração; ausente vira `bytes32(0)` ("não informado" no contrato).
+ * @throws ValidationError se `runningFirmwareVersion` estiver ausente ou não for inteiro positivo, ou se
+ *         `runningFirmwareSha256` vier em formato inválido.
  */
-export function validateDeviceConfigPayload(payload: unknown): { runningFirmwareVersion: bigint } {
+export function validateDeviceConfigPayload(payload: unknown): { runningFirmwareVersion: bigint; runningFirmwareSha256: `0x${string}` } {
     if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
         throw new ValidationError("payload must be a JSON object");
     }
     const input = payload as Record<string, unknown>;
     if (!("runningFirmwareVersion" in input)) throw new ValidationError("missing field: runningFirmwareVersion");
+    const sha256 = input.runningFirmwareSha256;
+    if (sha256 !== undefined && (typeof sha256 !== "string" || !/^[0-9a-fA-F]{64}$/.test(sha256))) {
+        throw new ValidationError("invalid field: runningFirmwareSha256");
+    }
     return {
         runningFirmwareVersion: parseUnsignedInteger(input.runningFirmwareVersion, "runningFirmwareVersion", { positive: true }),
+        runningFirmwareSha256: sha256 === undefined ? ZERO_HASH : `0x${sha256.toLowerCase()}`,
     };
 }

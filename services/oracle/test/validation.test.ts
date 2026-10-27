@@ -73,8 +73,16 @@ describe("validateReadingPayload", () => {
 
 describe("validateDeviceConfigPayload", () => {
     it("accepts a positive running firmware version", () => {
-        expect(validateDeviceConfigPayload({ runningFirmwareVersion: 10100 })).toEqual({ runningFirmwareVersion: 10100n });
-        expect(validateDeviceConfigPayload({ runningFirmwareVersion: "10100" })).toEqual({ runningFirmwareVersion: 10100n });
+        const notInformed = `0x${"00".repeat(32)}`;
+        expect(validateDeviceConfigPayload({ runningFirmwareVersion: 10100 })).toEqual({ runningFirmwareVersion: 10100n, runningFirmwareSha256: notInformed });
+        expect(validateDeviceConfigPayload({ runningFirmwareVersion: "10100" })).toEqual({ runningFirmwareVersion: 10100n, runningFirmwareSha256: notInformed });
+    });
+
+    it("normalizes the measured image SHA-256 and rejects malformed values", () => {
+        expect(validateDeviceConfigPayload({ runningFirmwareVersion: 1, runningFirmwareSha256: "AB".repeat(32) }).runningFirmwareSha256).toBe(`0x${"ab".repeat(32)}`);
+        for (const sha256 of ["", "ab".repeat(31), "ab".repeat(33), `0x${"ab".repeat(32)}`, "zz".repeat(32), 42, null]) {
+            expect(() => validateDeviceConfigPayload({ runningFirmwareVersion: 1, runningFirmwareSha256: sha256 })).toThrow(ValidationError);
+        }
     });
 
     it("rejects a missing, zero, negative or non-integer version", () => {

@@ -900,6 +900,35 @@ describe("Oracle Anvil integration", () => {
         expect(response.status).toBe(201);
     });
 
+    it("records the measured image hash and the contract refuses readings while it diverges", async () => {
+        const firmware1 = stringToHex("firmware-1", { size: 32 }).slice(2);
+        const unpublished = "ab".repeat(32);
+        const report = (sha256?: string) =>
+            postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 1, ...(sha256 ? { runningFirmwareSha256: sha256 } : {}) }, periodicDeviceId);
+
+        expect((await report(unpublished.toUpperCase())).status).toBe(200);
+        await expect.poll(() => readContract<`0x${string}`>("runningFirmwareHash", [periodicMeterId]), { timeout: 5000 }).toBe(`0x${unpublished}`);
+        expect(await readContract<boolean>("isRunningFirmwareDivergent", [periodicMeterId])).toBe(true);
+
+        const latest = Number((await publicClient.getBlock()).timestamp);
+        const blocked = await postReading(`${serverUrl}/readings`, periodicPayload(11, latest + 10, 2700, true), periodicDeviceId);
+        expect(blocked.status).toBe(422);
+
+        // Mesmo hash de novo: sem nova transação. O relato que confere libera o medidor.
+        const nonceBefore = await oracleNonce();
+        expect((await report(unpublished)).status).toBe(200);
+        expect(await oracleNonce()).toBe(nonceBefore);
+        expect((await report(firmware1)).status).toBe(200);
+        await expect.poll(() => readContract<boolean>("isRunningFirmwareDivergent", [periodicMeterId]), { timeout: 5000 }).toBe(false);
+        expect((await postReading(`${serverUrl}/readings`, periodicPayload(12, latest + 20, 2700, true), periodicDeviceId)).status).toBe(201);
+
+        // Firmware antigo (sem o campo): "não informado", não bloqueia; formato inválido é recusado.
+        expect((await report()).status).toBe(200);
+        await expect.poll(() => readContract<`0x${string}`>("runningFirmwareHash", [periodicMeterId]), { timeout: 5000 }).toBe(`0x${"00".repeat(32)}`);
+        expect(await readContract<boolean>("isRunningFirmwareDivergent", [periodicMeterId])).toBe(false);
+        expect((await report("xyz")).status).toBe(422);
+    });
+
     it("answers the device configuration before the running-firmware transaction is mined", async () => {
         await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "registerFirmware", args: [2n, stringToHex("firmware-2", { size: 32 }), 1n, "Notas de teste"] });
         await testClient.setAutomine(false);

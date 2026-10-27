@@ -168,7 +168,7 @@ async function serveDeviceConfig(
     payload: unknown,
     response: ServerResponse,
 ): Promise<void> {
-    const { runningFirmwareVersion } = validateDeviceConfigPayload(payload);
+    const { runningFirmwareVersion, runningFirmwareSha256 } = validateDeviceConfigPayload(payload);
     const meter = await getDeviceIdentityByDeviceId(blockchain, deviceId);
     if (meter.publicKey === `0x${"00".repeat(32)}`) throw new ValidationError("device is not provisioned");
 
@@ -192,9 +192,9 @@ async function serveDeviceConfig(
 
         try {
             await assertOracleAuthorized(blockchain);
-            const result = await syncRunningFirmware(blockchain, meter.id, runningFirmwareVersion);
+            const result = await syncRunningFirmware(blockchain, meter.id, runningFirmwareVersion, runningFirmwareSha256);
             if (result === "recorded") {
-                console.log(`[Oracle] Running firmware recorded: meter=${meter.id} version=${runningFirmwareVersion}`);
+                console.log(`[Oracle] Running firmware recorded: meter=${meter.id} version=${runningFirmwareVersion} sha256=${runningFirmwareSha256}`);
             }
         } catch (error) {
             // Melhor esforço: o dispositivo relata a versão de novo na próxima consulta.
