@@ -98,7 +98,7 @@ void applyReportInterval(uint32_t remoteSeconds) {
                   effective == remoteSeconds ? "set by distributor" : "firmware default");
 }
 
-// Consulta de configuração remota via mTLS: relata a versão em execução, aplica o período de envio on-chain e instala
+// Consulta de configuração remota via mTLS: relata a versão e o SHA-256 da imagem em execução, aplica o período de envio on-chain e instala
 // o firmware alvo on-chain. Retorna true quando o Oracle respondeu 200.
 bool syncDeviceConfig() {
     if (runningFirmwareVersion == 0) {
@@ -108,6 +108,9 @@ bool syncDeviceConfig() {
     if (!connectWiFi()) return false;
     JsonDocument request;
     request["runningFirmwareVersion"] = runningFirmwareVersion;
+    // Omitido se a leitura da flash falhar: o contrato trata ausência como "não informado".
+    const char *imageSha256 = runningImageSha256Hex();
+    if (imageSha256[0] != '\0') request["runningFirmwareSha256"] = imageSha256;
     String payload;
     serializeJson(request, payload);
     String body;
@@ -296,6 +299,7 @@ void setup() {
     Serial.printf("[BOOT] Firmware version: %s (%u), securityVersion %u\n",
                   Config::firmwareVersion, runningFirmwareVersion, Config::firmwareSecurityVersion);
     if (!beginOtaState(runningFirmwareVersion)) Serial.println("[OTA] NVS state unavailable");
+    runningImageSha256Hex();
     printTamperState();
 
     if (!identity.begin()) {

@@ -22,6 +22,10 @@ void rollbackRunningFirmware();
 
 // Falso enquanto a versão estiver em espera após falha de download ou de gravação (ver otaRetryDelaySeconds).
 bool firmwareRetryDue(uint32_t version);
+// SHA-256 (64 hex minúsculos) da imagem em execução, lido da flash: os mesmos bytes do .bin publicado, então
+// coincide com o firmwareHash on-chain da build publicada. Calculado uma vez e guardado; vazio se a leitura falhar.
+// É automedição autodeclarada: sem Secure Boot ativo, não prova ao Oracle que a imagem não foi adulterada.
+const char *runningImageSha256Hex();
 // Baixa /firmware/<versão>.bin, confere o SHA-256 com expectedSha256Hex (o firmwareHash on-chain),
 // instala e reinicia. Retorna false (mantendo o firmware atual) em qualquer falha; falhas de rede ou de gravação
 // adiam a próxima tentativa da mesma versão.
