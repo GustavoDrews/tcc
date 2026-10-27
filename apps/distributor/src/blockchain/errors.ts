@@ -66,6 +66,8 @@ const contractMessages: Record<string, string> = {
   BillAlreadyPaid: "A cobrança já foi paga e não pode ser cancelada (não há estorno).",
   BillAlreadyCancelled: "A cobrança já está cancelada.",
   EmptyCancelReason: "Informe o motivo do cancelamento.",
+  TamperNotDetected: "O medidor não tem violação registrada para regularizar.",
+  EmptyTamperClearReason: "Informe o motivo da regularização.",
   ContractPaused: "O sistema está temporariamente suspenso."
 };
 

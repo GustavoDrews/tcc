@@ -37,6 +37,7 @@ interface MetersProps {
   onAssociate: (meterId: bigint, customer: string) => void;
   onSetActive: (meterId: bigint, active: boolean) => void;
   onCustomerChange: (meterId: bigint, action: "apply" | "cancel") => void;
+  onClearTamper: (meterId: bigint, reason: string) => void;
   // Medidor com cliente só muda de firmware por proposta, feita na página Firmware.
   onOpenFirmware: () => void;
 }
@@ -66,7 +67,7 @@ const metersExport: CsvExport<MeterView> = {
   ]
 };
 
-export function Meters({ meters, snapshot, actions, disabled, loading, onAssociate, onSetActive, onCustomerChange, onOpenFirmware }: MetersProps) {
+export function Meters({ meters, snapshot, actions, disabled, loading, onAssociate, onSetActive, onCustomerChange, onClearTamper, onOpenFirmware }: MetersProps) {
   const [wizard, setWizard] = useState<{ open: boolean; resume: MeterView | null }>({ open: false, resume: null });
   const [detailId, setDetailId] = useState<bigint | null>(null);
   const detail = meters.find((view) => view.meter.id === detailId) ?? null;
@@ -168,6 +169,7 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
             else setWizard({ open: true, resume: detail });
           }}
           now={snapshot?.chainTimestamp ?? 0n}
+          onClearTamper={onClearTamper}
           onCustomerChange={onCustomerChange}
           onSetActive={onSetActive}
           view={detail}
@@ -185,12 +187,14 @@ function MeterDetail({
   onAssociate,
   onSetActive,
   onCustomerChange,
+  onClearTamper,
   now
 }: {
   view: MeterView;
   disabled: boolean;
   now: bigint;
   onCustomerChange: MetersProps["onCustomerChange"];
+  onClearTamper: MetersProps["onClearTamper"];
   onClose: () => void;
   onConfigure: () => void;
   onAssociate: (meterId: bigint, customer: string) => void;
@@ -198,6 +202,8 @@ function MeterDetail({
 }) {
   const [customer, setCustomer] = useState(view.customer ?? "");
   const [confirmToggle, setConfirmToggle] = useState(false);
+  const [tamperReason, setTamperReason] = useState("");
+  const [confirmTamper, setConfirmTamper] = useState(false);
   // Trocar o cliente cancela propostas pendentes no contrato: com cliente atual, pede confirmação antes da escrita.
   const [confirmCustomer, setConfirmCustomer] = useState(false);
   const status = meterStatus(view);
@@ -235,9 +241,49 @@ function MeterDetail({
           { label: "Registrado em", value: formatDate(meter.registeredAt) },
           { label: "Nº da última leitura", value: meter.lastSequence.toString() },
           { label: "Contador acumulado", value: formatKwh(meter.lastEnergyWh) },
-          { label: "Violação", value: meter.tamperDetected ? "Detectada (alerta permanente)" : "Não detectada" }
+          { label: "Violação", value: meter.tamperDetected ? "Detectada (aguardando vistoria)" : "Não detectada" }
         ]}
       />
+
+      {meter.tamperDetected && (
+        <Notice title="Violação registrada pelo medidor" tone="danger">
+          <p>
+            As leituras continuam aceitas, com a marcação. Depois que a equipe de manutenção vistoriar o medidor no local, regularize
+            aqui: leituras sem violação voltam a ser aceitas e o medidor limpa o próprio registro na próxima consulta de configuração
+            (até 5 min; reiniciá-lo antecipa). O histórico continua marcado e o motivo fica gravado on-chain.
+          </p>
+          <form
+            className="inline-form"
+            onSubmit={(event: FormEvent<HTMLFormElement>) => {
+              event.preventDefault();
+              setConfirmTamper(true);
+            }}
+          >
+            <Field id={`tamper-reason-${meter.id}`} label="Motivo da regularização" required>
+              <input onChange={(event) => { setTamperReason(event.target.value); setConfirmTamper(false); }} placeholder="Ex.: OS 123, lacre conferido" value={tamperReason} />
+            </Field>
+            {confirmTamper ? (
+              <div className="confirm-inline" role="group" aria-label="Confirmar regularização">
+                <span>Confirma que a vistoria em campo foi feita? A regularização é registrada on-chain e não pode ser desfeita.</span>
+                <Button onClick={() => setConfirmTamper(false)} size="sm" variant="ghost">Cancelar</Button>
+                <Button
+                  disabled={disabled}
+                  onClick={() => {
+                    setConfirmTamper(false);
+                    onClearTamper(meter.id, tamperReason.trim());
+                  }}
+                  size="sm"
+                  variant="danger"
+                >
+                  Confirmar regularização
+                </Button>
+              </div>
+            ) : (
+              <Button disabled={disabled || !tamperReason.trim()} type="submit">Regularizar após vistoria</Button>
+            )}
+          </form>
+        </Notice>
+      )}
 
       {changePending && (
         <Notice
