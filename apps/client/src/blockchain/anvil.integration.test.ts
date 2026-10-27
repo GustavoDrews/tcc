@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stringToHex, type Hash } from "viem";
+import { keccak256, stringToHex, type Hash } from "viem";
 import { createRegistryPublicClient, energyRegistryAbi } from "./clients";
 import { resolveBlockchainConfig } from "./config";
 import { consumptionSegments, canOfferPayment } from "./customer";
@@ -166,7 +166,7 @@ describe("integração do Client com o Anvil (cenário do Seed)", () => {
     expect(a.runningFirmware?.firmwareHash).toBe(published);
     expect(runningCodeStatus(a)).toBe("match");
     expect(runningCodeStatus(b)).toBe("not-reported");
-    expect(c).toMatchObject({ runningFirmwareHash: stringToHex("demo-build-nao-publicada", { size: 32 }), runningFirmwareDivergent: true });
+    expect(c).toMatchObject({ runningFirmwareHash: keccak256(stringToHex("demo-build-nao-publicada")), runningFirmwareDivergent: true });
     expect(runningCodeStatus(c)).toBe("divergent");
   });
 

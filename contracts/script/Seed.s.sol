@@ -128,8 +128,9 @@ contract SeedScript is Script {
 
         // Código em execução (relatos simulados, feitos depois das leituras): o medidor 1 informa o código publicado
         // da 1.0.0; o 3 informa uma build não publicada e passa a ter leituras recusadas; o 2 não informa.
+        // keccak256 em vez de bytes32("..."): abreviado na tela, um texto curto com zeros pareceria o código publicado.
         registry.reportRunningFirmware(m1, SEED_FIRMWARE_VERSION, bytes32("demo-firmware"));
-        registry.reportRunningFirmware(m3, SEED_FIRMWARE_VERSION, bytes32("demo-build-nao-publicada"));
+        registry.reportRunningFirmware(m3, SEED_FIRMWARE_VERSION, keccak256("demo-build-nao-publicada"));
     }
 
     function _record(
