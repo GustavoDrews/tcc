@@ -184,6 +184,7 @@ async function serveDeviceConfig(
                 ? { version: Number(target.version), sha256: target.firmwareHash.slice(2).toLowerCase(), securityVersion: Number(target.securityVersion) }
                 : null,
             reportIntervalSeconds: fits(config.reportIntervalSeconds) ? Number(config.reportIntervalSeconds) : 0,
+            tamperDetected: meter.tamperDetected,
         };
         // Responde antes de esperar o recibo: o dispositivo tem timeout HTTP curto e uma imagem nova só é
         // confirmada (rollback cancelado) depois desta resposta.

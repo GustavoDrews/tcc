@@ -72,7 +72,8 @@ const writeLabels: Record<RegistryWrite["functionName"], string> = {
   cancelMeterProposals: "Cancelamento de propostas",
   setTariff: "Tarifa",
   createBill: "Cobrança",
-  cancelBill: "Cancelamento de cobrança"
+  cancelBill: "Cancelamento de cobrança",
+  clearTamper: "Regularização de violação"
 };
 
 const INTERRUPTED = "Operação interrompida pela troca de conta ou de rede; nada foi enviado. Se a carteira ainda exibir a solicitação, recuse-a.";
@@ -469,6 +470,7 @@ export default function App() {
             onCustomerChange={(meterId, action) => void runAdminWrite({ functionName: action === "apply" ? "applyMeterCustomerChange" : "cancelMeterCustomerChange", args: [meterId] })}
             onOpenFirmware={() => navigate("firmware")}
             onSetActive={(meterId, active) => void runAdminWrite({ functionName: active ? "activateMeter" : "deactivateMeter", args: [meterId] })}
+            onClearTamper={(meterId, reason) => void runAdminWrite({ functionName: "clearTamper", args: [meterId, reason] })}
             snapshot={snapshot}
           />
         )}

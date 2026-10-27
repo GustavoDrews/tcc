@@ -129,7 +129,7 @@ Ainda não existe sensor físico de lacre ou violação. Nesta etapa, `tamperDet
 
 O estado inicial é `false` e aparece como `[TAMPER] State: NORMAL`. O estado atual é copiado para `Measurement`, incluído na serialização canônica e protegido pelo mesmo SHA-256 e assinatura Ed25519 da medição. A implementação usa `TamperSource`, portanto um sensor físico futuro poderá substituir `TamperSimulator` sem alterar `Measurement`, protocolo, assinatura ou Oracle.
 
-A primeira transição para detectado gera uma leitura extra imediata; a notificação fica persistida na NVS até ser confirmada on-chain, e as leituras seguintes continuam com `tamperDetected = true` mesmo que o simulador volte a NORMAL (latch). Esta simulação valida o fluxo de integridade, mas não representa detecção física real. O contrato mantém o tamper como estado travado e rejeita leituras posteriores com `false`.
+A primeira transição para detectado gera uma leitura extra imediata; a notificação fica persistida na NVS até ser confirmada on-chain, e as leituras seguintes continuam com `tamperDetected = true` mesmo que o simulador volte a NORMAL (latch). Esta simulação valida o fluxo de integridade, mas não representa detecção física real. O contrato mantém o tamper como estado travado e rejeita leituras posteriores com `false` até a distribuidora regularizar o medidor no dApp (`clearTamper`). Na consulta de configuração seguinte (até 5 min; reiniciar antecipa), `/device-config` responde `tamperDetected: false`, o firmware limpa o latch da NVS e loga `[TAMPER] Cleared on-chain by the distributor`. Se o simulador ainda estiver em DETECTED, uma nova leitura de tamper trava o medidor de novo.
 
 ## RAW e calibrado
 

@@ -76,6 +76,8 @@ export interface DeviceConfigResponse {
     targetFirmware: { version: number; sha256: string; securityVersion: number } | null;
     // 0 = manter o período de envio compilado no firmware.
     reportIntervalSeconds: number;
+    // Latch on-chain; false depois de uma violação = a distribuidora regularizou e o dispositivo pode limpar o seu.
+    tamperDetected: boolean;
 }
 
 /** Corpo de qualquer resposta de erro; o ESP32 decide pelo código HTTP, não pelo texto. */

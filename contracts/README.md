@@ -291,7 +291,13 @@ Tamper é persistido no estado do medidor. A primeira leitura com `tamperDetecte
 TamperDetected(uint256 indexed meterId, uint256 timestamp)
 ```
 
-Depois disso, leituras com `tamperDetected = false` são rejeitadas. O sensor físico do lacre ainda não faz parte deste repositório.
+Depois disso, leituras com `tamperDetected = false` são rejeitadas até o owner regularizar o medidor após vistoria em campo:
+
+```solidity
+clearTamper(uint256 meterId, string reason) // owner; emite TamperCleared(meterId, timestamp, reason)
+```
+
+A regularização exige violação registrada (`TamperNotDetected`) e motivo não vazio (`EmptyTamperClearReason`). As leituras já gravadas mantêm `tamperDetected = true`; uma nova leitura com `true` aciona o latch de novo. O sensor físico do lacre ainda não faz parte deste repositório.
 
 ## Cobranças e pagamento em ETH
 
@@ -317,7 +323,7 @@ O contrato emite eventos para:
 - Oracles: `OracleAuthorized`, `OracleRevoked`;
 - firmware: `FirmwareRegistered`, `FirmwareAuthorized`, `FirmwareRevoked`, `MeterFirmwareUpdated`, `RunningFirmwareReported`;
 - propostas e consentimento: `FirmwareUpdateProposed`, `FirmwareUpdateApproved`, `FirmwareUpdateRejected`, `FirmwareUpdateEnforced`, `ReportIntervalProposed`, `ReportIntervalApproved`, `ReportIntervalRejected`, `MeterProposalsCancelled`, `MeterReportIntervalUpdated`;
-- leituras: `ReadingRecorded`, `EnergySummaryRecorded`, `TamperDetected`;
+- leituras: `ReadingRecorded`, `EnergySummaryRecorded`, `TamperDetected`, `TamperCleared`;
 - cobranças: `TariffUpdated`, `BillCreated`, `BillPaid`, `BillCancelled`;
 - pausa: `Paused`, `Unpaused`.
 

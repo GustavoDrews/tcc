@@ -125,6 +125,10 @@ bool syncDeviceConfig() {
         return true;
     }
     applyReportInterval(config["reportIntervalSeconds"] | 0u);
+    // Campo ausente (Oracle antigo) mantém o latch local.
+    if (!(config["tamperDetected"] | true) && reportScheduler.clearConfirmedTamper()) {
+        Serial.println("[TAMPER] Cleared on-chain by the distributor; reporting local sensor state again");
+    }
 
     JsonVariantConst target = config["targetFirmware"];
     Serial.printf("[CONFIG] Synced: running %u, target %u, report interval %llu s\n", runningFirmwareVersion,

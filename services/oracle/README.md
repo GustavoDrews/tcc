@@ -249,7 +249,7 @@ Falha de RPC ou de rede ao ler o medidor (`getMeter`/`meterForDeviceId`) respond
 | Rota (listener) | Sucesso | Erros |
 |---|---|---|
 | `POST /readings` (mTLS, `ORACLE_PORT`) | 201 `recorded`, 200 `already-recorded` | 409, 422, 502, 504 (tabela acima); 400 para erro não classificado |
-| `POST /device-config` (mTLS, `ORACLE_PORT`) | 200 com `targetFirmware` e `reportIntervalSeconds` | 422 (corpo inválido, dispositivo desconhecido ou não provisionado); 502 em falha de RPC |
+| `POST /device-config` (mTLS, `ORACLE_PORT`) | 200 com `targetFirmware`, `reportIntervalSeconds` e `tamperDetected` (latch on-chain) | 422 (corpo inválido, dispositivo desconhecido ou não provisionado); 502 em falha de RPC |
 | `POST /enrollment` (HTTPS, `ORACLE_ENROLLMENT_PORT`) | 201 `provisioned: true` | 400 sem TLS, 401 token inválido/expirado/usado, 409 chave diferente já provisionada, 422 validação ou medidor inexistente, 502 em falha de RPC |
 | Qualquer outra rota ou método | — | 404 |
 
@@ -294,7 +294,7 @@ A suíte também verifica certificados de cliente ausentes, não confiáveis, ex
 
 Cenário de resumo periódico (medidor `ESP-004`): cinco resumos diários com exatamente uma transação de Oracle cada e conservação exata de energia em `EnergySummaryRecorded`; um reenvio exato confirmado com 200 por uma instância nova do Oracle; reenvios mais antigos/conflitantes rejeitados com 409; contador decrescente rejeitado antes de qualquer transação; um timeout real de recibo (automine desligado) respondido com 504 duas vezes com uma única transação no mempool, depois 200 ao ser minerada; uma leitura de tamper imediata no meio do período com o latch mantido depois; firmware revogado rejeitado com 422; e uma cobrança criada a partir de dois snapshots diários.
 
-Configuração remota (`/device-config`): configuração servida a partir do contrato, `reportRunningFirmware` enviado só quando a versão muda (o nonce do Oracle não muda na repetição), build não registrado não gravado, alvo revogado nunca oferecido, corpo inválido e certificado de dispositivo desconhecido rejeitados com 422. A resposta não espera a transação (teste com automine desligado). Leitura aceita depois de a chain ficar ociosa além da tolerância de timestamp: a simulação usa o bloco `pending`, porque um Anvil sem blocos novos mantém em `latest` o timestamp antigo.
+Configuração remota (`/device-config`): configuração servida a partir do contrato, `reportRunningFirmware` enviado só quando a versão muda (o nonce do Oracle não muda na repetição), build não registrado não gravado, alvo revogado nunca oferecido, `tamperDetected` do latch on-chain (antes e depois de `clearTamper`, com leitura `false` aceita após a regularização), corpo inválido e certificado de dispositivo desconhecido rejeitados com 422. A resposta não espera a transação (teste com automine desligado). Leitura aceita depois de a chain ficar ociosa além da tolerância de timestamp: a simulação usa o bloco `pending`, porque um Anvil sem blocos novos mantém em `latest` o timestamp antigo.
 
 ## Troubleshooting
 

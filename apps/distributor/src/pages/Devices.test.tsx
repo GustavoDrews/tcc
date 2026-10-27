@@ -62,7 +62,7 @@ describe("Medidores: proposta de troca de cliente só após confirmação", () =
 
   function renderMeters() {
     const onAssociate = vi.fn();
-    render(<Meters actions={actions} disabled={false} loading={false} meters={meters} onAssociate={onAssociate} onCustomerChange={vi.fn()} onOpenFirmware={vi.fn()} onSetActive={vi.fn()} snapshot={null} />);
+    render(<Meters actions={actions} disabled={false} loading={false} meters={meters} onAssociate={onAssociate} onCustomerChange={vi.fn()} onOpenFirmware={vi.fn()} onClearTamper={vi.fn()} onSetActive={vi.fn()} snapshot={null} />);
     return onAssociate;
   }
 

@@ -253,6 +253,24 @@
   },
   {
     "type": "function",
+    "name": "clearTamper",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "internalType": "string"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "computeDataHash",
     "inputs": [
       {
@@ -2190,6 +2208,31 @@
   },
   {
     "type": "event",
+    "name": "TamperCleared",
+    "inputs": [
+      {
+        "name": "meterId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "timestamp",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "indexed": false,
+        "internalType": "string"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "TamperDetected",
     "inputs": [
       {
@@ -2306,6 +2349,11 @@
   {
     "type": "error",
     "name": "EmptyCancelReason",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "EmptyTamperClearReason",
     "inputs": []
   },
   {
@@ -2456,6 +2504,11 @@
   {
     "type": "error",
     "name": "TamperAlreadyDetected",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "TamperNotDetected",
     "inputs": []
   },
   {

@@ -224,6 +224,7 @@ describe("status operacional nas telas", () => {
         onAssociate={() => undefined}
         onCustomerChange={() => undefined}
         onOpenFirmware={() => undefined}
+        onClearTamper={() => undefined}
         onSetActive={() => undefined}
         snapshot={snapshotWith({ meters })}
       />
@@ -252,6 +253,7 @@ describe("status operacional nas telas", () => {
         onAssociate={() => undefined}
         onCustomerChange={(meterId, action) => changes.push([meterId, action])}
         onOpenFirmware={() => undefined}
+        onClearTamper={() => undefined}
         onSetActive={() => undefined}
         snapshot={snapshotWith({ meters, chainTimestamp })}
       />
@@ -268,6 +270,39 @@ describe("status operacional nas telas", () => {
     await user.click(screen.getByRole("button", { name: "Detalhes" }));
     await user.click(screen.getByRole("button", { name: "Aplicar troca" }));
     expect(changes).toEqual([[1n, "cancel"], [1n, "apply"]]);
+  });
+
+  it("regularização de violação: exige motivo e confirmação antes de chamar clearTamper", async () => {
+    const user = userEvent.setup();
+    const onClearTamper = vi.fn();
+    const meters = [meterView({ id: 1n, tamper: true }), meterView({ id: 2n })];
+    render(
+      <Meters
+        actions={actionsWith().actions}
+        disabled={false}
+        loading={false}
+        meters={meters}
+        onAssociate={() => undefined}
+        onCustomerChange={() => undefined}
+        onOpenFirmware={() => undefined}
+        onClearTamper={onClearTamper}
+        onSetActive={() => undefined}
+        snapshot={snapshotWith({ meters })}
+      />
+    );
+    await user.click(screen.getAllByRole("button", { name: "Detalhes" })[0]);
+    const regularize = screen.getByRole("button", { name: "Regularizar após vistoria" }) as HTMLButtonElement;
+    expect(regularize.disabled).toBe(true);
+    await user.type(screen.getByLabelText(/Motivo da regularização/), "  OS 123: lacre conferido ");
+    await user.click(regularize);
+    expect(onClearTamper).not.toHaveBeenCalled();
+    await user.click(within(screen.getByRole("group", { name: "Confirmar regularização" })).getByRole("button", { name: "Confirmar regularização" }));
+    expect(onClearTamper).toHaveBeenCalledWith(1n, "OS 123: lacre conferido");
+
+    // Medidor sem violação não oferece a ação.
+    await user.click(screen.getByRole("button", { name: /Fechar/ }));
+    await user.click(screen.getAllByRole("button", { name: "Detalhes" })[1]);
+    expect(screen.queryByRole("button", { name: "Regularizar após vistoria" })).toBeNull();
   });
 
   it("dashboard conta apenas medidores realmente operacionais", () => {
