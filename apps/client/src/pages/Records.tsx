@@ -126,6 +126,7 @@ export function Records({ meters, loadRecords }: { meters: Pick<CustomerMeterVie
 }
 
 const columns: Array<Column<ReadingRecord>> = [
+  // Essencial para auditoria à esquerda: em telas médias a tabela rola e as últimas colunas ficam fora da vista.
   { key: "measured", header: "Medição", render: (record) => formatDate(record.reading.timestamp), sortValue: (record) => record.reading.timestamp },
   { key: "sequence", header: "Seq.", align: "end", priority: "low", render: (record) => record.reading.sequence.toString(), sortValue: (record) => record.reading.sequence },
   {
@@ -137,8 +138,7 @@ const columns: Array<Column<ReadingRecord>> = [
       : "—",
     sortValue: (record) => record.event?.blockNumber
   },
-  { key: "blockTime", header: "Horário do bloco", priority: "low", render: (record) => (record.event ? formatDate(record.event.blockTimestamp) : "—"), sortValue: (record) => record.event?.blockTimestamp },
-  { key: "counter", header: "Contador", align: "end", render: (record) => formatKwh(record.reading.energyWh), sortValue: (record) => record.reading.energyWh },
+  { key: "status", header: "Registro", render: (record) => <Badge title={recordTitle(record)} tone={recordLabels[record.status].tone}>{recordLabels[record.status].label}</Badge>, sortValue: (record) => record.status },
   {
     key: "consumption",
     header: "Consumo no período",
@@ -148,6 +148,8 @@ const columns: Array<Column<ReadingRecord>> = [
       : <span title={record.consumption.kind === "first" ? "Primeira leitura: não há leitura anterior para comparar." : undefined}>{consumptionText(record.consumption)}</span>,
     sortValue: (record) => (record.consumption.kind === "ok" ? record.consumption.wh : null)
   },
+  { key: "counter", header: "Contador", align: "end", render: (record) => formatKwh(record.reading.energyWh), sortValue: (record) => record.reading.energyWh },
+  { key: "blockTime", header: "Horário do bloco", priority: "low", render: (record) => (record.event ? formatDate(record.event.blockTimestamp) : "—"), sortValue: (record) => record.event?.blockTimestamp },
   { key: "tamper", header: "Violação", priority: "low", render: (record) => (record.reading.tamperDetected ? <Badge tone="danger">Detectada</Badge> : "—"), sortValue: (record) => record.reading.tamperDetected },
   { key: "dataHash", header: "Código", priority: "low", render: (record) => <><code title={record.reading.dataHash}>{formatBytes32(record.reading.dataHash)}</code> <CopyButton label="Copiar" value={record.reading.dataHash} /></> },
   {
@@ -155,8 +157,7 @@ const columns: Array<Column<ReadingRecord>> = [
     header: "Transação",
     priority: "low",
     render: (record) => (record.event ? <><code title={record.event.transactionHash}>{formatBytes32(record.event.transactionHash)}</code> <CopyButton label="Copiar" value={record.event.transactionHash} /></> : "—")
-  },
-  { key: "status", header: "Registro", render: (record) => <Badge title={recordTitle(record)} tone={recordLabels[record.status].tone}>{recordLabels[record.status].label}</Badge>, sortValue: (record) => record.status }
+  }
 ];
 
 // Valores completos (hashes inteiros, bloco, Wh exatos) para auditoria fora do navegador.

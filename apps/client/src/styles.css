@@ -142,13 +142,19 @@
 .statement-foot { border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; padding-top: 12px; }
 
 @media (max-width: 1500px) {
-  .history-layout { grid-template-columns: 1fr; }
+  .history-layout { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 1180px) {
   .home-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home-summary .summary-block-main { grid-column: 2; grid-row: 1 / span 2; }
   .home-summary .summary-block:last-child { border-left: 0; border-top: 1px solid var(--line); }
-  .history-layout { grid-template-columns: 1fr; }
+  .history-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 861px) and (max-width: 1180px) {
+  /* Tablet/notebook pequeno: seis destinos com a carteira só cabem com o ícone acima do rótulo. */
+  .appbar-inner { gap: 16px; }
+  .topnav-item { flex-direction: column; font-size: 12.5px; gap: 2px; justify-content: center; padding: 0 10px; position: relative; }
+  .topnav-item .nav-count { position: absolute; right: 0; top: 6px; }
 }
 @media (max-width: 860px) {
   /* Celular: navegação fixa no rodapé, seis destinos sempre rotulados (sem rolagem horizontal). */
@@ -166,10 +172,17 @@
   .content { padding: 20px 16px 96px; }
   .wallet-chip { min-height: 40px; }
   .appfoot { padding-bottom: 76px; }
-  .home-summary, .month-summary, .history-layout { grid-template-columns: 1fr; }
+  .home-summary, .month-summary, .history-layout { grid-template-columns: minmax(0, 1fr); }
   .home-summary .summary-block-main { grid-column: auto; grid-row: auto; }
   .summary-block + .summary-block { border-left: 0; border-top: 1px solid var(--line); }
   .summary-block { padding: 18px 16px; }
+}
+@media (max-width: 374px) {
+  /* Telas de 320 px: seis rótulos e o chip da carteira só cabem sem o nome ao lado do logo (fica para leitores de tela). */
+  .appbar-inner { gap: 8px; }
+  .brand div { clip-path: inset(50%); height: 1px; overflow: hidden; position: absolute; white-space: nowrap; width: 1px; }
+  .wallet-chip { gap: 6px; padding: 6px 10px; }
+  .topnav-item { font-size: 10px; padding: 6px 1px; }
 }
 @media (max-width: 560px) {
   .statement-total, .statement-grid, .statement-qr { grid-template-columns: 1fr; }
