@@ -847,6 +847,7 @@ describe("Oracle Anvil integration", () => {
             success: true,
             targetFirmware: { version: 1, sha256: stringToHex("firmware-1", { size: 32 }).slice(2), securityVersion: 1 },
             reportIntervalSeconds: 0,
+            tamperDetected: true, // latch acionado no teste de tamper acima
         });
         // A transação do relato é enviada depois da resposta (o dispositivo tem timeout HTTP curto).
         await expect.poll(() => readContract<bigint>("runningFirmwareVersion", [1n]), { timeout: 5000 }).toBe(1n);
@@ -947,6 +948,22 @@ describe("Oracle Anvil integration", () => {
         await publicClient.waitForTransactionReceipt({ hash: approval });
         const approved = await postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 1 }, periodicDeviceId);
         expect((await approved.json<ConfigBody>()).targetFirmware?.version).toBe(3);
+    });
+
+    it("reports the cleared tamper latch to the device and accepts tamper=false after the distributor clears it", async () => {
+        type ConfigBody = { tamperDetected: boolean };
+        expect((await (await postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 1 })).json<ConfigBody>()).tamperDetected).toBe(true);
+        await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "clearTamper", args: [1n, "OS 123: lacre conferido"] });
+        expect((await (await postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 1 })).json<ConfigBody>()).tamperDetected).toBe(false);
+
+        const meter = await readContract<{ lastSequence: bigint; lastTimestamp: bigint; lastEnergyWh: bigint }>("getMeter", [1n]);
+        const timestamp = Math.max(Number(meter.lastTimestamp), await chainTimestamp()) + 1;
+        const response = await postReading(`${serverUrl}/readings`, signedPayload({
+            meterId: 1, deviceId: "ESP-001", sequence: Number(meter.lastSequence) + 1, timestamp, voltageMv: 220000, currentMa: 1000,
+            activePowerMw: 220000000, energyWh: Number(meter.lastEnergyWh) + 10, powerFactor: 950, tamperDetected: false,
+        }));
+        expect(response.status).toBe(201);
+        expect((await readContract<{ tamperDetected: boolean }>("getLatestReading", [1n])).tamperDetected).toBe(false);
     });
 
     it("returns authorization error after Oracle is revoked", async () => {
