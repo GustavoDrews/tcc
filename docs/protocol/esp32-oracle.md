@@ -193,11 +193,14 @@ Resposta:
   "success": true,
   "meterId": "1",
   "targetFirmware": { "version": 10100, "sha256": "<64 hex, sem 0x>", "securityVersion": 1 },
-  "reportIntervalSeconds": 0
+  "reportIntervalSeconds": 0,
+  "tamperDetected": false
 }
 ```
 
 `targetFirmware` é `null` se o medidor não tem versão atribuída ou se ela está revogada. `reportIntervalSeconds = 0` mantém o `REPORT_INTERVAL_MS` do build. O ESP32 consulta 30 s após o boot e a cada 5 min. Um `200` confirma uma imagem recém-instalada (cancela o rollback); fora dos limites do contrato (60 s a 7 dias) o intervalo é ignorado. Instala `targetFirmware` só se ela for diferente da atual e `securityVersion` ≥ piso local, e só finaliza se o SHA-256 do binário baixado do OTA for igual a `sha256`. Detalhes: [`docs/ota-remoto.md`](../ota-remoto.md).
+
+`tamperDetected` é o latch on-chain do medidor. Se o firmware tem um tamper já confirmado (`tamperConfirm` na NVS) e recebe `false`, a distribuidora regularizou o medidor (`clearTamper`): ele zera `tamperConfirm` e volta a reportar o estado do sensor local. Uma notificação ainda pendente (`tamperPending`) nunca é apagada, e um campo ausente (Oracle antigo) mantém o latch local.
 
 ## Regras
 

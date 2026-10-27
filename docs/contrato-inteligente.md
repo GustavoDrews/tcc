@@ -106,6 +106,7 @@ stateDiagram-v2
 - `provisionDevice(meterId, publicKey)` (Oracle, não pausado): medidor ativo, chave não nula, ainda não provisionado e não usada por outro medidor. **Não existe troca de chave**: reset = contrato novo + limpar a NVS do ESP32.
 - Para enviar leituras, o medidor precisa de firmware alvo autorizado (`setMeterFirmware` antes de ter cliente).
 - `activateMeter`/`deactivateMeter` alternam `active` (aparece como "Inativo" no diagrama, mas é só um flag: chave, firmware e cliente são mantidos). `setDeviceIdentity` altera só a identidade lógica.
+- `clearTamper(meterId, reason)` (owner): regulariza um medidor com violação registrada depois da vistoria em campo. Exige `tamperDetected = true` (`TamperNotDetected`) e motivo não vazio (`EmptyTamperClearReason`), zera o latch e emite `TamperCleared(meterId, timestamp, reason)`. As leituras já gravadas mantêm `tamperDetected = true`; uma nova leitura com `true` aciona o latch de novo.
 
 ### 4.3 Leitura consolidada (`recordReading`)
 
@@ -119,11 +120,11 @@ Uma transação por medidor por período (24 h por padrão) mais uma extra imedi
 | 4 | `sequence > lastSequence` (anti-replay) | `SequenceNotIncreasing` |
 | 5 | `0 < timestamp ≤ bloco + 5 min` e `timestamp > lastTimestamp` | `TimestampInvalid` |
 | 6 | `powerFactor ≤ 1000` | `PowerFactorInvalid` |
-| 7 | Latch de tamper: depois de `true`, `false` é rejeitado | `TamperAlreadyDetected` |
+| 7 | Latch de tamper: depois de `true`, `false` é rejeitado até o owner regularizar (`clearTamper`) | `TamperAlreadyDetected` |
 | 8 | `energyWh ≥ lastEnergyWh` (contador cumulativo) | `EnergyCounterDecreased` |
 | 9 | `dataHash == keccak256(abi.encode(meterId, timestamp, voltageMv, currentMa, activePowerMw, energyWh, powerFactor, sequence, tamperDetected))` | `DataHashMismatch` |
 
-Se tudo passar: atualiza os `last*`, aciona o latch (emitindo `TamperDetected` só na primeira vez), adiciona a `Reading` e emite `ReadingRecorded` + `EnergySummaryRecorded` (com o delta de consumo desde a leitura anterior).
+Se tudo passar: atualiza os `last*`, aciona o latch (emitindo `TamperDetected` quando ele passa de `false` para `true`), adiciona a `Reading` e emite `ReadingRecorded` + `EnergySummaryRecorded` (com o delta de consumo desde a leitura anterior).
 
 O `dataHash` (keccak256 ABI) é **diferente** do SHA-256 do texto canônico que o ESP32 assina (`docs/protocol/esp32-oracle.md`). O segundo prova a origem para o Oracle; o primeiro só garante que os campos gravados são os que o Oracle enviou.
 
@@ -222,17 +223,17 @@ Os dApps não têm backend: montam todas as telas a partir dessas views e dos ev
 | Titularidade | `CustomerAssigned`, `CustomerChangeProposed`, `CustomerChangeCancelled` |
 | Firmware | `FirmwareRegistered`, `FirmwareAuthorized`, `FirmwareRevoked`, `MeterFirmwareUpdated`, `RunningFirmwareReported`, `FirmwareUpdateProposed`, `FirmwareUpdateApproved`, `FirmwareUpdateRejected`, `FirmwareUpdateEnforced` |
 | Período de envio | `MeterReportIntervalUpdated`, `ReportIntervalProposed`, `ReportIntervalApproved`, `ReportIntervalRejected`, `MeterProposalsCancelled` |
-| Leituras | `ReadingRecorded`, `EnergySummaryRecorded`, `TamperDetected` |
+| Leituras | `ReadingRecorded`, `EnergySummaryRecorded`, `TamperDetected`, `TamperCleared` |
 | Cobrança | `BillCreated`, `BillPaid`, `BillCancelled` |
 
 Toda mudança de estado relevante emite evento. O histórico de propostas (aprovadas, recusadas, forçadas) existe **só** nos eventos, porque a proposta é apagada ao ser decidida.
 
 ## 7. Erros customizados
 
-São 48, todos documentados com NatSpec no contrato. Os mais relevantes por fluxo:
+São 52, todos documentados com NatSpec no contrato. Os mais relevantes por fluxo:
 
 - Acesso: `NotOwner`, `OracleNotAuthorized`, `NotMeterCustomer`, `NotBillCustomer`.
-- Leitura: `SequenceNotIncreasing`, `TimestampInvalid`, `TamperAlreadyDetected`, `EnergyCounterDecreased`, `DataHashMismatch`, `FirmwareNotAuthorized`, `MeterInactive`, `ContractPaused`.
+- Leitura: `SequenceNotIncreasing`, `TimestampInvalid`, `TamperAlreadyDetected` (regularização: `TamperNotDetected`, `EmptyTamperClearReason`), `EnergyCounterDecreased`, `DataHashMismatch`, `FirmwareNotAuthorized`, `MeterInactive`, `ContractPaused`.
 - Consentimento: `CustomerConsentRequired`, `ProposalChanged`, `SecurityUpdateMandatory`, `NoticePeriodNotElapsed`, `CustomerChangeRequiresNotice`, `CustomerChangeNoticeNotElapsed`.
 - Cobrança: `InvalidBillPeriod`, `BillAlreadyExists`, `ReadingsBeforeCustomerPeriod`, `ZeroConsumption`, `IncorrectPaymentAmount`, `BillAlreadyPaid`, `BillAlreadyCancelled`, `EmptyCancelReason`.
 
@@ -242,7 +243,7 @@ São 48, todos documentados com NatSpec no contrato. Os mais relevantes por flux
 
 1. `sequence` e `timestamp` de cada medidor são estritamente crescentes.
 2. `energyWh` nunca diminui; o consumo de uma cobrança é sempre ≥ 1 Wh.
-3. Tamper, uma vez `true`, nunca volta (não há função de reset).
+3. Tamper, uma vez `true`, só volta a `false` por `clearTamper` do owner, com motivo registrado em evento; leituras já gravadas nunca perdem a marcação.
 4. Cada `deviceId` e cada chave Ed25519 pertencem a no máximo um medidor; a chave é definida uma única vez.
 5. Leituras só entram com firmware alvo autorizado.
 6. A `securityVersion` do firmware alvo nunca diminui.
@@ -265,7 +266,8 @@ Cobertura: `contracts/test/EnergyRegistry.t.sol` (80 testes, positivos e negativ
 - **Cancelamento só de cobrança não paga, sem estorno.** O owner cancela e refatura (§4.6), mas uma cobrança **paga** errada não tem correção on-chain: não há estorno, crédito nem restituição, e o cliente não tem como contestar pelo contrato. O cancelamento é decisão unilateral do owner (o motivo fica no evento, sem aceite do cliente).
 - **Vencimento é informativo:** `payBill` aceita pagamento depois do `dueDate`; não há multa, juros nem bloqueio.
 - **`createBill` não exige medidor ativo:** é possível faturar um medidor desativado pelo consumo já registrado.
-- **Leituras com tamper continuam aceitas:** o latch marca o medidor, mas não bloqueia leituras nem cobranças. A decisão sobre o que fazer fica fora do contrato. Os dApps exibem a marcação: medidor (Distributor e Client), aviso "Violação registrada" na cobrança individual e em lote, e badge "Violação" na lista de cobranças e na segunda via quando a leitura final do período tem `tamperDetected = true`.
+- **Leituras com tamper continuam aceitas:** o latch marca o medidor, mas não bloqueia leituras nem cobranças. A decisão sobre o que fazer fica fora do contrato.
+- **Regularização de tamper é confiança no owner:** `clearTamper` não prova on-chain que a vistoria aconteceu; o motivo no evento é só a trilha de auditoria. Os dApps exibem a marcação: medidor (Distributor e Client), aviso "Violação registrada" na cobrança individual e em lote, e badge "Violação" na lista de cobranças e na segunda via quando a leitura final do período tem `tamperDetected = true`.
 - **Datas do período da cobrança vêm do relógio do dispositivo** (`Reading.timestamp`), limitado a 5 min no futuro e crescente, não do bloco.
 - **Armazenamento cresce sem limite** (`readings`, listas de cobranças). Com 1 leitura/dia por medidor é aceitável para o protótipo. Em escala, o histórico deveria ficar em eventos ou num indexador.
 - **`setMeterCustomer` com o mesmo cliente** reemite `CustomerAssigned` sem mudar nada.

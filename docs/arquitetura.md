@@ -200,8 +200,11 @@ stateDiagram-v2
   [*] --> Normal
   Normal --> Detectado: leitura com tamperDetected = true (evento TamperDetected)
   Detectado --> Detectado: leituras seguintes precisam manter true
+  Detectado --> Normal: clearTamper(meterId, motivo) pelo owner após vistoria (evento TamperCleared)
   note right of Detectado: false depois de true reverte TamperAlreadyDetected
 ```
+
+Regularização: a distribuidora vistoria o medidor e chama `clearTamper` no dApp (motivo obrigatório, gravado no evento). O ESP32 vê `tamperDetected: false` no próximo `/device-config` (até 5 min; o reboot antecipa) e limpa o latch local da NVS; se o sensor ainda indicar violação, uma nova leitura com `true` trava o medidor de novo. Leituras antigas mantêm a marcação.
 
 Hoje a detecção vem de um simulador acionado pela serial (`t`); não há sensor físico (**pendente**).
 
