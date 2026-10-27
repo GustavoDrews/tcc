@@ -66,6 +66,7 @@ Não há outros papéis, upgrade (proxy) nem `selfdestruct`. Perder a chave do o
 | `firmwares` / `firmwareVersions` | versão → `Firmware` / lista em ordem de registro | privada (`getFirmware`, `getFirmwareVersions`) |
 | `firmwareProposals` | meterId → `FirmwareProposal` | privada (`getFirmwareProposal`) |
 | `runningFirmwareVersion` | meterId → versão autodeclarada | pública |
+| `runningFirmwareHash` | meterId → SHA-256 da imagem medido pelo dispositivo (0 = não informado) | pública; `isRunningFirmwareDivergent(meterId)` compara com o registro da versão |
 | `reportIntervalSeconds` | meterId → período vigente | pública |
 | `intervalProposals` | meterId → `IntervalProposal` | privada (`getIntervalProposal`) |
 | `readings` | meterId → `Reading[]` (só cresce) | privada (`getReading`, `getLatestReading`, `getReadingCount`) |
@@ -117,18 +118,23 @@ Uma transação por medidor por período (24 h por padrão) mais uma extra imedi
 | 1 | Chamador é Oracle autorizado e contrato não pausado | `OracleNotAuthorized` / `ContractPaused` |
 | 2 | Medidor existe e está ativo | `InvalidMeter` / `MeterInactive` |
 | 3 | Firmware **alvo** definido e autorizado | `FirmwareNotAuthorized` |
-| 4 | `sequence > lastSequence` (anti-replay) | `SequenceNotIncreasing` |
-| 5 | `0 < timestamp ≤ bloco + 5 min` e `timestamp > lastTimestamp` | `TimestampInvalid` |
-| 6 | `powerFactor ≤ 1000` | `PowerFactorInvalid` |
-| 7 | Latch de tamper: depois de `true`, `false` é rejeitado até o owner regularizar (`clearTamper`) | `TamperAlreadyDetected` |
-| 8 | `energyWh ≥ lastEnergyWh` (contador cumulativo) | `EnergyCounterDecreased` |
-| 9 | `dataHash == keccak256(abi.encode(meterId, timestamp, voltageMv, currentMa, activePowerMw, energyWh, powerFactor, sequence, tamperDetected))` | `DataHashMismatch` |
+| 4 | Código em execução sem divergência (`isRunningFirmwareDivergent` falso; ver abaixo) | `RunningFirmwareMismatch` |
+| 5 | `sequence > lastSequence` (anti-replay) | `SequenceNotIncreasing` |
+| 6 | `0 < timestamp ≤ bloco + 5 min` e `timestamp > lastTimestamp` | `TimestampInvalid` |
+| 7 | `powerFactor ≤ 1000` | `PowerFactorInvalid` |
+| 8 | Latch de tamper: depois de `true`, `false` é rejeitado até o owner regularizar (`clearTamper`) | `TamperAlreadyDetected` |
+| 9 | `energyWh ≥ lastEnergyWh` (contador cumulativo) | `EnergyCounterDecreased` |
+| 10 | `dataHash == keccak256(abi.encode(meterId, timestamp, voltageMv, currentMa, activePowerMw, energyWh, powerFactor, sequence, tamperDetected))` | `DataHashMismatch` |
 
 Se tudo passar: atualiza os `last*`, aciona o latch (emitindo `TamperDetected` quando ele passa de `false` para `true`), adiciona a `Reading` e emite `ReadingRecorded` + `EnergySummaryRecorded` (com o delta de consumo desde a leitura anterior).
 
 O `dataHash` (keccak256 ABI) é **diferente** do SHA-256 do texto canônico que o ESP32 assina (`docs/protocol/esp32-oracle.md`). O segundo prova a origem para o Oracle; o primeiro só garante que os campos gravados são os que o Oracle enviou.
 
-`reportRunningFirmware(meterId, version)` (Oracle, a cada `/device-config`) grava a versão que o dispositivo **diz** executar. Exige só versão registrada (pode ser revogada ou diferente do alvo: o registro do fato é o objetivo). Não é atestação.
+`reportRunningFirmware(meterId, version, imageHash)` (Oracle, quando a versão ou o hash mudam no `/device-config`) grava a versão e o SHA-256 da imagem que o dispositivo **diz** executar. Ele exige só versão registrada (pode ser revogada ou diferente do alvo: o registro do fato é o objetivo) e emite `RunningFirmwareReported(meterId, version, imageHash, matchesRegistered)`.
+
+Enquanto o último `imageHash` for diferente de zero e diferente do `firmwareHash` da versão informada, `recordReading` reverte com `RunningFirmwareMismatch`, inclusive a leitura de tamper. Um relato que confere libera o medidor. `imageHash` zero ("não informado", firmware antigo) não bloqueia.
+
+**Não é atestação:** sem Secure Boot ativo, um firmware adulterado pode informar o hash legítimo. Detalhes em [`ota-remoto.md` §2.2](ota-remoto.md#22-código-do-firmware-em-execução).
 
 ### 4.4 Firmware e período de envio com consentimento do cliente
 
@@ -233,7 +239,7 @@ Toda mudança de estado relevante emite evento. O histórico de propostas (aprov
 São 52, todos documentados com NatSpec no contrato. Os mais relevantes por fluxo:
 
 - Acesso: `NotOwner`, `OracleNotAuthorized`, `NotMeterCustomer`, `NotBillCustomer`.
-- Leitura: `SequenceNotIncreasing`, `TimestampInvalid`, `TamperAlreadyDetected` (regularização: `TamperNotDetected`, `EmptyTamperClearReason`), `EnergyCounterDecreased`, `DataHashMismatch`, `FirmwareNotAuthorized`, `MeterInactive`, `ContractPaused`.
+- Leitura: `RunningFirmwareMismatch`, `SequenceNotIncreasing`, `TimestampInvalid`, `TamperAlreadyDetected` (regularização: `TamperNotDetected`, `EmptyTamperClearReason`), `EnergyCounterDecreased`, `DataHashMismatch`, `FirmwareNotAuthorized`, `MeterInactive`, `ContractPaused`.
 - Consentimento: `CustomerConsentRequired`, `ProposalChanged`, `SecurityUpdateMandatory`, `NoticePeriodNotElapsed`, `CustomerChangeRequiresNotice`, `CustomerChangeNoticeNotElapsed`.
 - Cobrança: `InvalidBillPeriod`, `BillAlreadyExists`, `ReadingsBeforeCustomerPeriod`, `ZeroConsumption`, `IncorrectPaymentAmount`, `BillAlreadyPaid`, `BillAlreadyCancelled`, `EmptyCancelReason`.
 
@@ -257,7 +263,7 @@ Cobertura: `contracts/test/EnergyRegistry.t.sol` (80 testes, positivos e negativ
 
 **Confiança e escopo (já conhecidas e documentadas):**
 - **Oracle é ponto de confiança.** O contrato não verifica Ed25519 (a EVM não tem precompile para isso). Um Oracle autorizado e comprometido pode gravar leituras falsas que passam em todas as regras de estado, desde que coerentes (sequence, timestamp e energia crescentes).
-- **Medição física não é provada:** calibração pendente, tamper simulado e versão em execução autodeclarada.
+- **Medição física não é provada:** calibração pendente, tamper simulado, e versão e código em execução autodeclarados (o hash é medido pelo próprio firmware, sem atestação).
 - **Rede controlada pelo operador:** no Anvil, o owner também controla a cadeia (inclusive o tempo e a reorganização). "Imutável" aqui significa "auditável pelo histórico do nó", não consenso descentralizado.
 - **Owner imutável e único:** sem transferência, multisig ou recuperação de chave.
 

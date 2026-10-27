@@ -11,6 +11,7 @@ Revisão estática e documental feita em 2026-10-20 sobre a `v0.20.0`. Este docu
 | Vínculo on-chain `deviceId` ↔ `meterId` ↔ chave pública; o URI SAN do certificado precisa coincidir | Secure Boot ativo (hoje só preparado) e Flash Encryption |
 | Enrollment com token de uso único (só o hash é gravado) + prova de posse + CSR | OTA assinado (binário sem assinatura; hash entregue via Oracle) e anti-rollback em eFuse |
 | OTA só instala binário com SHA-256 igual ao hash on-chain; rollback automático; piso de `securityVersion` | Atestação da versão em execução (hoje autodeclarada) |
+| Código em execução (SHA-256 medido da flash) on-chain; leituras recusadas se divergir do publicado | Atestação do código: a medição é feita pelo próprio firmware (sem Secure Boot, pode mentir; omitir o hash não bloqueia) |
 | Regras, consentimento do cliente (com ressalva abaixo) e latch de tamper impostos pelo contrato | Proteção contra extração física das chaves (NVS não é secure element) |
 | Reenvio idempotente (timeout não duplica transação) | RPC Gateway sem autenticação (há limite por IP desde 2026-10-22) |
 

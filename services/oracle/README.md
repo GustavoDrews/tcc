@@ -6,7 +6,7 @@ Fluxo:
 
 ```text
 HTTPS + mTLS POST /readings -> identidade on-chain -> Ed25519 -> viem -> EnergyRegistry
-HTTPS + mTLS POST /device-config -> versão alvo, SHA-256 e intervalo lidos do contrato; reportRunningFirmware se a versão mudou
+HTTPS + mTLS POST /device-config -> versão alvo, SHA-256 e intervalo lidos do contrato; reportRunningFirmware(versão, hash da imagem) se algum mudou
 HTTPS POST /enrollment (bootstrap) -> token + prova Ed25519 + CSR TLS
 ```
 
@@ -294,7 +294,7 @@ A suíte também verifica certificados de cliente ausentes, não confiáveis, ex
 
 Cenário de resumo periódico (medidor `ESP-004`): cinco resumos diários com exatamente uma transação de Oracle cada e conservação exata de energia em `EnergySummaryRecorded`; um reenvio exato confirmado com 200 por uma instância nova do Oracle; reenvios mais antigos/conflitantes rejeitados com 409; contador decrescente rejeitado antes de qualquer transação; um timeout real de recibo (automine desligado) respondido com 504 duas vezes com uma única transação no mempool, depois 200 ao ser minerada; uma leitura de tamper imediata no meio do período com o latch mantido depois; firmware revogado rejeitado com 422; e uma cobrança criada a partir de dois snapshots diários.
 
-Configuração remota (`/device-config`): configuração servida a partir do contrato, `reportRunningFirmware` enviado só quando a versão muda (o nonce do Oracle não muda na repetição), build não registrado não gravado, alvo revogado nunca oferecido, `tamperDetected` do latch on-chain (antes e depois de `clearTamper`, com leitura `false` aceita após a regularização), corpo inválido e certificado de dispositivo desconhecido rejeitados com 422. A resposta não espera a transação (teste com automine desligado). Leitura aceita depois de a chain ficar ociosa além da tolerância de timestamp: a simulação usa o bloco `pending`, porque um Anvil sem blocos novos mantém em `latest` o timestamp antigo.
+Configuração remota (`/device-config`): configuração servida a partir do contrato, `reportRunningFirmware` enviado só quando a versão ou o hash da imagem (`runningFirmwareSha256`, opcional) mudam; hash divergente faz o contrato recusar leituras (422) até um relato que confira, e hash ausente vira "não informado" (o nonce do Oracle não muda na repetição), build não registrado não gravado, alvo revogado nunca oferecido, `tamperDetected` do latch on-chain (antes e depois de `clearTamper`, com leitura `false` aceita após a regularização), corpo inválido e certificado de dispositivo desconhecido rejeitados com 422. A resposta não espera a transação (teste com automine desligado). Leitura aceita depois de a chain ficar ociosa além da tolerância de timestamp: a simulação usa o bloco `pending`, porque um Anvil sem blocos novos mantém em `latest` o timestamp antigo.
 
 ## Troubleshooting
 

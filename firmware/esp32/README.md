@@ -275,6 +275,8 @@ pio device monitor --port /dev/ttyUSB0 --baud 115200
 
 Use somente a porta retornada por `pio device list`. `pio run` sem `-e` compila todos os envs, inclusive `esp32dev_secureboot`, que exige a chave de assinatura local.
 
+**Código em execução.** No boot, o firmware calcula o SHA-256 da própria imagem lida da flash e o imprime (`[OTA] Running image SHA-256: …`). O valor bate com o `sha256sum .pio/build/esp32dev/firmware.bin` e com a saída do `publish-firmware.py`, e segue no `/device-config`. Se ele não for o registrado para a versão, o contrato recusa as leituras do medidor. Por isso, uma build gravada por USB precisa ser publicada, registrada, liberada e atribuída ao medidor antes de enviar leituras ([`docs/ota-remoto.md` §2.2](../../docs/ota-remoto.md#22-código-do-firmware-em-execução)).
+
 Os testes nativos (`test/`) cobrem agendamento e cadência (`test_scheduler`), cálculo RMS/potência/energia (`test_sensor_math`), protocolo de enrollment (`test_enrollment`), decisão de instalação OTA e anti-rollback (`test_ota_version`) e tamper (`test_tamper`). TLS, NVS, Wi-Fi e o download OTA dependem do hardware e não são exercitados por eles.
 
 ## Limitações
@@ -287,7 +289,8 @@ Os testes nativos (`test/`) cobrem agendamento e cadência (`test_scheduler`), c
 - replay básico através de sequence persistente;
 - associação on-chain entre deviceId, meterId e chave pública;
 - bootstrap controlado por token expirável e prova de posse;
-- instalação OTA apenas de binário com SHA-256 igual ao hash on-chain, com rollback automático.
+- instalação OTA apenas de binário com SHA-256 igual ao hash on-chain, com rollback automático;
+- leituras recusadas on-chain quando o código em execução informado (SHA-256 da imagem) diverge do publicado. É automedição, não atestação.
 
 ### Ainda não protege
 
@@ -310,4 +313,4 @@ Comportamentos conhecidos do OTA: falha de rede ou de `Update.end` não marca a 
 5. Flash Encryption
 6. OTA com binário assinado (hoje: hash on-chain via Oracle)
 7. Anti-rollback em eFuse (hoje: piso de `securityVersion` na NVS e no contrato)
-8. Atestação da versão em execução (hoje: autodeclarada e registrada on-chain)
+8. Atestação da versão e do código em execução (hoje: o próprio firmware mede o SHA-256 da imagem e o informa; registrado on-chain, sem atestação)

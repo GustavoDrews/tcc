@@ -176,15 +176,19 @@ No contrato, `recordReading` também exige `energyWh >= meter.lastEnergyWh` (`En
 Mesmo listener mTLS de `/readings` (`:3001`). A identidade vem **só** do certificado (URI SAN → `meterForDeviceId`); o corpo carrega apenas o que o dispositivo declara sobre si:
 
 ```json
-{ "runningFirmwareVersion": 10100 }
+{ "runningFirmwareVersion": 10100, "runningFirmwareSha256": "195e2fd5…e17d" }
 ```
 
-`runningFirmwareVersion` é `major*10000 + minor*100 + patch` de `FIRMWARE_VERSION` (inteiro positivo; senão `422`). Medidor não registrado ou não provisionado: `422`.
+`runningFirmwareVersion` é `major*10000 + minor*100 + patch` de `FIRMWARE_VERSION` (inteiro positivo; senão `422`).
+
+`runningFirmwareSha256` é o SHA-256 da imagem em execução, lido da flash pelo próprio firmware: 64 hex, sem `0x`, maiúsculas aceitas e normalizadas. É opcional; quando ausente, vai on-chain como `bytes32(0)` ("não informado"), e formato inválido dá `422`.
+
+Medidor não registrado ou não provisionado: `422`.
 
 O Oracle, com o lock do dispositivo:
 
 1. responde `200` com a configuração lida do contrato (sem esperar transação: o timeout HTTP do ESP32 é curto e é esse `200` que confirma uma imagem nova);
-2. depois, se a versão difere de `runningFirmwareVersion(meterId)` on-chain, envia `reportRunningFirmware` (best effort: falha ou versão não registrada só gera log; o dispositivo repete na próxima consulta).
+2. depois, se a versão ou o hash diferem de `runningFirmwareVersion`/`runningFirmwareHash(meterId)` on-chain, envia `reportRunningFirmware(meterId, versão, hash)` (best effort: falha ou versão não registrada só gera log; o dispositivo repete na próxima consulta). Se o hash divergir do registrado para a versão, o contrato passa a recusar as leituras do medidor (`RunningFirmwareMismatch`, HTTP `422` em `/readings`) até um relato que confira.
 
 Resposta:
 
