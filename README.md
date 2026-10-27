@@ -55,7 +55,7 @@ Medição de energia é um dado físico. Nada na blockchain, por si só, prova q
 | 8 | Smart Contract em Solidity | Implementado (`EnergyRegistry.sol`) |
 | 9 | Testes automatizados com Foundry | Implementado (`contracts/test/`) |
 | 10 | Oracle que recebe, valida e encaminha leituras | Implementado (`services/oracle`) |
-| 11 | Hashes de firmware e de medições on-chain | Implementado: `dataHash`, firmware autorizado por medidor e versão em execução (autodeclarada, sem atestação) |
+| 11 | Hashes de firmware e de medições on-chain | Implementado: `dataHash`, firmware autorizado por medidor, versão e código (SHA-256 da imagem) em execução; divergência do código bloqueia leituras (automedição autodeclarada, sem atestação) |
 | 12 | Tamper/lacre | Parcial: modelo e latch on-chain; detecção **simulada**, sem sensor físico |
 | 13 | Avaliação de integridade, auditabilidade e limitações | Em andamento: só são reportados resultados com evidência e método documentados |
 
@@ -313,7 +313,7 @@ Detalhes: [`docker/README.md`](docker/README.md).
 - Calibração final e validação metrológica pendentes; o modo `REAL` permanece bloqueado (`calibrationValid = false`).
 - Tamper é simulado por software; não há sensor físico de lacre.
 - Secure Boot V2 está preparado no build, mas **não** ativado em eFuse; não há Flash Encryption.
-- O binário OTA não é assinado: a integridade depende do SHA-256 on-chain, que chega ao ESP32 via Oracle. O anti-rollback é um piso de `securityVersion` no contrato e na NVS, não em eFuse. A versão em execução é autodeclarada.
+- O binário OTA não é assinado: a integridade depende do SHA-256 on-chain, que chega ao ESP32 via Oracle. O anti-rollback é um piso de `securityVersion` no contrato e na NVS, não em eFuse. A versão e o código (SHA-256 da imagem) em execução são autodeclarados: o firmware mede a própria imagem, e o contrato recusa leituras se o código divergir do publicado, mas sem Secure Boot um firmware adulterado pode informar o hash legítimo.
 - As chaves privadas ficam na NVS sem proteção de hardware (não é secure element).
 - A VPS roda Anvil com chain ID `31337`, controlado pelo operador; não é Ethereum pública, testnet independente nem consenso descentralizado.
 - O RPC Gateway não tem autenticação; há só um limite por IP (1200 chamadas/min).

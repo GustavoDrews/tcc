@@ -170,7 +170,14 @@ export function Firmware({ meters, snapshot, disabled, loading, onWrite, loadHis
     { key: "device", header: "Dispositivo", render: (view) => <code>{deviceLabel(view)}</code>, sortValue: deviceLabel },
     { key: "customer", header: "Cliente", priority: "low", render: (view) => view.customer ? <code title={view.customer}>{formatAddress(view.customer)}</code> : <span className="ui-muted">Em instalação</span> },
     { key: "active", header: "Versão vigente", render: (view) => view.meter.firmwareVersion ? formatFirmwareVersion(view.meter.firmwareVersion) : <span className="ui-muted">—</span>, sortValue: (view) => view.meter.firmwareVersion },
-    { key: "running", header: "Em execução", render: (view) => view.runningFirmwareVersion ? formatFirmwareVersion(view.runningFirmwareVersion) : <span className="ui-muted">—</span>, sortValue: (view) => view.runningFirmwareVersion },
+    {
+      key: "running",
+      header: "Em execução",
+      render: (view) => view.runningFirmwareVersion
+        ? <>{formatFirmwareVersion(view.runningFirmwareVersion)}{view.runningFirmwareDivergent && <> <Badge title={`Código informado: ${view.runningFirmwareHash}`} tone="danger">código diverge</Badge></>}</>
+        : <span className="ui-muted">—</span>,
+      sortValue: (view) => view.runningFirmwareVersion
+    },
     {
       key: "state",
       header: "Situação",
@@ -403,7 +410,7 @@ const historyLabels: Record<MeterEvent["kind"], (event: MeterEvent) => string> =
   "interval-rejected": (event) => `Cliente recusou o intervalo: ${formatReportInterval(event.value).toLowerCase()}`,
   "interval-applied": (event) => `Intervalo vigente: ${formatReportInterval(event.value).toLowerCase()}`,
   "proposals-cancelled": () => "Propostas pendentes canceladas pela distribuidora",
-  "running-reported": (event) => `Medidor informou estar executando ${formatFirmwareVersion(event.value)}`
+  "running-reported": (event) => `Medidor informou estar executando ${formatFirmwareVersion(event.value)}${event.codeMatches === undefined ? " (código não informado)" : event.codeMatches ? " (código confere com o publicado)" : " (código diferente do publicado: leituras recusadas)"}`
 };
 
 function MeterFirmwareDialog({

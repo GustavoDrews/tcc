@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { Hash } from "viem";
+import { keccak256, stringToHex, type Hash } from "viem";
 import { createRegistryPublicClient, energyRegistryAbi } from "./clients";
 import { resolveBlockchainConfig } from "./config";
 import { consumptionSegments, canOfferPayment } from "./customer";
 import { assertRegistryDeployed, findBillPaymentTx, loadCustomerContext, submitBillPayment } from "./registry";
 import type { InjectedProvider } from "../types/window";
+import { runningCodeStatus } from "../pages/MyMeters";
 
 // Contas públicas padrão do Anvil (índices 1–4), usadas somente neste teste local.
 const CLIENT_A = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
@@ -152,6 +153,21 @@ describe("integração do Client com o Anvil (cenário do Seed)", () => {
       expect(ctx.account).toBe(wallet);
       expect(ctx.bills.every((bill) => bill.customer.toLowerCase() === wallet.toLowerCase())).toBe(true);
     }
+  });
+
+  it("lê o código do software em execução e a divergência decidida pelo contrato (cenário do Seed)", async () => {
+    const { config, publicClient } = setup();
+    const [a] = (await loadCustomerContext(publicClient, config, CLIENT_A)).meters;
+    const [b] = (await loadCustomerContext(publicClient, config, CLIENT_B)).meters;
+    const [c] = (await loadCustomerContext(publicClient, config, CLIENT_C)).meters;
+    const published = stringToHex("demo-firmware", { size: 32 });
+
+    expect(a).toMatchObject({ runningFirmwareVersion: 10_000n, runningFirmwareHash: published, runningFirmwareDivergent: false });
+    expect(a.runningFirmware?.firmwareHash).toBe(published);
+    expect(runningCodeStatus(a)).toBe("match");
+    expect(runningCodeStatus(b)).toBe("not-reported");
+    expect(c).toMatchObject({ runningFirmwareHash: keccak256(stringToHex("demo-build-nao-publicada")), runningFirmwareDivergent: true });
+    expect(runningCodeStatus(c)).toBe("divergent");
   });
 
   it("informa registry ausente e rede errada", async () => {

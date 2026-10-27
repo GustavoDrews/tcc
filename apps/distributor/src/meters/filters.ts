@@ -5,7 +5,7 @@ import { meterStatus, statusSummary } from "./meterStatus";
 
 // Filtros de medidores aplicados localmente sobre o snapshot já carregado: nenhum filtro consulta o contrato.
 
-const statusLabels = ["Operacional", "Aguardando ativação", "Pendente de configuração", "Inativo", "Violação detectada"];
+const statusLabels = ["Operacional", "Aguardando ativação", "Pendente de configuração", "Inativo", "Violação detectada", "Software divergente"];
 
 export const meterStatusFilter: TableFilter<MeterView> = {
   label: "Status",

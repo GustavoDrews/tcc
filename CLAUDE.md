@@ -26,7 +26,7 @@ Protótipo acadêmico (TCC): um medidor de energia ESP32 assina leituras com Ed2
 | 8 | Smart Contract em Solidity | Implementado (`EnergyRegistry.sol`; cancelamento de cobrança não paga, sem estorno) |
 | 9 | Testes automatizados com Foundry | Implementado (`contracts/test/EnergyRegistry.t.sol`) |
 | 10 | Oracle que recebe, valida e encaminha leituras | Implementado (`services/oracle`) |
-| 11 | Hashes de firmware e de medições on-chain | Implementado: `dataHash`, firmware autorizado por medidor e versão em execução (`runningFirmwareVersion`, autodeclarada, sem atestação) |
+| 11 | Hashes de firmware e de medições on-chain | Implementado: `dataHash`, firmware autorizado por medidor, versão e código em execução (`runningFirmwareVersion`/`runningFirmwareHash`: SHA-256 da imagem medido pelo próprio firmware, autodeclarado, sem atestação); código divergente do publicado bloqueia leituras |
 | 12 | Tamper/lacre | Parcial: modelo e latch on-chain; detecção **simulada**, sem sensor físico |
 | 13 | Avaliação de integridade, auditabilidade e limitações | Em andamento: só reporte resultados com evidência e método documentados |
 
@@ -126,6 +126,7 @@ Execute a partir do diretório de cada componente. `contracts/lib/forge-std` é 
 | Vínculo on-chain `deviceId` ↔ `meterId` ↔ chave pública | Secure Boot ativo (hoje só preparado) e Flash Encryption |
 | Enrollment com token de uso único + prova de posse | OTA assinado (binário sem assinatura; hash entregue via Oracle) e anti-rollback em eFuse |
 | OTA só instala binário com SHA-256 = hash on-chain; rollback automático; piso de `securityVersion` | Atestação da versão em execução (hoje autodeclarada) |
+| Código em execução (SHA-256 da imagem) on-chain; leituras recusadas se divergir do publicado | Atestação do código (automedição: sem Secure Boot pode mentir; hash ausente não bloqueia) |
 | Regras e latch de tamper impostos pelo contrato | Proteção contra extração física das chaves (NVS não é secure element) |
 | Reenvio idempotente (timeout não duplica transação) | RPC Gateway sem autenticação (há limite por IP) |
 

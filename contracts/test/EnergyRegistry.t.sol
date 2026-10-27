@@ -49,7 +49,9 @@ contract EnergyRegistryTest is Test {
     event FirmwareUpdateApproved(uint256 indexed meterId, uint256 indexed version, address indexed customer);
     event FirmwareUpdateRejected(uint256 indexed meterId, uint256 indexed version, address indexed customer);
     event FirmwareUpdateEnforced(uint256 indexed meterId, uint256 indexed version, address indexed executor);
-    event RunningFirmwareReported(uint256 indexed meterId, uint256 indexed version);
+    event RunningFirmwareReported(
+        uint256 indexed meterId, uint256 indexed version, bytes32 imageHash, bool matchesRegistered
+    );
 
     EnergyRegistry private registry;
     address private oracle = address(0xBEEF);
@@ -643,36 +645,93 @@ contract EnergyRegistryTest is Test {
     function test_ReportRunningFirmware() public {
         assertEq(registry.runningFirmwareVersion(meterId), 0);
 
-        vm.expectEmit(true, true, false, false);
-        emit RunningFirmwareReported(meterId, 1);
+        vm.expectEmit(true, true, false, true);
+        emit RunningFirmwareReported(meterId, 1, bytes32("firmware-1"), true);
         vm.prank(oracle);
-        registry.reportRunningFirmware(meterId, 1);
+        registry.reportRunningFirmware(meterId, 1, bytes32("firmware-1"));
         assertEq(registry.runningFirmwareVersion(meterId), 1);
+        assertEq(registry.runningFirmwareHash(meterId), bytes32("firmware-1"));
+        assertFalse(registry.isRunningFirmwareDivergent(meterId));
 
         // Uma versão revogada ainda pode ser relatada: registrar que ela está em execução é o fato auditável.
         registry.revokeFirmware(1);
         vm.prank(oracle);
-        registry.reportRunningFirmware(meterId, 1);
+        registry.reportRunningFirmware(meterId, 1, bytes32("firmware-1"));
         assertEq(registry.runningFirmwareVersion(meterId), 1);
+    }
+
+    function test_RunningFirmwareHashNotInformedDoesNotBlock() public {
+        vm.expectEmit(true, true, false, true);
+        emit RunningFirmwareReported(meterId, 1, bytes32(0), false);
+        vm.prank(oracle);
+        registry.reportRunningFirmware(meterId, 1, bytes32(0));
+
+        assertEq(registry.runningFirmwareHash(meterId), bytes32(0));
+        assertFalse(registry.isRunningFirmwareDivergent(meterId));
+        _recordReading(10, block.timestamp);
+        assertEq(registry.getReadingCount(meterId), 1);
+    }
+
+    function test_DivergentRunningFirmwareBlocksReadingsUntilMatchingReport() public {
+        _recordReading(10, block.timestamp);
+
+        vm.expectEmit(true, true, false, true);
+        emit RunningFirmwareReported(meterId, 1, bytes32("unpublished-build"), false);
+        vm.prank(oracle);
+        registry.reportRunningFirmware(meterId, 1, bytes32("unpublished-build"));
+        assertTrue(registry.isRunningFirmwareDivergent(meterId));
+
+        uint256 timestamp = block.timestamp + 1;
+        bytes32 dataHash = registry.computeDataHash(meterId, timestamp, 220000, 1000, 220000000, 20, 1000, 2, false);
+        vm.prank(oracle);
+        vm.expectRevert(EnergyRegistry.RunningFirmwareMismatch.selector);
+        registry.recordReading(meterId, timestamp, 220000, 1000, 220000000, 20, 1000, 2, false, dataHash);
+
+        // A leitura extra de violação também é recusada: código desconhecido não publica.
+        bytes32 tamperHash = registry.computeDataHash(meterId, timestamp, 220000, 1000, 220000000, 20, 1000, 2, true);
+        vm.prank(oracle);
+        vm.expectRevert(EnergyRegistry.RunningFirmwareMismatch.selector);
+        registry.recordReading(meterId, timestamp, 220000, 1000, 220000000, 20, 1000, 2, true, tamperHash);
+
+        // Um relato que confere (por exemplo, depois do OTA para a build publicada) libera o medidor; o histórico fica.
+        vm.prank(oracle);
+        registry.reportRunningFirmware(meterId, 1, bytes32("firmware-1"));
+        assertFalse(registry.isRunningFirmwareDivergent(meterId));
+        _recordReading(20, timestamp);
+        assertEq(registry.getReadingCount(meterId), 2);
+        assertEq(registry.getLatestReading(meterId).energyWh, 20);
+    }
+
+    function test_RunningFirmwareHashIsComparedWithTheReportedVersion() public {
+        registry.registerFirmware(2, bytes32("firmware-2"), 1, "Release notes 2");
+
+        // O hash da versão 1 relatado como versão 2 diverge: a comparação é com o registro da versão informada.
+        vm.prank(oracle);
+        registry.reportRunningFirmware(meterId, 2, bytes32("firmware-1"));
+        assertTrue(registry.isRunningFirmwareDivergent(meterId));
+
+        vm.prank(oracle);
+        registry.reportRunningFirmware(meterId, 2, bytes32("firmware-2"));
+        assertFalse(registry.isRunningFirmwareDivergent(meterId));
     }
 
     function test_ReportRunningFirmwareRejectsInvalidInput() public {
         vm.prank(stranger);
         vm.expectRevert(EnergyRegistry.OracleNotAuthorized.selector);
-        registry.reportRunningFirmware(meterId, 1);
+        registry.reportRunningFirmware(meterId, 1, bytes32("firmware-1"));
 
         vm.prank(oracle);
         vm.expectRevert(EnergyRegistry.FirmwareNotFound.selector);
-        registry.reportRunningFirmware(meterId, 999);
+        registry.reportRunningFirmware(meterId, 999, bytes32("firmware-1"));
 
         vm.prank(oracle);
         vm.expectRevert(EnergyRegistry.InvalidMeter.selector);
-        registry.reportRunningFirmware(999, 1);
+        registry.reportRunningFirmware(999, 1, bytes32("firmware-1"));
 
         registry.pause();
         vm.prank(oracle);
         vm.expectRevert(EnergyRegistry.ContractPaused.selector);
-        registry.reportRunningFirmware(meterId, 1);
+        registry.reportRunningFirmware(meterId, 1, bytes32("firmware-1"));
     }
 
     function testFuzz_SetMeterReportIntervalAcceptsOnlyZeroOrTheBounds(uint256 intervalSeconds) public {

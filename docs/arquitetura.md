@@ -120,10 +120,10 @@ sequenceDiagram
   Dist->>C: proposeMeterFirmware / proposeMeterReportInterval
   Cli->>C: approve* (ou reject*; segurança: enforce após 7 dias)
   loop a cada 5 min (ou comando serial o)
-    E->>O: POST /device-config {runningFirmwareVersion}
+    E->>O: POST /device-config {runningFirmwareVersion, runningFirmwareSha256}
     O->>C: getMeter, reportIntervalSeconds, getFirmware
     O-->>E: 200 {targetFirmware, reportIntervalSeconds}
-    O->>C: reportRunningFirmware (só se mudou; após responder)
+    O->>C: reportRunningFirmware(versão, hash) (só se mudou; após responder)
   end
   alt alvo ≠ versão atual, securityVersion ≥ piso e não falhou antes
     E->>E: checkpoint do contador de energia na NVS

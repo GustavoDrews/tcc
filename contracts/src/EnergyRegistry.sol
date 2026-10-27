@@ -70,6 +70,8 @@ contract EnergyRegistry {
     error TamperNotDetected();
     /// @notice O motivo da regularização (ordem de serviço, laudo da vistoria) está vazio.
     error EmptyTamperClearReason();
+    /// @notice O último relato do dispositivo traz um código de firmware diferente do registrado para a versão.
+    error RunningFirmwareMismatch();
     /// @notice O contrato está pausado.
     error ContractPaused();
     /// @notice O medidor não tem cliente associado.
@@ -255,6 +257,8 @@ contract EnergyRegistry {
     /// @notice Índice da leitura de entrada do cliente atual: a última leitura aceita antes de ele substituir o
     ///         cliente anterior (0 para o primeiro cliente). Cobranças do cliente atual só começam nesse índice ou depois.
     mapping(uint256 => uint256) public customerSinceReadingIndex;
+    /// @notice SHA-256 da imagem em execução, medido pelo próprio dispositivo no último relato; 0 = não informado.
+    mapping(uint256 => bytes32) public runningFirmwareHash;
 
     /// @notice Medidor registrado pelo owner.
     event MeterRegistered(uint256 indexed meterId, bytes32 indexed deviceId, bytes32 deviceIdentity);
@@ -280,8 +284,12 @@ contract EnergyRegistry {
     event MeterFirmwareUpdated(uint256 indexed meterId, uint256 indexed version);
     /// @notice Período de envio do medidor alterado.
     event MeterReportIntervalUpdated(uint256 indexed meterId, uint256 intervalSeconds);
-    /// @notice Versão em execução autodeclarada pelo dispositivo e encaminhada pelo Oracle.
-    event RunningFirmwareReported(uint256 indexed meterId, uint256 indexed version);
+    /// @notice Versão e código (SHA-256 da imagem) em execução, autodeclarados pelo dispositivo e encaminhados pelo
+    ///         Oracle. `matchesRegistered` indica se o código é o registrado para a versão (falso também quando
+    ///         `imageHash` é zero, isto é, não informado).
+    event RunningFirmwareReported(
+        uint256 indexed meterId, uint256 indexed version, bytes32 imageHash, bool matchesRegistered
+    );
     /// @notice Proposta de firmware criada; `enforceableAt` > 0 indica atualização obrigatória (segurança ou
     ///         substituição de versão revogada).
     event FirmwareUpdateProposed(uint256 indexed meterId, uint256 indexed version, uint256 enforceableAt);
@@ -887,21 +895,38 @@ contract EnergyRegistry {
         emit ReportIntervalRejected(meterId, intervalSeconds, msg.sender);
     }
 
-    /// @notice Registra a versão de firmware que o dispositivo declarou executar.
-    /// @dev Autodeclarada pelo dispositivo via mTLS e encaminhada pelo Oracle; não é atestação de hardware.
-    ///      Uma versão revogada ainda é aceita, porque registrar que ela está em execução é o fato auditável.
+    /// @notice Registra a versão e o código (SHA-256 da imagem) de firmware que o dispositivo declarou executar.
+    /// @dev Autodeclarados pelo dispositivo via mTLS e encaminhados pelo Oracle; não é atestação de hardware (sem
+    ///      Secure Boot ativo, um firmware adulterado pode informar o hash do legítimo). Uma versão revogada ainda é
+    ///      aceita, porque registrar que ela está em execução é o fato auditável. Enquanto o código informado divergir
+    ///      do registrado para a versão, `recordReading` recusa leituras; um novo relato que confira libera o medidor.
     /// @param meterId Medidor cujo dispositivo enviou o relato.
     /// @param version Versão de firmware registrada (codificada como major * 10000 + minor * 100 + patch).
-    function reportRunningFirmware(uint256 meterId, uint256 version) external onlyOracle whenNotPaused {
+    /// @param imageHash SHA-256 da imagem em execução medido pelo dispositivo; zero quando o firmware não o informa.
+    function reportRunningFirmware(uint256 meterId, uint256 version, bytes32 imageHash)
+        external
+        onlyOracle
+        whenNotPaused
+    {
         _meterOrRevert(meterId);
-        _firmwareOrRevert(version);
+        Firmware storage firmware = _firmwareOrRevert(version);
         runningFirmwareVersion[meterId] = version;
-        emit RunningFirmwareReported(meterId, version);
+        runningFirmwareHash[meterId] = imageHash;
+        emit RunningFirmwareReported(meterId, version, imageHash, imageHash == firmware.firmwareHash);
+    }
+
+    /// @notice Indica se o código em execução informado pelo dispositivo difere do registrado para a versão.
+    /// @dev Falso quando o dispositivo ainda não informou o código (`runningFirmwareHash` zero), para não bloquear
+    ///      firmwares anteriores a este relato, que precisam continuar consultando a configuração para receber OTA.
+    function isRunningFirmwareDivergent(uint256 meterId) public view returns (bool) {
+        bytes32 imageHash = runningFirmwareHash[meterId];
+        if (imageHash == bytes32(0)) return false;
+        return imageHash != firmwares[runningFirmwareVersion[meterId]].firmwareHash;
     }
 
     /// @notice Registra uma leitura consolidada validada pelo Oracle.
     /// @dev O Oracle verifica mTLS e a assinatura Ed25519; aqui são impostas as regras de estado: medidor ativo,
-    ///      firmware alvo autorizado, `sequence` e `timestamp` estritamente crescentes, `powerFactor` ≤ 1000, latch
+    ///      firmware alvo autorizado, código em execução sem divergência, `sequence` e `timestamp` estritamente crescentes, `powerFactor` ≤ 1000, latch
     ///      de tamper, contador de energia não decrescente e `dataHash` igual a `computeDataHash` dos campos.
     /// @param meterId Medidor de origem.
     /// @param timestamp Instante da leitura (segundos Unix), até MAX_FUTURE_TIMESTAMP_SKEW à frente do bloco.
@@ -930,6 +955,8 @@ contract EnergyRegistry {
         if (meter.firmwareVersion == 0 || !firmwares[meter.firmwareVersion].authorized) {
             revert FirmwareNotAuthorized();
         }
+        // Código em execução diferente do publicado: não se aceita leitura de software desconhecido.
+        if (isRunningFirmwareDivergent(meterId)) revert RunningFirmwareMismatch();
         if (sequence <= meter.lastSequence) revert SequenceNotIncreasing();
         if (
             timestamp == 0 || timestamp > block.timestamp + MAX_FUTURE_TIMESTAMP_SKEW

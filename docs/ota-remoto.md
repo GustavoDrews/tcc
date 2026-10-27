@@ -13,10 +13,11 @@ Isso cobre os objetivos específicos 4 (OTA), 6 (rollback e anti-rollback) e 11 
 ```text
 Operador     pio run (FIRMWARE_VERSION=1.1.0) → publish-firmware.py 1.1.0 → OTA serve /firmware/10100.bin, imprime sha256
 Distributor  Firmware > Registrar versão (hash calculado do .bin no navegador) → Autorizar → Configurar medidor (versão alvo, intervalo)
-ESP32        a cada 5 min, mTLS: POST /device-config {"runningFirmwareVersion": 10000}
+ESP32        no boot: SHA-256 da própria imagem lida da flash (§2.2)
+ESP32        a cada 5 min, mTLS: POST /device-config {"runningFirmwareVersion": 10000, "runningFirmwareSha256": "<64 hex>"}
 Oracle       lê getMeter + getFirmware + reportIntervalSeconds e responde de imediato
              {targetFirmware: {version, sha256, securityVersion} | null, reportIntervalSeconds};
-             depois, se a versão declarada mudou → tx reportRunningFirmware
+             depois, se a versão ou o código declarados mudaram → tx reportRunningFirmware(meterId, versão, hash)
 ESP32        aplica o intervalo (NVS); se alvo ≠ atual e securityVersion ≥ piso local → GET /firmware/10100.bin no OTA,
              SHA-256 calculado durante a gravação, comparado com o hash on-chain → Update.end → reboot
 Novo boot    imagem em PENDING_VERIFY; o primeiro /device-config com 200 marca a imagem como válida;
@@ -57,11 +58,32 @@ cancelMeterProposals                                                          ap
 
 Todas as propostas e decisões emitem eventos (`FirmwareUpdateProposed/Approved/Rejected/Enforced`, `ReportIntervalProposed/Approved/Rejected`, `MeterProposalsCancelled`). Os dois dApps mostram esse histórico por medidor.
 
+### 2.2 Código do firmware em execução
+
+O ESP32 mede a própria imagem no boot (`runningImageSha256Hex` em `firmware/esp32/src/ota.cpp`):
+1. `esp_ota_get_running_partition()` + `esp_image_get_metadata()` dão o tamanho da imagem (`image_len`: cabeçalho, segmentos, checksum e o SHA-256 anexado pelo esptool);
+2. ele calcula o SHA-256 desses bytes da flash. São os mesmos bytes do `firmware.bin`, então o resultado coincide com o `firmwareHash` registrado da build publicada (`publish-firmware.py` imprime o mesmo valor). O serial mostra `[OTA] Running image SHA-256: <hex>`.
+
+O valor segue em `runningFirmwareSha256` no `/device-config`. O Oracle valida o formato e encaminha. O contrato grava o hash em `runningFirmwareHash(meterId)` e emite `RunningFirmwareReported(meterId, version, imageHash, matchesRegistered)`.
+
+**Bloqueio.** `isRunningFirmwareDivergent(meterId)` é verdadeiro quando o último hash informado é diferente de zero e diferente do `firmwareHash` da versão informada. Enquanto for verdadeiro, `recordReading` reverte com `RunningFirmwareMismatch`; o Oracle responde 422 e o firmware descarta a leitura. O consumo não se perde: o contador é cumulativo e entra na primeira leitura aceita. Um relato que confere libera o medidor automaticamente, e o histórico fica nos eventos.
+
+Hash ausente (firmware anterior a esta mudança) é gravado como zero, "não informado", e não bloqueia. Assim, dispositivos antigos continuam recebendo a configuração e o OTA.
+
+**Fluxo de bancada.** Uma build gravada por USB e não publicada tem um hash que não está registrado. Como o `secrets.h` é compilado no binário, cada build tem um hash próprio, e as leituras desse medidor passam a ser recusadas. Antes de usar um ESP32 físico:
+1. publique a build (`publish-firmware.py <versão>`);
+2. registre e libere a versão com esse hash;
+3. atribua a versão ao medidor (ou proponha, se houver cliente).
+
+O Seed registra a `1.0.0` com um hash fictício, então um ESP32 de bancada em `1.0.0` aparece como divergente.
+
+**Os dApps.** O Client mostra em "Medidor" se o código confere com o publicado, com aviso quando diverge e os dois hashes nos detalhes técnicos. O Distributor trata a divergência como problema do medidor ("Software divergente"), em Medidores, Dispositivos e no Dashboard. Ele também marca a divergência na tabela de Firmware e mostra o resultado de cada relato no histórico.
+
 ## 3. Componentes
 
 | Componente | Mudança |
 |---|---|
-| Contrato | `reportIntervalSeconds(meterId)` (0 = padrão do firmware, senão 60 s a 7 dias). `runningFirmwareVersion(meterId)` + `reportRunningFirmware` (Oracle; versão precisa estar registrada, pode estar revogada). `Firmware.description`. Propostas e decisões da §2.1. O struct `Meter` não mudou. |
+| Contrato | `reportIntervalSeconds(meterId)` (0 = padrão do firmware, senão 60 s a 7 dias). `runningFirmwareVersion(meterId)`, `runningFirmwareHash(meterId)`, `isRunningFirmwareDivergent(meterId)` + `reportRunningFirmware(meterId, version, imageHash)` (Oracle; versão precisa estar registrada, pode estar revogada; divergência bloqueia leituras, §2.2). `Firmware.description`. Propostas e decisões da §2.1. O struct `Meter` não mudou. |
 | Oracle | Rota `POST /device-config` no listener mTLS (`:3001`). A identidade vem só do certificado. Uma tx por mudança de versão, não por consulta. Alvo revogado não é oferecido. |
 | OTA | Só distribui bytes: `GET /firmware/<versão>.bin`. Sem manifesto; tamanho via `Content-Length`, integridade via hash on-chain. |
 | Firmware | `syncDeviceConfig()` a cada 5 min (serial `o` força). Antes do gate de calibração: um medidor em `REAL` sem calibração ainda pode receber correção. Piso anti-rollback e intervalo na NVS (namespace `ota`). Rollback pelo bootloader (`verifyRollbackLater()` + `esp_ota_mark_app_valid_cancel_rollback`). |
@@ -106,7 +128,8 @@ Os testes automatizados estão na §8. O resultado em hardware está na §9.
 ## 6. Limitações (honestidade acadêmica)
 
 - **O hash chega via Oracle.** O ESP32 confia no Oracle (TLS com CA pinada e mTLS), que lê o contrato. Um Oracle comprometido pode indicar outro hash. Não há assinatura da distribuidora no binário nem verificação de assinatura no dispositivo.
-- **Versão autodeclarada.** `runningFirmwareVersion` é o que o dispositivo diz executar. Sem Secure Boot ativo e sem atestação, um firmware adulterado pode mentir.
+- **Versão e código autodeclarados.** `runningFirmwareVersion` e `runningFirmwareHash` são o que o dispositivo diz executar. O hash é medido da flash pelo próprio firmware, mas é **automedição, não atestação**: sem Secure Boot ativo, um firmware adulterado pode informar o hash da build legítima, e omitir o campo evita o bloqueio (fica "não informado"). O ESP32 clássico não tem atestação remota em hardware. Com o Secure Boot V2 ativo, o bootloader só executaria imagens assinadas, e a medição ganharia base.
+- **Secure Boot e hash:** no env `esp32dev_secureboot`, o `.bin` assinado tem um bloco de assinatura fora do `image_len`, então o hash medido não coincidiria com o SHA-256 do arquivo assinado. Ajustar a medição ou o registro é necessário antes de ativar o Secure Boot.
 - **Secure Boot V2 segue preparado, não ativo**, e não há Flash Encryption. O rollback do bootloader foi ativado também em `sdkconfig.defaults` (env `esp32dev_secureboot`). No env `esp32dev`, o bootloader pré-compilado do Arduino-ESP32 2.0.17 já tem `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`; isso foi confirmado no `sdkconfig` do pacote, não em hardware.
 - **O piso anti-rollback fica na NVS**, que não é armazenamento seguro: quem tem acesso físico pode apagá-lo. Anti-rollback em eFuse (`CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK`) exige Secure Boot e não foi ativado.
 - O servidor OTA não autentica o cliente e serve qualquer versão publicada a quem a pedir; o binário não é segredo.
@@ -126,8 +149,8 @@ A interface pública muda (funções, eventos e erro novos). Pela regra de `vps-
 
 | Camada | Teste |
 |---|---|
-| Contrato | `test_SetMeterReportInterval*`, `testFuzz_SetMeterReportInterval…`, `test_ReportRunningFirmware*`, `test_RegisterFirmwareStoresDescription…`, `test_DirectChangesRequireConsent…`, `test_CustomerApproves/Rejects…`, `test_SecurityUpdateCannotBeRefused…`, `test_ProposalRulesAndRevalidation…`, `test_ReportIntervalProposal…` em `contracts/test/EnergyRegistry.t.sol`; `test_SeedLeavesUpdatesWaitingForCustomers` em `DemoScenario.t.sol` |
-| Oracle | `validateDeviceConfigPayload` (unitário); integração: proposta não aprovada nunca chega ao dispositivo, configuração servida, tx só na mudança, build não registrado, alvo revogado, versão acima de 32 bits, certificado desconhecido, resposta antes da confirmação (automine desligado), leitura com chain ociosa |
+| Contrato | `test_SetMeterReportInterval*`, `testFuzz_SetMeterReportInterval…`, `test_ReportRunningFirmware*`, `test_DivergentRunningFirmwareBlocksReadingsUntilMatchingReport`, `test_RunningFirmwareHash*`, `test_RegisterFirmwareStoresDescription…`, `test_DirectChangesRequireConsent…`, `test_CustomerApproves/Rejects…`, `test_SecurityUpdateCannotBeRefused…`, `test_ProposalRulesAndRevalidation…`, `test_ReportIntervalProposal…` em `contracts/test/EnergyRegistry.t.sol`; `test_SeedLeavesUpdatesWaitingForCustomers` em `DemoScenario.t.sol` |
+| Oracle | `validateDeviceConfigPayload` (unitário, inclusive `runningFirmwareSha256`); integração: hash divergente → leitura 422 e relato que confere libera, hash ausente = não informado, proposta não aprovada nunca chega ao dispositivo, configuração servida, tx só na mudança, build não registrado, alvo revogado, versão acima de 32 bits, certificado desconhecido, resposta antes da confirmação (automine desligado), leitura com chain ociosa |
 | OTA | download por versão, versão inexistente, caminhos não numéricos/traversal, `encode_version` |
 | Firmware | `encodeVersion`, `shouldInstallFirmware` (inclusive versão com falha), mudança de intervalo sem reboot, limites, checkpoint antes de reboot planejado (`pio test -e native`) |
 | Distributor | `meters/firmware.test.ts`, `pages/Firmware.test.tsx` (registro em dois passos, proposta × atribuição direta, aviso de segurança, aplicar após prazo, histórico); integração Anvil: atribuição direta recusada com cliente, proposta, aprovação pela carteira do cliente, cancelamento e histórico |

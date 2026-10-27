@@ -8,6 +8,8 @@
 #include <WiFiClientSecure.h>
 #include <mbedtls/sha256.h>
 #include <esp_ota_ops.h>
+#include <esp_image_format.h>
+#include <esp_partition.h>
 #include <time.h>
 
 // Hook do core Arduino: mantém uma imagem nova em PENDING_VERIFY até o próprio firmware confirmá-la (ver main.cpp).
@@ -153,6 +155,35 @@ bool downloadAndInstall(uint32_t version, const char *path, const String &expect
     return true;
 }
 
+// image_len cobre cabeçalho, segmentos, checksum e o SHA-256 anexado pelo esptool: exatamente o firmware.bin.
+bool computeRunningImageSha256(String &hex) {
+    const esp_partition_t *running = esp_ota_get_running_partition();
+    if (running == nullptr) return false;
+    const esp_partition_pos_t position = {running->address, running->size};
+    esp_image_metadata_t metadata = {};
+    if (esp_image_get_metadata(&position, &metadata) != ESP_OK || metadata.image_len == 0 || metadata.image_len > running->size) {
+        return false;
+    }
+    mbedtls_sha256_context hash;
+    mbedtls_sha256_init(&hash);
+    mbedtls_sha256_starts(&hash, 0);
+    uint8_t buffer[1024];
+    bool ok = true;
+    for (uint32_t offset = 0; offset < metadata.image_len; offset += sizeof(buffer)) {
+        const size_t length = min(static_cast<size_t>(metadata.image_len - offset), sizeof(buffer));
+        if (esp_partition_read(running, offset, buffer, length) != ESP_OK) {
+            ok = false;
+            break;
+        }
+        mbedtls_sha256_update(&hash, buffer, length);
+    }
+    uint8_t digest[32];
+    mbedtls_sha256_finish(&hash, digest);
+    mbedtls_sha256_free(&hash);
+    if (ok) hex = toHex(digest, sizeof(digest));
+    return ok;
+}
+
 bool runningImagePendingVerify() {
     esp_ota_img_states_t state;
     return esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK
@@ -280,4 +311,15 @@ bool installFirmware(uint32_t version, const char *expectedSha256Hex) {
     delay(200);
     ESP.restart();
     return true;
+}
+
+const char *runningImageSha256Hex() {
+    static String cached;
+    static bool attempted = false;
+    if (!attempted) {
+        attempted = true;
+        if (computeRunningImageSha256(cached)) Serial.printf("[OTA] Running image SHA-256: %s\n", cached.c_str());
+        else Serial.println("[OTA] Running image SHA-256 unavailable");
+    }
+    return cached.c_str();
 }

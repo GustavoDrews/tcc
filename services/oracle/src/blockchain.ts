@@ -447,16 +447,21 @@ export async function getDeviceConfig(blockchain: Blockchain, meter: MeterState)
 }
 
 /**
- * Registra on-chain a versão de firmware declarada pelo dispositivo, só quando difere da última registrada,
- * para que a consulta periódica de configuração não gere uma transação por requisição.
+ * Registra on-chain a versão e o SHA-256 da imagem declarados pelo dispositivo, só quando algum difere do último
+ * registro, para que a consulta periódica de configuração não gere uma transação por requisição. O contrato compara
+ * o hash com o registrado para a versão e bloqueia leituras em divergência.
  */
 export async function syncRunningFirmware(
     blockchain: Blockchain,
     meterId: bigint,
     version: bigint,
+    imageHash: Hex,
 ): Promise<"unchanged" | "recorded" | "rejected"> {
-    const recorded = await readContract<bigint>(blockchain, "runningFirmwareVersion", [meterId]);
-    if (recorded === version) return "unchanged";
+    const [recordedVersion, recordedHash] = await Promise.all([
+        readContract<bigint>(blockchain, "runningFirmwareVersion", [meterId]),
+        readContract<Hex>(blockchain, "runningFirmwareHash", [meterId]),
+    ]);
+    if (recordedVersion === version && recordedHash.toLowerCase() === imageHash.toLowerCase()) return "unchanged";
     let transactionHash: Hash;
     try {
         const { request } = await blockchain.walletClient.simulateContract({
@@ -464,7 +469,7 @@ export async function syncRunningFirmware(
             abi: energyRegistryAbi,
             functionName: "reportRunningFirmware",
             account: blockchain.account,
-            args: [meterId, version],
+            args: [meterId, version, imageHash],
         });
         transactionHash = await blockchain.walletClient.writeContract(request);
     } catch (error) {

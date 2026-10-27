@@ -133,9 +133,18 @@ describe("Cadastro com firmware contra EnergyRegistry real (Anvil)", () => {
     expect(view.runningFirmwareVersion).toBe(0n);
 
     // Simula o Oracle (o helper de deploy autoriza o owner como Oracle) informando a versão: o snapshot da UI passa a mostrá-la.
-    await chain.ownerWrite("reportRunningFirmware", [meterId, 10100n]);
+    await chain.ownerWrite("reportRunningFirmware", [meterId, 10100n, `0x${"d4".repeat(32)}`]);
     const updated = (await loadRegistrySnapshot(publicClient, chain.config)).meters.find((entry) => entry.meter.id === meterId)!;
     expect(updated.runningFirmwareVersion).toBe(10100n);
+    expect(updated).toMatchObject({ runningFirmwareHash: `0x${"d4".repeat(32)}`, runningFirmwareDivergent: false });
+
+    // Código diferente do publicado: o contrato marca a divergência e o status da UI passa a bloquear leituras.
+    await chain.ownerWrite("reportRunningFirmware", [meterId, 10100n, `0x${"e5".repeat(32)}`]);
+    const divergent = (await loadRegistrySnapshot(publicClient, chain.config)).meters.find((entry) => entry.meter.id === meterId)!;
+    expect(divergent.runningFirmwareDivergent).toBe(true);
+    expect(meterStatus(divergent).issues).toContain("running-firmware-divergent");
+    const history = await loadMeterHistory(publicClient, chain.config, meterId);
+    expect(history.filter((event) => event.kind === "running-reported").map((event) => event.codeMatches)).toEqual([false, true]);
 
     await expect(write({ functionName: "setMeterReportInterval", args: [meterId, 30n] }))
       .rejects.toSatisfy((error) => classifyFailure(error).errorName === "ReportIntervalInvalid");

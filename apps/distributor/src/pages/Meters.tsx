@@ -238,6 +238,12 @@ function MeterDetail({
           { label: "Chave de assinatura", value: /^0x0+$/.test(meter.publicKey) ? "Não ativada" : formatBytes32(meter.publicKey), mono: true },
           { label: "Versão vigente", value: view.firmware ? `${formatFirmwareVersion(view.firmware.version)} · ${view.firmware.authorized ? "liberada" : "suspensa"}` : "Não definida" },
           { label: "Versão em execução", value: view.runningFirmwareVersion ? formatFirmwareVersion(view.runningFirmwareVersion) : "Ainda não informada" },
+          {
+            label: "Código em execução",
+            value: /^0x0+$/.test(view.runningFirmwareHash)
+              ? "Não informado pelo medidor"
+              : <><code title={view.runningFirmwareHash}>{formatBytes32(view.runningFirmwareHash)}</code> <Badge tone={view.runningFirmwareDivergent ? "danger" : "success"}>{view.runningFirmwareDivergent ? "diferente do publicado" : "confere com o publicado"}</Badge></>
+          },
           { label: "Registrado em", value: formatDate(meter.registeredAt) },
           { label: "Nº da última leitura", value: meter.lastSequence.toString() },
           { label: "Contador acumulado", value: formatKwh(meter.lastEnergyWh) },
