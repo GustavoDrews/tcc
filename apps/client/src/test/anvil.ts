@@ -79,7 +79,7 @@ export interface DeployedRegistry {
   publicClient: ReturnType<typeof createPublicClient>;
   // Escrita direta como owner, sem a camada da UI (monta o cenário de teste).
   ownerWrite: (functionName: string, args: readonly unknown[]) => Promise<Hash>;
-  recordReading: (meterId: bigint, timestamp: bigint, energyWh: bigint, sequence: bigint) => Promise<void>;
+  recordReading: (meterId: bigint, timestamp: bigint, energyWh: bigint, sequence: bigint) => Promise<Hash>;
   registerMeter: (deviceId: string, options?: { firmware?: bigint; customer?: Address }) => Promise<bigint>;
   blockTimestamp: () => Promise<bigint>;
 }
@@ -118,7 +118,7 @@ export async function deployRegistry(): Promise<DeployedRegistry> {
     recordReading: async (meterId, timestamp, energyWh, sequence) => {
       const values = [meterId, timestamp, 220000n, 1000n, 220000n, energyWh, 950, sequence, false] as const;
       const dataHash = await read("computeDataHash", values) as Hex;
-      await ownerWrite("recordReading", [...values, dataHash]);
+      return ownerWrite("recordReading", [...values, dataHash]);
     },
     registerMeter: async (deviceId, options = {}) => {
       const meterId = await read("nextMeterId") as bigint;

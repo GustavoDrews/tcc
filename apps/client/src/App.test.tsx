@@ -100,6 +100,18 @@ describe("rotas do portal do cliente", () => {
     expect(registry.loadCustomerContext).toHaveBeenCalledTimes(1);
   });
 
+  it("menu Registros abre /registros sem recarregar os dados", async () => {
+    const user = userEvent.setup();
+    installWallet(A);
+    registry.loadCustomerContext.mockResolvedValue(context(A));
+    render(<App />);
+    await user.click(await screen.findByRole("link", { name: "Registros" }));
+    expect(window.location.pathname).toBe("/registros");
+    expect(screen.getByRole("heading", { name: "Registros" })).toBeTruthy();
+    expect(screen.getByText("Nenhum medidor associado a esta carteira")).toBeTruthy();
+    expect(registry.loadCustomerContext).toHaveBeenCalledTimes(1);
+  });
+
   it("caminho desconhecido mostra página não encontrada com volta ao início", async () => {
     const user = userEvent.setup();
     window.history.replaceState(null, "", "/nao-existe");
