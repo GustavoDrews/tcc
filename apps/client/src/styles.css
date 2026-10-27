@@ -184,6 +184,8 @@
   .wallet-chip { gap: 6px; padding: 6px 10px; }
   .topnav-item { font-size: 10px; padding: 6px 1px; }
 }
+/* Leituras recentes: abaixo de 360 px a data quebra em duas linhas para a tabela caber sem rolagem lateral. */
+@media (max-width: 359px) { .ui-table td.ui-nowrap { white-space: normal; } }
 @media (max-width: 560px) {
   .statement-total, .statement-grid, .statement-qr { grid-template-columns: 1fr; }
   .statement-total > div { border-bottom: 1px solid var(--line); border-right: 0; }

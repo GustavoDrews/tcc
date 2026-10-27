@@ -8,7 +8,7 @@ describe("firmware", () => {
   });
 
   it("formata o intervalo de envio em linguagem de usuário", () => {
-    expect(formatReportInterval(0n)).toContain("Padrão do medidor");
+    expect(formatReportInterval(0n)).toBe("A cada 24 h (padrão)");
     expect(formatReportInterval(86_400n)).toBe("A cada 24 h");
     expect(formatReportInterval(2n * 86_400n)).toBe("A cada 2 dias");
     expect(formatReportInterval(43_200n)).toBe("A cada 12 h");

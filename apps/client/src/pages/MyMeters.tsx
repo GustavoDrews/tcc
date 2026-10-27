@@ -44,7 +44,7 @@ export function MyMeters({ meters }: { meters: CustomerMeterView[] }) {
                     <tbody>
                       {readings.slice().reverse().slice(0, 10).map((reading) => (
                         <tr key={reading.sequence.toString()}>
-                          <td>{formatDate(reading.timestamp)}</td>
+                          <td className="ui-nowrap">{formatDate(reading.timestamp)}</td>
                           <td><code title={reading.dataHash}>{formatBytes32(reading.dataHash)}</code></td>
                         </tr>
                       ))}
@@ -62,7 +62,7 @@ export function MyMeters({ meters }: { meters: CustomerMeterView[] }) {
                     <tbody>
                       {readings.slice().reverse().slice(0, 10).map((reading) => (
                         <tr key={reading.sequence.toString()}>
-                          <td>{formatDate(reading.timestamp)}</td>
+                          <td className="ui-nowrap">{formatDate(reading.timestamp)}</td>
                           <td className="ui-align-end">{formatKwh(reading.energyWh)}</td>
                           <td className="ui-align-end ui-col-low">{formatMilli(reading.activePowerMw, "W")}</td>
                           <td className="ui-align-end ui-col-low">{formatMilli(reading.voltageMv, "V")}</td>

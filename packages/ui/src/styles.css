@@ -357,7 +357,7 @@ code, .ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
   font-weight: 700; background: var(--emerald-100); border-color: var(--mint-300); color: var(--forest-800); }
 
 /* Lista chave/valor */
-.ui-kv { display: grid; gap: 12px 20px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); margin: 0; }
+.ui-kv { display: grid; gap: 12px 20px; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); margin: 0; }
 .ui-kv div { min-width: 0; }
 .ui-kv dt { color: var(--muted); font-size: 12px; font-weight: 500; margin-bottom: 2px; }
 .ui-kv dd { font-variant-numeric: tabular-nums; font-weight: 550; margin: 0; overflow-wrap: anywhere; }
@@ -450,16 +450,16 @@ code, .ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
-  padding: 9px 14px;
+  padding: 9px 12px;
   text-align: left;
   white-space: nowrap;
 }
-.ui-table td { border-bottom: 1px solid var(--gray-100); padding: 11px 14px; vertical-align: middle; }
+.ui-table td { border-bottom: 1px solid var(--gray-100); padding: 11px 12px; vertical-align: middle; }
 .ui-table tbody tr:last-child td { border-bottom: 0; }
 .ui-table-compact td, .ui-table-compact th { padding: 6px 10px; }
 .ui-align-end { text-align: right !important; }
-/* Números e unidades não quebram dentro da célula; a tabela rola dentro do próprio quadro. */
-.ui-table td.ui-align-end { white-space: nowrap; }
+/* Números, unidades e textos curtos (datas, intervalos) não quebram dentro da célula; a tabela rola dentro do próprio quadro. */
+.ui-table td.ui-align-end, .ui-table td.ui-nowrap, .ui-table td > .ui-muted:only-child { white-space: nowrap; }
 .ui-col-select { width: 40px; }
 .ui-col-select input { accent-color: var(--accent); height: 16px; width: 16px; }
 .ui-sort-button {
@@ -555,9 +555,9 @@ code, .ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
   .ui-table-responsive tr { border-bottom: 1px solid var(--line); padding: 12px 16px; }
   .ui-table-responsive tbody tr:last-child { border-bottom: 0; }
   /* Grade: rótulo na coluna 1; tudo o que a célula contém (valor, R$, badge, ações) empilha à direita. */
-  .ui-table-responsive td, .ui-table-responsive td.ui-col-low {
+  .ui-table-responsive td, .ui-table-responsive td.ui-col-low, .ui-table-responsive td.ui-nowrap {
     align-items: center; border: 0; column-gap: 12px; display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr);
-    justify-items: end; min-height: 32px; padding: 4px 0; text-align: right;
+    justify-items: end; min-height: 32px; padding: 4px 0; text-align: right; white-space: normal;
   }
   .ui-table-responsive td > * { grid-column: 2; }
   .ui-table-responsive td::before {
@@ -569,7 +569,7 @@ code, .ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
   .ui-table-responsive td.ui-table-empty { display: block; }
   .ui-table-responsive td.ui-table-empty::before { content: none; }
   .ui-table-responsive .ui-align-end { text-align: right !important; }
-  .ui-table-responsive td > * { min-width: 0; }
+  .ui-table-responsive td > * { min-width: 0; white-space: normal; }
   .ui-table-responsive .ui-row-clickable:hover td { background: transparent; }
 
   /* Barra de tabela: busca e filtros ocupam a largura, sem rolagem horizontal. */
