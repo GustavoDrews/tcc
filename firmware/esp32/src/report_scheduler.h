@@ -10,7 +10,7 @@ namespace ReportTiming {
 bool elapsedMs(uint32_t nowMs, uint32_t lastAtMs, uint32_t intervalMs);
 // Período pelo relógio de parede (epoch NTP). O primeiro envio (lastAtEpoch == 0) é imediato; relógio que voltou não dispara.
 bool periodDue(uint64_t nowEpoch, uint64_t lastAtEpoch, uint64_t intervalSeconds);
-// Uma notificação de tamper só é nova na primeira vez; depois disso o flag on-chain fica travado para sempre.
+// Uma notificação de tamper só é nova na primeira vez; depois disso o flag on-chain fica travado até a distribuidora regularizar.
 bool isTamperRisingEdge(bool localTamper, bool tamperPending, bool tamperConfirmed);
 // Mesmos limites de EnergyRegistry.setMeterReportInterval; 0 ou qualquer valor fora deles mantém o padrão compilado.
 constexpr uint64_t minRemoteIntervalSeconds = 60;
@@ -83,6 +83,8 @@ public:
     uint64_t energyWhToReport() const;
     uint64_t persistedEnergyMilliWh() const;
     bool tamperToReport(bool localTamper) const;
+    // Latch liberado on-chain (clearTamper após vistoria): esquece o tamper já confirmado. Retorna true se limpou.
+    bool clearConfirmedTamper();
     bool hasPendingPayload() const;
     const ReportState &state() const;
 

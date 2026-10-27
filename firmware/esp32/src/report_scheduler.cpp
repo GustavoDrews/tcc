@@ -111,6 +111,14 @@ bool ReportScheduler::tamperToReport(bool localTamper) const {
     return localTamper || state_.tamperPending || state_.tamperConfirmed;
 }
 
+bool ReportScheduler::clearConfirmedTamper() {
+    // Uma notificação ainda não entregue não é apagada: ela registra uma violação nova.
+    if (!state_.tamperConfirmed || state_.tamperPending) return false;
+    state_.tamperConfirmed = false;
+    storage_.saveTamper(false, false);
+    return true;
+}
+
 bool ReportScheduler::hasPendingPayload() const {
     return pending_;
 }

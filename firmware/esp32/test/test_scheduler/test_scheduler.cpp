@@ -391,6 +391,35 @@ void test_tamper_pending_survives_reboots_and_ambiguous_replies() {
     TEST_ASSERT_EQUAL_UINT64(baseEpoch + 86400, bench.sender.accepted.back().epoch);
 }
 
+void test_cleared_tamper_reports_normal_again_and_new_detection_latches() {
+    Bench bench;
+    bench.tick(0, true);  // primeiro envio já leva o tamper e confirma
+    TEST_ASSERT_TRUE(bench.storage.state.tamperConfirmed);
+    TEST_ASSERT_TRUE(bench.sender.accepted.back().tamper);
+
+    // Distribuidora regularizou on-chain e o sensor voltou ao normal: o próximo período sai sem tamper.
+    TEST_ASSERT_TRUE(bench.scheduler->clearConfirmedTamper());
+    TEST_ASSERT_FALSE(bench.storage.state.tamperConfirmed);
+    TEST_ASSERT_FALSE(bench.scheduler->clearConfirmedTamper());
+    for (uint64_t step = 1; step <= stepsPerDay; ++step) bench.tick(step, false);
+    TEST_ASSERT_EQUAL_UINT64(2, bench.sender.accepted.size());
+    TEST_ASSERT_FALSE(bench.sender.accepted.back().tamper);
+
+    // Nova violação: notificação imediata, travada de novo.
+    bench.tick(stepsPerDay + 1, true);
+    TEST_ASSERT_EQUAL_UINT64(3, bench.sender.accepted.size());
+    TEST_ASSERT_TRUE(bench.sender.accepted.back().tamper);
+    TEST_ASSERT_TRUE(bench.storage.state.tamperConfirmed);
+}
+
+void test_clear_keeps_undelivered_tamper_notification() {
+    Bench bench;
+    bench.tick(0, true, false);  // sem relógio: fica só pendente
+    TEST_ASSERT_TRUE(bench.storage.state.tamperPending);
+    TEST_ASSERT_FALSE(bench.scheduler->clearConfirmedTamper());
+    TEST_ASSERT_TRUE(bench.storage.state.tamperPending);
+}
+
 void test_transient_failure_resends_the_same_payload_and_rejection_backs_off() {
     Bench bench;
     bench.sender.scripted = { 502, 422 };
@@ -426,6 +455,8 @@ int main() {
     RUN_TEST(test_checkpoint_cadence_fits_the_flash_erase_budget);
     RUN_TEST(test_reboot_before_checkpoint_never_regresses_below_a_reported_value);
     RUN_TEST(test_tamper_pending_survives_reboots_and_ambiguous_replies);
+    RUN_TEST(test_cleared_tamper_reports_normal_again_and_new_detection_latches);
+    RUN_TEST(test_clear_keeps_undelivered_tamper_notification);
     RUN_TEST(test_transient_failure_resends_the_same_payload_and_rejection_backs_off);
     return UNITY_END();
 }
