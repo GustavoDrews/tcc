@@ -19,6 +19,11 @@ export interface MeterView {
   firmware: Firmware | null;
   // Versão que o dispositivo declarou estar executando (0 = ainda não informou).
   runningFirmwareVersion: bigint;
+  // SHA-256 da imagem informado pelo medidor (zero = não informado) e a decisão do contrato sobre divergência.
+  runningFirmwareHash: Hex;
+  runningFirmwareDivergent: boolean;
+  // Registro on-chain da versão em execução (código publicado), para comparação.
+  runningFirmware: Firmware | null;
   // Período de envio vigente (0 = padrão do firmware).
   reportIntervalSeconds: bigint;
   // Mudanças propostas aguardando a decisão do cliente.
@@ -109,7 +114,7 @@ export async function loadRegistrySnapshot(
   const meterIds = Array.from({ length: Number(nextMeterId - 1n) }, (_, index) => BigInt(index + 1));
   const meters = await Promise.all(
     meterIds.map(async (meterId): Promise<MeterView> => {
-      const [meterValue, customerValue, readingCount, runningValue, intervalValue, firmwareProposal, intervalProposal, customerSince, customerChange] = await Promise.all([
+      const [meterValue, customerValue, readingCount, runningValue, intervalValue, firmwareProposal, intervalProposal, customerSince, customerChange, runningHash, runningDivergent] = await Promise.all([
         publicClient.readContract({
           address: config.registryAddress,
           abi: energyRegistryAbi,
@@ -163,6 +168,18 @@ export async function loadRegistrySnapshot(
           abi: energyRegistryAbi,
           functionName: "getCustomerChange",
           args: [meterId]
+        }),
+        publicClient.readContract({
+          address: config.registryAddress,
+          abi: energyRegistryAbi,
+          functionName: "runningFirmwareHash",
+          args: [meterId]
+        }),
+        publicClient.readContract({
+          address: config.registryAddress,
+          abi: energyRegistryAbi,
+          functionName: "isRunningFirmwareDivergent",
+          args: [meterId]
         })
       ]);
       const meter = meterValue as Meter;
@@ -194,6 +211,16 @@ export async function loadRegistrySnapshot(
         firmware = firmwareValue as Firmware;
       }
 
+      const runningVersion = runningValue as bigint;
+      const runningFirmware = runningVersion > 0n
+        ? await publicClient.readContract({
+          address: config.registryAddress,
+          abi: energyRegistryAbi,
+          functionName: "getFirmware",
+          args: [runningVersion]
+        }) as Firmware
+        : null;
+
       return {
         meter,
         customer: customerAddress === "0x0000000000000000000000000000000000000000"
@@ -201,7 +228,10 @@ export async function loadRegistrySnapshot(
           : customerAddress,
         readings,
         firmware,
-        runningFirmwareVersion: runningValue as bigint,
+        runningFirmwareVersion: runningVersion,
+        runningFirmwareHash: runningHash as Hex,
+        runningFirmwareDivergent: runningDivergent as boolean,
+        runningFirmware,
         reportIntervalSeconds: intervalValue as bigint,
         firmwareProposal: firmwareProposal as FirmwareProposal,
         intervalProposal: intervalProposal as IntervalProposal,
@@ -370,6 +400,8 @@ export interface MeterEvent {
   // Versão de firmware ou intervalo (s), conforme o tipo; enforceableAt nas propostas de segurança.
   value: bigint;
   enforceableAt?: bigint;
+  // Só em running-reported: resultado da comparação feita pelo contrato; ausente quando o código não foi informado.
+  codeMatches?: boolean;
 }
 
 const eventKinds: Record<string, { kind: MeterEventKind; value: "version" | "intervalSeconds" }> = {
@@ -402,14 +434,16 @@ export async function loadMeterHistory(publicClient: PublicClient, config: Block
   return relevant
     .map((log) => {
       const spec = eventKinds[log.eventName as string];
-      const args = log.args as Record<string, bigint | undefined>;
+      const args = log.args as Record<string, bigint | undefined> & { imageHash?: Hex; matchesRegistered?: boolean };
+      const codeInformed = args.imageHash !== undefined && !/^0x0+$/.test(args.imageHash);
       return {
         kind: spec.kind,
         blockNumber: log.blockNumber,
         timestamp: blocks.get(log.blockNumber) ?? 0n,
         hash: log.transactionHash,
         value: args[spec.value] ?? 0n,
-        ...(args.enforceableAt ? { enforceableAt: args.enforceableAt } : {})
+        ...(args.enforceableAt ? { enforceableAt: args.enforceableAt } : {}),
+        ...(codeInformed ? { codeMatches: args.matchesRegistered === true } : {})
       };
     })
     .reverse();

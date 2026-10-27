@@ -51,6 +51,15 @@ describe("meterStatus", () => {
     expect(statusSummary(meterStatus(meterView({ id: 1n, active: false }))).label).toBe("Inativo");
   });
 
+  it("código em execução divergente bloqueia leituras e tem resumo próprio", () => {
+    const status = meterStatus(meterView({ id: 1n, runningFirmwareVersion: 1n, runningFirmwareHash: `0x${"cd".repeat(32)}`, runningFirmwareDivergent: true }));
+    expect(status.issues).toEqual(["running-firmware-divergent"]);
+    expect(status.operational).toBe(false);
+    expect(statusSummary(status)).toEqual({ label: "Software divergente", tone: "danger" });
+    // Violação continua tendo prioridade no resumo.
+    expect(statusSummary(meterStatus(meterView({ id: 1n, tamper: true, runningFirmwareDivergent: true }))).label).toBe("Violação detectada");
+  });
+
   it("sem cliente continua operacional, mas não faturável", () => {
     const status = meterStatus(meterView({ id: 1n, customer: null }));
     expect(status.operational).toBe(true);

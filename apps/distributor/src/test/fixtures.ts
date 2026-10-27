@@ -1,5 +1,5 @@
 import type { Bill, EnergyReading, Firmware, CustomerChange, FirmwareProposal, IntervalProposal, Meter } from "@tcc/types/src/index";
-import { BaseError, ContractFunctionRevertedError, encodeAbiParameters, encodeErrorResult, encodeEventTopics, stringToHex, type Address, type Hash, type TransactionReceipt } from "viem";
+import { BaseError, ContractFunctionRevertedError, encodeAbiParameters, encodeErrorResult, encodeEventTopics, stringToHex, type Address, type Hash, type Hex, type TransactionReceipt } from "viem";
 import { energyRegistryAbi } from "../blockchain/clients";
 import type { MeterView } from "../blockchain/registry";
 
@@ -35,6 +35,8 @@ export function meterView(options: {
   active?: boolean;
   tamper?: boolean;
   runningFirmwareVersion?: bigint;
+  runningFirmwareHash?: Hex;
+  runningFirmwareDivergent?: boolean;
   reportIntervalSeconds?: bigint;
   firmwareProposal?: Partial<FirmwareProposal>;
   intervalProposal?: Partial<IntervalProposal>;
@@ -61,6 +63,9 @@ export function meterView(options: {
     readings: (options.energies ?? []).map((energy, index) => reading(index, energy)),
     firmware: fw,
     runningFirmwareVersion: options.runningFirmwareVersion ?? 0n,
+    runningFirmwareHash: options.runningFirmwareHash ?? ZERO,
+    runningFirmwareDivergent: options.runningFirmwareDivergent ?? false,
+    runningFirmware: options.runningFirmwareVersion ? firmware(options.runningFirmwareVersion) : null,
     reportIntervalSeconds: options.reportIntervalSeconds ?? 0n,
     firmwareProposal: { version: 0n, proposedAt: 0n, enforceableAt: 0n, ...options.firmwareProposal },
     intervalProposal: { intervalSeconds: 0n, proposedAt: 0n, exists: false, ...options.intervalProposal },

@@ -49,7 +49,8 @@ const snapshot: RegistrySnapshot = {
 };
 const history: MeterEvent[] = [
   { kind: "firmware-rejected", blockNumber: 3n, timestamp: NOW - 100n, hash: HASH(1), value: 10100n },
-  { kind: "running-reported", blockNumber: 2n, timestamp: NOW - 200n, hash: HASH(2), value: 10000n }
+  { kind: "running-reported", blockNumber: 2n, timestamp: NOW - 200n, hash: HASH(2), value: 10000n, codeMatches: false },
+  { kind: "running-reported", blockNumber: 1n, timestamp: NOW - 300n, hash: HASH(3), value: 10000n }
 ];
 
 function renderPage(disabled = false) {
@@ -124,7 +125,8 @@ describe("Firmware (distribuidora)", () => {
     await user.click(screen.getAllByRole("button", { name: "Gerenciar" })[0]);
     const dialog = screen.getByRole("dialog");
     await waitFor(() => expect(within(dialog).getByText("Cliente recusou a versão v1.1.0")).toBeTruthy());
-    expect(within(dialog).getByText("Medidor informou estar executando v1.0.0")).toBeTruthy();
+    expect(within(dialog).getByText("Medidor informou estar executando v1.0.0 (código diferente do publicado: leituras recusadas)")).toBeTruthy();
+    expect(within(dialog).getByText("Medidor informou estar executando v1.0.0 (código não informado)")).toBeTruthy();
 
     await user.selectOptions(within(dialog).getByLabelText(/^Versão/), "10100");
     expect(within(dialog).getByText("Notas da versão 10100")).toBeTruthy();
