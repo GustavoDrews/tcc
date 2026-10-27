@@ -184,6 +184,18 @@ contract EnergyRegistryTest is Test {
         assertEq(registry.getReadingCount(meterId), 1);
     }
 
+    /// @dev Vetor fixo compartilhado com o dApp Client (`apps/client/src/records/records.test.ts`), que recalcula
+    ///      o dataHash no navegador; energyWh acima de 2^53 garante que o frontend não perde precisão.
+    function test_ComputeDataHashKnownVector() public view {
+        bytes32 expected = 0x07ffa610627b514ce7ac952957cbfbf44b4ae7be466bf80c1d51ebd3d448e5ad;
+        assertEq(
+            registry.computeDataHash(7, 1767225600, 220400, 2310, 498200, 9007199254740993, 979, 42, true), expected
+        );
+        assertTrue(
+            registry.computeDataHash(7, 1767225600, 220400, 2310, 498200, 9007199254740993, 979, 42, false) != expected
+        );
+    }
+
     function test_ReplayAndHashMismatchAreRejected() public {
         uint256 timestamp = block.timestamp;
         bytes32 dataHash = registry.computeDataHash(meterId, timestamp, 220000, 1000, 220000000, 10, 1000, 1, false);
