@@ -119,14 +119,16 @@ constexpr char oraclePath[] = "/readings";
 constexpr char deviceConfigPath[] = "/device-config";
 constexpr char enrollmentPath[] = "/enrollment";
 
-constexpr FirmwareMode firmwareMode = FirmwareMode::SIMULATION;
-constexpr bool calibrationValid = false;
+constexpr FirmwareMode firmwareMode = FirmwareMode::REAL;
+constexpr bool calibrationValid = true;
 constexpr uint8_t voltageAdcPin = 35;
 constexpr uint8_t currentAdcPin = 34;
 constexpr uint32_t sensorSampleRateHz = 4000;
 constexpr uint32_t sensorSampleCount = 4000;
-constexpr double voltageCalibrationFactor = 1.0;
-constexpr double currentCalibrationFactor = 1.0;
+// Calibração de bancada (2026-10-27): V_ref = 222 V (multímetro ACV); I_ref = nominal da lâmpada incandescente
+// de 40 W. Método e logs em README.md e calibracao/.
+constexpr double voltageCalibrationFactor = 0.551036;
+constexpr double currentCalibrationFactor = 0.00063108;
 constexpr CalibrationConfig calibration = {
 	voltageCalibrationFactor,
 	currentCalibrationFactor,

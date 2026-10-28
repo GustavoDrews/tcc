@@ -6,7 +6,7 @@ Revisão estática e documental feita em 2026-10-20 sobre a `v0.20.0`. Este docu
 
 | Protegido hoje | Pendente (roadmap) |
 |---|---|
-| mTLS (P-256) + assinatura Ed25519 por leitura | Calibração dos sensores (modo `REAL` bloqueado) |
+| mTLS (P-256) + assinatura Ed25519 por leitura | Calibração metrológica (hoje só de bancada) |
 | Anti-replay (`sequence` persistente e estritamente crescente, imposta on-chain) | Sensor físico de tamper |
 | Vínculo on-chain `deviceId` ↔ `meterId` ↔ chave pública; o URI SAN do certificado precisa coincidir | Secure Boot ativo (hoje só preparado) e Flash Encryption |
 | Enrollment com token de uso único (só o hash é gravado) + prova de posse + CSR | OTA assinado (binário sem assinatura; hash entregue via Oracle) e anti-rollback em eFuse |
@@ -163,6 +163,10 @@ No mesmo dia, Client, Distributor e RPC passaram a sair pelo Caddy com registros
 Em 2026-10-23 (verificado por SSH e RPC público):
 - **Deploy:** os deploys de #22 e #23 falharam porque o túnel Cloudflare foi apagado no dashboard (`Unauthorized: Tunnel not found`) e o `cloudflared` unhealthy fazia o `up --wait` abortar antes da recarga do Caddyfile e dos smoke tests. Os contêineres novos tinham subido. O #24 tornou o `cloudflared` opcional (profile `tunnel`), e o `Deploy VPS` de `1a4c6c4` passou.
 - **Chain:** contrato `0x9343…f749` com o bytecode atual (17.186 bytes), só os medidores 1 a 3 do Seed (`nextMeterId = 4`). **O ESP32-001 continua sem recadastro**, então nenhum dispositivo real envia leituras à VPS.
+
+Em 2026-10-27 (verificado por SSH e RPC público), com autorização do autor:
+- **Chain:** contrato `0x9343…f749`, só os medidores 1 a 3 do Seed. A chain não foi recriada.
+- **ESP32-001:** flash apagada e regravada com o firmware `1.3.0` em `REAL` (calibração de bancada). Na chain, com a conta owner (#0) do Anvil via `cast send --unlocked` dentro do contêiner: `registerFirmware(10300, 0x415b…4dd8, 1, …)`, `authorizeFirmware`, `registerMeter` (`ESP32-001` → medidor 4) e `setMeterFirmware(4, 10300)`. Binário copiado para `services/ota/firmware/10300.bin`. Enrollment com token novo; CSR assinado com uma cópia temporária da Client CA (volume `tcc_client-ca` montado só leitura). Verificado: leituras `sequence` 1 a 4 aceitas (~221 V, 0,180 A, ~39 W), `isRunningFirmwareDivergent(4) = false`. O intervalo de envio ficou em 60 s durante o teste e voltou ao padrão (24 h).
 
 **Pendente de implantação:** o cancelamento de cobrança (`cancelBill`, SC-5 parcial da auditoria integral) muda a ABI (função, evento, erros e o campo `Bill.cancelled`). Pela regra do `vps-decide.sh`, um merge não reimplanta o contrato: até uma migração deliberada com `vps-up.sh --fresh` (autorizada pelo autor, com backup como em 2026-10-22), os dApps novos na VPS não decodificam o `getBill` do contrato antigo e a página de cobranças falha. Oracle e firmware não usam as funções de cobrança.
 

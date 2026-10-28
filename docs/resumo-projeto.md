@@ -64,7 +64,7 @@ A ESP32 **nunca** é ligada direto na rede: os módulos entregam um sinal pequen
 5. **Energia:** `EnergyAccumulator` soma `P · Δt` a cada ciclo, formando um contador acumulado em Wh.
 6. **Clipping:** se as amostras chegarem a menos de 50 contagens de 0 ou 4095, há aviso (sinal saturado).
 
-**Bruto × calibrado.** Os valores do ADC são "contagens", não volts ou ampères. Eles ficam em `RawMeasurement`. Só `convertRawMeasurement` aplica os fatores de calibração (`voltageFactor`, `currentFactor`) e gera a `Measurement` oficial. Hoje os fatores ainda são `1.0` e `calibrationValid = false`, então o modo `REAL` **não envia** nada. Em bancada, os sensores já responderam corretamente a uma luminária (corrente bruta de ≈ 21 para ≈ 190 contagens, FP ≈ 0,97), mas falta calibrar com instrumento de referência.
+**Bruto × calibrado.** Os valores do ADC são "contagens", não volts ou ampères. Eles ficam em `RawMeasurement`. Só `convertRawMeasurement` aplica os fatores de calibração (`voltageFactor`, `currentFactor`) e gera a `Measurement` oficial. Os fatores vêm de uma calibração de bancada (2026-10-27): tensão contra um multímetro (222 V) e corrente contra uma lâmpada incandescente de 40 W. O medidor mede ~39 W para a lâmpada (−2,6 %) e envia leituras `REAL`. Não é calibração metrológica: um único ponto de carga, referência de corrente nominal e sem correção de fase.
 
 ### Modos do firmware (`Config::firmwareMode`)
 
@@ -72,7 +72,7 @@ A ESP32 **nunca** é ligada direto na rede: os módulos entregam um sinal pequen
 |---|---|---|---|
 | `SENSOR_TEST` | Sim | **Nunca** | Diagnóstico serial para calibração. |
 | `SIMULATION` (atual) | Não | Sim | Exercita o protocolo completo com carga fixa (220 V, 1 A, 220 W, FP 1,0); a energia cumulativa cresce 220 Wh por hora de tempo real. |
-| `REAL` | Sim | Só se `calibrationValid = true` | Operação real (hoje bloqueado). |
+| `REAL` | Sim | Só se `calibrationValid = true` | Operação real (modo atual, calibração de bancada). |
 
 ## 4. O que a ESP32 envia
 
@@ -185,7 +185,7 @@ Com uma leitura por período, cada entrada do histórico on-chain é um snapshot
 
 | Protegido hoje | Ainda não protegido (roadmap) |
 |---|---|
-| Canal cifrado e autenticação mútua (mTLS) | Calibração dos sensores (modo `REAL` bloqueado) |
+| Canal cifrado e autenticação mútua (mTLS) | Calibração metrológica (hoje só de bancada) |
 | Integridade e autoria de cada leitura (Ed25519) | Sensor físico de tamper/lacre |
 | Replay básico (`sequence` persistente e crescente) | Extração física das chaves (NVS não é *secure element*) |
 | Vínculo on-chain `deviceId` ↔ `meterId` ↔ chave pública | **Secure Boot** (preparado, não ativo) |

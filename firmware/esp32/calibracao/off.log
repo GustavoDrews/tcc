@@ -1,0 +1,969 @@
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.315
+Current offset ADC: 861.858
+Voltage RMS raw: 402.519 ADC
+Current RMS raw: 14.760 ADC
+Voltage RMS: 402.519 ADC [RAW/PROVISIONAL]
+Current RMS: 14.760 ADC [RAW/PROVISIONAL]
+Active Power: 185.001 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 5941.142 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.031 [PROVISIONAL]
+Energy: 11.675648 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.519 V [CALIBRATED]
+Current: 14.7599 A [CALIBRATED]
+Active Power: 185.001 W [CALIBRATED]
+Voltage ADC min/max: 1307 / 2381
+Current ADC min/max: 816 / 925
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.593
+Current offset ADC: 861.087
+Voltage RMS raw: 402.590 ADC
+Current RMS raw: 15.735 ADC
+Voltage RMS: 402.590 ADC [RAW/PROVISIONAL]
+Current RMS: 15.735 ADC [RAW/PROVISIONAL]
+Active Power: 165.123 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6334.762 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.026 [PROVISIONAL]
+Energy: 11.724313 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.590 V [CALIBRATED]
+Current: 15.7350 A [CALIBRATED]
+Active Power: 165.123 W [CALIBRATED]
+Voltage ADC min/max: 1309 / 2401
+Current ADC min/max: 811 / 927
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.604
+Current offset ADC: 859.150
+Voltage RMS raw: 402.502 ADC
+Current RMS raw: 16.253 ADC
+Voltage RMS: 402.502 ADC [RAW/PROVISIONAL]
+Current RMS: 16.253 ADC [RAW/PROVISIONAL]
+Active Power: 126.128 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6541.904 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.019 [PROVISIONAL]
+Energy: 11.761486 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.502 V [CALIBRATED]
+Current: 16.2531 A [CALIBRATED]
+Active Power: 126.128 W [CALIBRATED]
+Voltage ADC min/max: 1306 / 2388
+Current ADC min/max: 810 / 927
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1909.453
+Current offset ADC: 858.065
+Voltage RMS raw: 402.627 ADC
+Current RMS raw: 17.290 ADC
+Voltage RMS: 402.627 ADC [RAW/PROVISIONAL]
+Current RMS: 17.290 ADC [RAW/PROVISIONAL]
+Active Power: 268.856 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6961.301 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.039 [PROVISIONAL]
+Energy: 11.840798 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.627 V [CALIBRATED]
+Current: 17.2897 A [CALIBRATED]
+Active Power: 268.856 W [CALIBRATED]
+Voltage ADC min/max: 1301 / 2390
+Current ADC min/max: 809 / 930
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1909.305
+Current offset ADC: 856.284
+Voltage RMS raw: 403.182 ADC
+Current RMS raw: 17.754 ADC
+Voltage RMS: 403.182 ADC [RAW/PROVISIONAL]
+Current RMS: 17.754 ADC [RAW/PROVISIONAL]
+Active Power: 302.323 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 7158.103 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.042 [PROVISIONAL]
+Energy: 11.929900 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 403.182 V [CALIBRATED]
+Current: 17.7540 A [CALIBRATED]
+Active Power: 302.323 W [CALIBRATED]
+Voltage ADC min/max: 1307 / 2390
+Current ADC min/max: 801 / 915
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.986
+Current offset ADC: 854.734
+Voltage RMS raw: 402.615 ADC
+Current RMS raw: 17.707 ADC
+Voltage RMS: 402.615 ADC [RAW/PROVISIONAL]
+Current RMS: 17.707 ADC [RAW/PROVISIONAL]
+Active Power: 117.188 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 7129.278 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.016 [PROVISIONAL]
+Energy: 11.964438 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.615 V [CALIBRATED]
+Current: 17.7075 A [CALIBRATED]
+Active Power: 117.188 W [CALIBRATED]
+Voltage ADC min/max: 1317 / 2394
+Current ADC min/max: 801 / 937
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1909.109
+Current offset ADC: 853.599
+Voltage RMS raw: 402.533 ADC
+Current RMS raw: 16.961 ADC
+Voltage RMS: 402.533 ADC [RAW/PROVISIONAL]
+Current RMS: 16.961 ADC [RAW/PROVISIONAL]
+Active Power: 196.170 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6827.353 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.029 [PROVISIONAL]
+Energy: 12.022308 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.533 V [CALIBRATED]
+Current: 16.9610 A [CALIBRATED]
+Active Power: 196.170 W [CALIBRATED]
+Voltage ADC min/max: 1301 / 2389
+Current ADC min/max: 801 / 912
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1909.398
+Current offset ADC: 851.948
+Voltage RMS raw: 402.970 ADC
+Current RMS raw: 16.365 ADC
+Voltage RMS: 402.970 ADC [RAW/PROVISIONAL]
+Current RMS: 16.365 ADC [RAW/PROVISIONAL]
+Active Power: 172.865 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6594.719 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.026 [PROVISIONAL]
+Energy: 12.073255 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.970 V [CALIBRATED]
+Current: 16.3653 A [CALIBRATED]
+Active Power: 172.865 W [CALIBRATED]
+Voltage ADC min/max: 1307 / 2393
+Current ADC min/max: 791 / 914
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1909.364
+Current offset ADC: 850.435
+Voltage RMS raw: 403.158 ADC
+Current RMS raw: 17.142 ADC
+Voltage RMS: 403.158 ADC [RAW/PROVISIONAL]
+Current RMS: 17.142 ADC [RAW/PROVISIONAL]
+Active Power: 342.560 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6910.832 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.050 [PROVISIONAL]
+Energy: 12.174215 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 403.158 V [CALIBRATED]
+Current: 17.1417 A [CALIBRATED]
+Active Power: 342.560 W [CALIBRATED]
+Voltage ADC min/max: 1305 / 2384
+Current ADC min/max: 790 / 909
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.929
+Current offset ADC: 849.250
+Voltage RMS raw: 402.913 ADC
+Current RMS raw: 17.232 ADC
+Voltage RMS: 402.913 ADC [RAW/PROVISIONAL]
+Current RMS: 17.232 ADC [RAW/PROVISIONAL]
+Active Power: 305.324 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6943.092 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.044 [PROVISIONAL]
+Energy: 12.264286 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.913 V [CALIBRATED]
+Current: 17.2322 A [CALIBRATED]
+Active Power: 305.324 W [CALIBRATED]
+Voltage ADC min/max: 1315 / 2400
+Current ADC min/max: 795 / 919
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.121
+Current offset ADC: 847.354
+Voltage RMS raw: 402.977 ADC
+Current RMS raw: 16.645 ADC
+Voltage RMS: 402.977 ADC [RAW/PROVISIONAL]
+Current RMS: 16.645 ADC [RAW/PROVISIONAL]
+Active Power: 350.968 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6707.548 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.052 [PROVISIONAL]
+Energy: 12.367724 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.977 V [CALIBRATED]
+Current: 16.6450 A [CALIBRATED]
+Active Power: 350.968 W [CALIBRATED]
+Voltage ADC min/max: 1311 / 2397
+Current ADC min/max: 787 / 927
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1907.823
+Current offset ADC: 845.913
+Voltage RMS raw: 402.692 ADC
+Current RMS raw: 16.501 ADC
+Voltage RMS: 402.692 ADC [RAW/PROVISIONAL]
+Current RMS: 16.501 ADC [RAW/PROVISIONAL]
+Active Power: 346.353 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6644.737 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.052 [PROVISIONAL]
+Energy: 12.469802 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.692 V [CALIBRATED]
+Current: 16.5008 A [CALIBRATED]
+Active Power: 346.353 W [CALIBRATED]
+Voltage ADC min/max: 1307 / 2391
+Current ADC min/max: 799 / 900
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1907.782
+Current offset ADC: 844.247
+Voltage RMS raw: 402.171 ADC
+Current RMS raw: 16.539 ADC
+Voltage RMS: 402.171 ADC [RAW/PROVISIONAL]
+Current RMS: 16.539 ADC [RAW/PROVISIONAL]
+Active Power: 234.245 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6651.498 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.035 [PROVISIONAL]
+Energy: 12.538904 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.171 V [CALIBRATED]
+Current: 16.5390 A [CALIBRATED]
+Active Power: 234.245 W [CALIBRATED]
+Voltage ADC min/max: 1311 / 2392
+Current ADC min/max: 789 / 897
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.210
+Current offset ADC: 843.044
+Voltage RMS raw: 402.756 ADC
+Current RMS raw: 16.917 ADC
+Voltage RMS: 402.756 ADC [RAW/PROVISIONAL]
+Current RMS: 16.917 ADC [RAW/PROVISIONAL]
+Active Power: 456.958 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6813.420 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.067 [PROVISIONAL]
+Energy: 12.673580 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.756 V [CALIBRATED]
+Current: 16.9170 A [CALIBRATED]
+Active Power: 456.958 W [CALIBRATED]
+Voltage ADC min/max: 1306 / 2390
+Current ADC min/max: 794 / 925
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1907.685
+Current offset ADC: 842.132
+Voltage RMS raw: 402.653 ADC
+Current RMS raw: 16.671 ADC
+Voltage RMS: 402.653 ADC [RAW/PROVISIONAL]
+Current RMS: 16.671 ADC [RAW/PROVISIONAL]
+Active Power: 92.684 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6712.465 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.014 [PROVISIONAL]
+Energy: 12.700895 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.653 V [CALIBRATED]
+Current: 16.6706 A [CALIBRATED]
+Active Power: 92.684 W [CALIBRATED]
+Voltage ADC min/max: 1308 / 2390
+Current ADC min/max: 790 / 908
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.342
+Current offset ADC: 841.165
+Voltage RMS raw: 402.958 ADC
+Current RMS raw: 16.404 ADC
+Voltage RMS: 402.958 ADC [RAW/PROVISIONAL]
+Current RMS: 16.404 ADC [RAW/PROVISIONAL]
+Active Power: 232.741 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6609.998 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.035 [PROVISIONAL]
+Energy: 12.769554 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.958 V [CALIBRATED]
+Current: 16.4037 A [CALIBRATED]
+Active Power: 232.741 W [CALIBRATED]
+Voltage ADC min/max: 1312 / 2391
+Current ADC min/max: 794 / 895
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.689
+Current offset ADC: 839.744
+Voltage RMS raw: 402.858 ADC
+Current RMS raw: 16.616 ADC
+Voltage RMS: 402.858 ADC [RAW/PROVISIONAL]
+Current RMS: 16.616 ADC [RAW/PROVISIONAL]
+Active Power: 289.762 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6693.837 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.043 [PROVISIONAL]
+Energy: 12.854953 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.858 V [CALIBRATED]
+Current: 16.6159 A [CALIBRATED]
+Active Power: 289.762 W [CALIBRATED]
+Voltage ADC min/max: 1299 / 2388
+Current ADC min/max: 781 / 912
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.613
+Current offset ADC: 838.137
+Voltage RMS raw: 402.905 ADC
+Current RMS raw: 16.728 ADC
+Voltage RMS: 402.905 ADC [RAW/PROVISIONAL]
+Current RMS: 16.728 ADC [RAW/PROVISIONAL]
+Active Power: 206.042 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6739.702 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.031 [PROVISIONAL]
+Energy: 12.915678 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.905 V [CALIBRATED]
+Current: 16.7278 A [CALIBRATED]
+Active Power: 206.042 W [CALIBRATED]
+Voltage ADC min/max: 1305 / 2388
+Current ADC min/max: 785 / 900
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.835
+Current offset ADC: 837.556
+Voltage RMS raw: 403.041 ADC
+Current RMS raw: 16.279 ADC
+Voltage RMS: 403.041 ADC [RAW/PROVISIONAL]
+Current RMS: 16.279 ADC [RAW/PROVISIONAL]
+Active Power: 261.476 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6561.170 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.040 [PROVISIONAL]
+Energy: 12.992814 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 403.041 V [CALIBRATED]
+Current: 16.2792 A [CALIBRATED]
+Active Power: 261.476 W [CALIBRATED]
+Voltage ADC min/max: 1312 / 2391
+Current ADC min/max: 784 / 896
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.682
+Current offset ADC: 835.700
+Voltage RMS raw: 402.704 ADC
+Current RMS raw: 16.778 ADC
+Voltage RMS: 402.704 ADC [RAW/PROVISIONAL]
+Current RMS: 16.778 ADC [RAW/PROVISIONAL]
+Active Power: 405.917 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6756.522 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.060 [PROVISIONAL]
+Energy: 13.112446 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.704 V [CALIBRATED]
+Current: 16.7779 A [CALIBRATED]
+Active Power: 405.917 W [CALIBRATED]
+Voltage ADC min/max: 1310 / 2394
+Current ADC min/max: 776 / 901
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.359
+Current offset ADC: 834.125
+Voltage RMS raw: 402.848 ADC
+Current RMS raw: 17.105 ADC
+Voltage RMS: 402.848 ADC [RAW/PROVISIONAL]
+Current RMS: 17.105 ADC [RAW/PROVISIONAL]
+Active Power: 387.053 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6890.735 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.056 [PROVISIONAL]
+Energy: 13.226519 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.848 V [CALIBRATED]
+Current: 17.1051 A [CALIBRATED]
+Active Power: 387.053 W [CALIBRATED]
+Voltage ADC min/max: 1308 / 2388
+Current ADC min/max: 783 / 900
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1909.105
+Current offset ADC: 833.509
+Voltage RMS raw: 403.413 ADC
+Current RMS raw: 16.789 ADC
+Voltage RMS: 403.413 ADC [RAW/PROVISIONAL]
+Current RMS: 16.789 ADC [RAW/PROVISIONAL]
+Active Power: 346.931 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6772.718 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.051 [PROVISIONAL]
+Energy: 13.328768 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 403.413 V [CALIBRATED]
+Current: 16.7885 A [CALIBRATED]
+Active Power: 346.931 W [CALIBRATED]
+Voltage ADC min/max: 1307 / 2399
+Current ADC min/max: 784 / 898
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.582
+Current offset ADC: 831.956
+Voltage RMS raw: 402.925 ADC
+Current RMS raw: 15.921 ADC
+Voltage RMS: 402.925 ADC [RAW/PROVISIONAL]
+Current RMS: 15.921 ADC [RAW/PROVISIONAL]
+Active Power: 357.831 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6414.788 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.056 [PROVISIONAL]
+Energy: 13.434328 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.925 V [CALIBRATED]
+Current: 15.9205 A [CALIBRATED]
+Active Power: 357.831 W [CALIBRATED]
+Voltage ADC min/max: 1296 / 2387
+Current ADC min/max: 775 / 886
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.649
+Current offset ADC: 830.458
+Voltage RMS raw: 402.943 ADC
+Current RMS raw: 16.755 ADC
+Voltage RMS: 402.943 ADC [RAW/PROVISIONAL]
+Current RMS: 16.755 ADC [RAW/PROVISIONAL]
+Active Power: 309.279 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6751.198 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.046 [PROVISIONAL]
+Energy: 13.525479 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.943 V [CALIBRATED]
+Current: 16.7547 A [CALIBRATED]
+Active Power: 309.279 W [CALIBRATED]
+Voltage ADC min/max: 1313 / 2387
+Current ADC min/max: 774 / 911
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1909.247
+Current offset ADC: 829.217
+Voltage RMS raw: 403.088 ADC
+Current RMS raw: 16.381 ADC
+Voltage RMS: 403.088 ADC [RAW/PROVISIONAL]
+Current RMS: 16.381 ADC [RAW/PROVISIONAL]
+Active Power: 212.315 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6603.025 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.032 [PROVISIONAL]
+Energy: 13.588053 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 403.088 V [CALIBRATED]
+Current: 16.3811 A [CALIBRATED]
+Active Power: 212.315 W [CALIBRATED]
+Voltage ADC min/max: 1312 / 2388
+Current ADC min/max: 771 / 892
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.528
+Current offset ADC: 828.155
+Voltage RMS raw: 403.226 ADC
+Current RMS raw: 16.358 ADC
+Voltage RMS: 403.226 ADC [RAW/PROVISIONAL]
+Current RMS: 16.358 ADC [RAW/PROVISIONAL]
+Active Power: 233.609 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6595.839 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.035 [PROVISIONAL]
+Energy: 13.656903 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 403.226 V [CALIBRATED]
+Current: 16.3577 A [CALIBRATED]
+Active Power: 233.609 W [CALIBRATED]
+Voltage ADC min/max: 1312 / 2390
+Current ADC min/max: 775 / 891
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.553
+Current offset ADC: 827.851
+Voltage RMS raw: 403.187 ADC
+Current RMS raw: 16.422 ADC
+Voltage RMS: 403.187 ADC [RAW/PROVISIONAL]
+Current RMS: 16.422 ADC [RAW/PROVISIONAL]
+Active Power: 217.290 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6621.273 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.033 [PROVISIONAL]
+Energy: 13.721004 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 403.187 V [CALIBRATED]
+Current: 16.4223 A [CALIBRATED]
+Active Power: 217.290 W [CALIBRATED]
+Voltage ADC min/max: 1312 / 2394
+Current ADC min/max: 773 / 880
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1909.417
+Current offset ADC: 825.798
+Voltage RMS raw: 403.012 ADC
+Current RMS raw: 16.816 ADC
+Voltage RMS: 403.012 ADC [RAW/PROVISIONAL]
+Current RMS: 16.816 ADC [RAW/PROVISIONAL]
+Active Power: 410.339 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6777.237 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.061 [PROVISIONAL]
+Energy: 13.841940 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 403.012 V [CALIBRATED]
+Current: 16.8165 A [CALIBRATED]
+Active Power: 410.339 W [CALIBRATED]
+Voltage ADC min/max: 1300 / 2389
+Current ADC min/max: 770 / 909
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.642
+Current offset ADC: 824.241
+Voltage RMS raw: 403.176 ADC
+Current RMS raw: 16.509 ADC
+Voltage RMS: 403.176 ADC [RAW/PROVISIONAL]
+Current RMS: 16.509 ADC [RAW/PROVISIONAL]
+Active Power: 121.714 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6656.099 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.018 [PROVISIONAL]
+Energy: 13.877811 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 403.176 V [CALIBRATED]
+Current: 16.5092 A [CALIBRATED]
+Active Power: 121.714 W [CALIBRATED]
+Voltage ADC min/max: 1297 / 2393
+Current ADC min/max: 771 / 883
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.745
+Current offset ADC: 823.201
+Voltage RMS raw: 403.005 ADC
+Current RMS raw: 16.868 ADC
+Voltage RMS: 403.005 ADC [RAW/PROVISIONAL]
+Current RMS: 16.868 ADC [RAW/PROVISIONAL]
+Active Power: 442.066 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6797.910 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.065 [PROVISIONAL]
+Energy: 14.008098 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 403.005 V [CALIBRATED]
+Current: 16.8681 A [CALIBRATED]
+Active Power: 442.066 W [CALIBRATED]
+Voltage ADC min/max: 1310 / 2398
+Current ADC min/max: 763 / 881
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1909.088
+Current offset ADC: 822.420
+Voltage RMS raw: 402.905 ADC
+Current RMS raw: 16.823 ADC
+Voltage RMS: 402.905 ADC [RAW/PROVISIONAL]
+Current RMS: 16.823 ADC [RAW/PROVISIONAL]
+Active Power: 173.679 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6778.132 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.026 [PROVISIONAL]
+Energy: 14.059334 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.905 V [CALIBRATED]
+Current: 16.8232 A [CALIBRATED]
+Active Power: 173.679 W [CALIBRATED]
+Voltage ADC min/max: 1309 / 2391
+Current ADC min/max: 766 / 895
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.468
+Current offset ADC: 820.656
+Voltage RMS raw: 403.062 ADC
+Current RMS raw: 16.680 ADC
+Voltage RMS: 403.062 ADC [RAW/PROVISIONAL]
+Current RMS: 16.680 ADC [RAW/PROVISIONAL]
+Active Power: -115.039 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6723.254 ADC^2 [RAW/PROVISIONAL]
+Power Factor: -0.017 [PROVISIONAL]
+Energy: 14.025429 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 403.062 V [CALIBRATED]
+Current: 16.6805 A [CALIBRATED]
+Active Power: -115.039 W [CALIBRATED]
+Voltage ADC min/max: 1311 / 2395
+Current ADC min/max: 770 / 899
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.767
+Current offset ADC: 819.933
+Voltage RMS raw: 402.620 ADC
+Current RMS raw: 16.886 ADC
+Voltage RMS: 402.620 ADC [RAW/PROVISIONAL]
+Current RMS: 16.886 ADC [RAW/PROVISIONAL]
+Active Power: 188.815 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6798.700 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.028 [PROVISIONAL]
+Energy: 14.081077 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.620 V [CALIBRATED]
+Current: 16.8861 A [CALIBRATED]
+Active Power: 188.815 W [CALIBRATED]
+Voltage ADC min/max: 1311 / 2385
+Current ADC min/max: 759 / 884
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1909.133
+Current offset ADC: 817.937
+Voltage RMS raw: 402.523 ADC
+Current RMS raw: 17.155 ADC
+Voltage RMS: 402.523 ADC [RAW/PROVISIONAL]
+Current RMS: 17.155 ADC [RAW/PROVISIONAL]
+Active Power: 124.589 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6905.163 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.018 [PROVISIONAL]
+Energy: 14.117831 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.523 V [CALIBRATED]
+Current: 17.1547 A [CALIBRATED]
+Active Power: 124.589 W [CALIBRATED]
+Voltage ADC min/max: 1311 / 2394
+Current ADC min/max: 759 / 875
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.638
+Current offset ADC: 816.623
+Voltage RMS raw: 403.117 ADC
+Current RMS raw: 17.057 ADC
+Voltage RMS: 403.117 ADC [RAW/PROVISIONAL]
+Current RMS: 17.057 ADC [RAW/PROVISIONAL]
+Active Power: 249.062 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6875.868 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.036 [PROVISIONAL]
+Energy: 14.191235 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 403.117 V [CALIBRATED]
+Current: 17.0568 A [CALIBRATED]
+Active Power: 249.062 W [CALIBRATED]
+Voltage ADC min/max: 1311 / 2391
+Current ADC min/max: 753 / 898
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.501
+Current offset ADC: 815.298
+Voltage RMS raw: 402.822 ADC
+Current RMS raw: 16.600 ADC
+Voltage RMS: 402.822 ADC [RAW/PROVISIONAL]
+Current RMS: 16.600 ADC [RAW/PROVISIONAL]
+Active Power: 161.343 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6686.748 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.024 [PROVISIONAL]
+Energy: 14.238786 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.822 V [CALIBRATED]
+Current: 16.5998 A [CALIBRATED]
+Active Power: 161.343 W [CALIBRATED]
+Voltage ADC min/max: 1299 / 2385
+Current ADC min/max: 758 / 874
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1909.129
+Current offset ADC: 814.386
+Voltage RMS raw: 403.333 ADC
+Current RMS raw: 16.978 ADC
+Voltage RMS: 403.333 ADC [RAW/PROVISIONAL]
+Current RMS: 16.978 ADC [RAW/PROVISIONAL]
+Active Power: 210.873 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6847.702 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.031 [PROVISIONAL]
+Energy: 14.300935 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 403.333 V [CALIBRATED]
+Current: 16.9778 A [CALIBRATED]
+Active Power: 210.873 W [CALIBRATED]
+Voltage ADC min/max: 1295 / 2390
+Current ADC min/max: 749 / 877
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1909.026
+Current offset ADC: 813.490
+Voltage RMS raw: 403.142 ADC
+Current RMS raw: 17.057 ADC
+Voltage RMS: 403.142 ADC [RAW/PROVISIONAL]
+Current RMS: 17.057 ADC [RAW/PROVISIONAL]
+Active Power: 421.631 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6876.399 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.061 [PROVISIONAL]
+Energy: 14.425316 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 403.142 V [CALIBRATED]
+Current: 17.0570 A [CALIBRATED]
+Active Power: 421.631 W [CALIBRATED]
+Voltage ADC min/max: 1310 / 2397
+Current ADC min/max: 758 / 874
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1909.941
+Current offset ADC: 812.387
+Voltage RMS raw: 402.550 ADC
+Current RMS raw: 16.992 ADC
+Voltage RMS: 402.550 ADC [RAW/PROVISIONAL]
+Current RMS: 16.992 ADC [RAW/PROVISIONAL]
+Active Power: 296.594 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6840.258 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.043 [PROVISIONAL]
+Energy: 14.512729 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.550 V [CALIBRATED]
+Current: 16.9923 A [CALIBRATED]
+Active Power: 296.594 W [CALIBRATED]
+Voltage ADC min/max: 1310 / 2393
+Current ADC min/max: 752 / 874
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.917
+Current offset ADC: 810.466
+Voltage RMS raw: 403.042 ADC
+Current RMS raw: 16.739 ADC
+Voltage RMS: 403.042 ADC [RAW/PROVISIONAL]
+Current RMS: 16.739 ADC [RAW/PROVISIONAL]
+Active Power: 206.691 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6746.485 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.031 [PROVISIONAL]
+Energy: 14.573646 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 403.042 V [CALIBRATED]
+Current: 16.7389 A [CALIBRATED]
+Active Power: 206.691 W [CALIBRATED]
+Voltage ADC min/max: 1310 / 2398
+Current ADC min/max: 757 / 877
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.848
+Current offset ADC: 809.769
+Voltage RMS raw: 403.294 ADC
+Current RMS raw: 16.995 ADC
+Voltage RMS: 403.294 ADC [RAW/PROVISIONAL]
+Current RMS: 16.995 ADC [RAW/PROVISIONAL]
+Active Power: 233.002 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6854.164 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.034 [PROVISIONAL]
+Energy: 14.642317 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 403.294 V [CALIBRATED]
+Current: 16.9954 A [CALIBRATED]
+Active Power: 233.002 W [CALIBRATED]
+Voltage ADC min/max: 1302 / 2390
+Current ADC min/max: 754 / 875
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1909.646
+Current offset ADC: 808.718
+Voltage RMS raw: 403.045 ADC
+Current RMS raw: 16.796 ADC
+Voltage RMS: 403.045 ADC [RAW/PROVISIONAL]
+Current RMS: 16.796 ADC [RAW/PROVISIONAL]
+Active Power: 144.388 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6769.413 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.021 [PROVISIONAL]
+Energy: 14.684911 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 403.045 V [CALIBRATED]
+Current: 16.7957 A [CALIBRATED]
+Active Power: 144.388 W [CALIBRATED]
+Voltage ADC min/max: 1305 / 2395
+Current ADC min/max: 754 / 877
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.689
+Current offset ADC: 807.442
+Voltage RMS raw: 402.954 ADC
+Current RMS raw: 16.818 ADC
+Voltage RMS: 402.954 ADC [RAW/PROVISIONAL]
+Current RMS: 16.818 ADC [RAW/PROVISIONAL]
+Active Power: 359.254 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6776.996 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.053 [PROVISIONAL]
+Energy: 14.790791 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.954 V [CALIBRATED]
+Current: 16.8183 A [CALIBRATED]
+Active Power: 359.254 W [CALIBRATED]
+Voltage ADC min/max: 1310 / 2390
+Current ADC min/max: 730 / 867
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.072
+Current offset ADC: 806.331
+Voltage RMS raw: 403.138 ADC
+Current RMS raw: 17.112 ADC
+Voltage RMS: 403.138 ADC [RAW/PROVISIONAL]
+Current RMS: 17.112 ADC [RAW/PROVISIONAL]
+Active Power: 387.734 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6898.476 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.056 [PROVISIONAL]
+Energy: 14.905065 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 403.138 V [CALIBRATED]
+Current: 17.1120 A [CALIBRATED]
+Active Power: 387.734 W [CALIBRATED]
+Voltage ADC min/max: 1298 / 2393
+Current ADC min/max: 749 / 871
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.755
+Current offset ADC: 804.101
+Voltage RMS raw: 402.087 ADC
+Current RMS raw: 16.978 ADC
+Voltage RMS: 402.087 ADC [RAW/PROVISIONAL]
+Current RMS: 16.978 ADC [RAW/PROVISIONAL]
+Active Power: 190.232 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6826.498 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.028 [PROVISIONAL]
+Energy: 14.961131 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.087 V [CALIBRATED]
+Current: 16.9777 A [CALIBRATED]
+Active Power: 190.232 W [CALIBRATED]
+Voltage ADC min/max: 1296 / 2390
+Current ADC min/max: 752 / 863
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.295
+Current offset ADC: 803.509
+Voltage RMS raw: 402.562 ADC
+Current RMS raw: 16.565 ADC
+Voltage RMS: 402.562 ADC [RAW/PROVISIONAL]
+Current RMS: 16.565 ADC [RAW/PROVISIONAL]
+Active Power: 344.892 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6668.499 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.052 [PROVISIONAL]
+Energy: 15.062874 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.562 V [CALIBRATED]
+Current: 16.5652 A [CALIBRATED]
+Active Power: 344.892 W [CALIBRATED]
+Voltage ADC min/max: 1302 / 2393
+Current ADC min/max: 751 / 861
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.487
+Current offset ADC: 801.750
+Voltage RMS raw: 403.161 ADC
+Current RMS raw: 17.132 ADC
+Voltage RMS: 403.161 ADC [RAW/PROVISIONAL]
+Current RMS: 17.132 ADC [RAW/PROVISIONAL]
+Active Power: 183.964 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6906.903 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.027 [PROVISIONAL]
+Energy: 15.117092 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 403.161 V [CALIBRATED]
+Current: 17.1319 A [CALIBRATED]
+Active Power: 183.964 W [CALIBRATED]
+Voltage ADC min/max: 1310 / 2388
+Current ADC min/max: 742 / 862
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1909.835
+Current offset ADC: 801.322
+Voltage RMS raw: 403.509 ADC
+Current RMS raw: 16.748 ADC
+Voltage RMS: 403.509 ADC [RAW/PROVISIONAL]
+Current RMS: 16.748 ADC [RAW/PROVISIONAL]
+Active Power: 291.358 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6758.065 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.043 [PROVISIONAL]
+Energy: 15.202962 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 403.509 V [CALIBRATED]
+Current: 16.7482 A [CALIBRATED]
+Active Power: 291.358 W [CALIBRATED]
+Voltage ADC min/max: 1313 / 2402
+Current ADC min/max: 747 / 871
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1909.247
+Current offset ADC: 800.405
+Voltage RMS raw: 403.000 ADC
+Current RMS raw: 17.417 ADC
+Voltage RMS: 403.000 ADC [RAW/PROVISIONAL]
+Current RMS: 17.417 ADC [RAW/PROVISIONAL]
+Active Power: 430.690 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 7019.145 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.061 [PROVISIONAL]
+Energy: 15.330016 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 403.000 V [CALIBRATED]
+Current: 17.4172 A [CALIBRATED]
+Active Power: 430.690 W [CALIBRATED]
+Voltage ADC min/max: 1310 / 2393
+Current ADC min/max: 734 / 875
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1909.526
+Current offset ADC: 799.577
+Voltage RMS raw: 402.787 ADC
+Current RMS raw: 16.989 ADC
+Voltage RMS: 402.787 ADC [RAW/PROVISIONAL]
+Current RMS: 16.989 ADC [RAW/PROVISIONAL]
+Active Power: 414.211 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6842.849 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.061 [PROVISIONAL]
+Energy: 15.452093 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.787 V [CALIBRATED]
+Current: 16.9887 A [CALIBRATED]
+Active Power: 414.211 W [CALIBRATED]
+Voltage ADC min/max: 1295 / 2392
+Current ADC min/max: 747 / 860
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1909.211
+Current offset ADC: 797.790
+Voltage RMS raw: 402.824 ADC
+Current RMS raw: 17.013 ADC
+Voltage RMS: 402.824 ADC [RAW/PROVISIONAL]
+Current RMS: 17.013 ADC [RAW/PROVISIONAL]
+Active Power: 303.463 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6853.080 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.044 [PROVISIONAL]
+Energy: 15.541530 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.824 V [CALIBRATED]
+Current: 17.0126 A [CALIBRATED]
+Active Power: 303.463 W [CALIBRATED]
+Voltage ADC min/max: 1301 / 2391
+Current ADC min/max: 735 / 848
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.753
+Current offset ADC: 796.686
+Voltage RMS raw: 402.582 ADC
+Current RMS raw: 17.367 ADC
+Voltage RMS: 402.582 ADC [RAW/PROVISIONAL]
+Current RMS: 17.367 ADC [RAW/PROVISIONAL]
+Active Power: 301.328 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6991.779 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.043 [PROVISIONAL]
+Energy: 15.630422 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.582 V [CALIBRATED]
+Current: 17.3673 A [CALIBRATED]
+Active Power: 301.328 W [CALIBRATED]
+Voltage ADC min/max: 1306 / 2389
+Current ADC min/max: 748 / 865
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1909.890
+Current offset ADC: 795.730
+Voltage RMS raw: 402.797 ADC
+Current RMS raw: 17.273 ADC
+Voltage RMS: 402.797 ADC [RAW/PROVISIONAL]
+Current RMS: 17.273 ADC [RAW/PROVISIONAL]
+Active Power: 201.722 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6957.461 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.029 [PROVISIONAL]
+Energy: 15.689874 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.797 V [CALIBRATED]
+Current: 17.2729 A [CALIBRATED]
+Active Power: 201.722 W [CALIBRATED]
+Voltage ADC min/max: 1310 / 2395
+Current ADC min/max: 743 / 861
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1909.271
+Current offset ADC: 794.595
+Voltage RMS raw: 403.022 ADC
+Current RMS raw: 16.634 ADC
+Voltage RMS: 403.022 ADC [RAW/PROVISIONAL]
+Current RMS: 16.634 ADC [RAW/PROVISIONAL]
+Active Power: 316.849 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6704.050 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.047 [PROVISIONAL]
+Energy: 15.783256 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 403.022 V [CALIBRATED]
+Current: 16.6345 A [CALIBRATED]
+Active Power: 316.849 W [CALIBRATED]
+Voltage ADC min/max: 1305 / 2393
+Current ADC min/max: 740 / 855
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1909.474
+Current offset ADC: 793.925
+Voltage RMS raw: 402.715 ADC
+Current RMS raw: 17.014 ADC
+Voltage RMS: 402.715 ADC [RAW/PROVISIONAL]
+Current RMS: 17.014 ADC [RAW/PROVISIONAL]
+Active Power: 152.546 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6851.888 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.022 [PROVISIONAL]
+Energy: 15.828257 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.715 V [CALIBRATED]
+Current: 17.0143 A [CALIBRATED]
+Active Power: 152.546 W [CALIBRATED]
+Voltage ADC min/max: 1315 / 2393
+Current ADC min/max: 735 / 850
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1909.691
+Current offset ADC: 791.566
+Voltage RMS raw: 402.659 ADC
+Current RMS raw: 17.422 ADC
+Voltage RMS: 402.659 ADC [RAW/PROVISIONAL]
+Current RMS: 17.422 ADC [RAW/PROVISIONAL]
+Active Power: 274.145 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 7015.132 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.039 [PROVISIONAL]
+Energy: 15.909054 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.659 V [CALIBRATED]
+Current: 17.4220 A [CALIBRATED]
+Active Power: 274.145 W [CALIBRATED]
+Voltage ADC min/max: 1315 / 2398
+Current ADC min/max: 725 / 859
+========================
+===== SENSOR TEST =====
+Voltage offset ADC: 1908.928
+Current offset ADC: 790.775
+Voltage RMS raw: 402.907 ADC
+Current RMS raw: 17.266 ADC
+Voltage RMS: 402.907 ADC [RAW/PROVISIONAL]
+Current RMS: 17.266 ADC [RAW/PROVISIONAL]
+Active Power: 360.851 ADC^2 [RAW/PROVISIONAL]
+Apparent Power: 6956.426 ADC^2 [RAW/PROVISIONAL]
+Power Factor: 0.052 [PROVISIONAL]
+Energy: 16.015405 ADC^2 h [RAW/PROVISIONAL]
+Voltage: 402.907 V [CALIBRATED]
+Current: 17.2656 A [CALIBRATED]
+Active Power: 360.851 W [CALIBRATED]
+Voltage ADC min/max: 1313 / 2387
+Current ADC min/max: 738 / 858
+========================

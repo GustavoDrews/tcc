@@ -263,7 +263,7 @@ Cobertura: `contracts/test/EnergyRegistry.t.sol` (80 testes, positivos e negativ
 
 **Confiança e escopo (já conhecidas e documentadas):**
 - **Oracle é ponto de confiança.** O contrato não verifica Ed25519 (a EVM não tem precompile para isso). Um Oracle autorizado e comprometido pode gravar leituras falsas que passam em todas as regras de estado, desde que coerentes (sequence, timestamp e energia crescentes).
-- **Medição física não é provada:** calibração pendente, tamper simulado, e versão e código em execução autodeclarados (o hash é medido pelo próprio firmware, sem atestação).
+- **Medição física não é provada:** calibração só de bancada (não metrológica), tamper simulado, e versão e código em execução autodeclarados (o hash é medido pelo próprio firmware, sem atestação).
 - **Rede controlada pelo operador:** no Anvil, o owner também controla a cadeia (inclusive o tempo e a reorganização). "Imutável" aqui significa "auditável pelo histórico do nó", não consenso descentralizado.
 - **Owner imutável e único:** sem transferência, multisig ou recuperação de chave.
 

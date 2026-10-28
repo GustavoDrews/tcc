@@ -45,9 +45,9 @@ Medição de energia é um dado físico. Nada na blockchain, por si só, prova q
 
 | # | Objetivo específico | Estado na `v0.23.0` |
 |---|---|---|
-| 1 | Aquisição de tensão e corrente com ESP32 (ZMPT101B, ZMCT103C) | Parcial: sensores respondem em bancada; modo `REAL` bloqueado |
+| 1 | Aquisição de tensão e corrente com ESP32 (ZMPT101B, ZMCT103C) | Implementado: sensores medindo em `REAL` (medidor 4 na VPS, firmware `1.3.0`) |
 | 2 | Processamento: tensão, corrente, potência, FP e energia acumulada | Implementado (`sensor_math.cpp`, contador persistido na NVS) |
-| 3 | Calibração com instrumento de referência | **Pendente** (`calibrationValid = false`) |
+| 3 | Calibração com instrumento de referência | Parcial: calibração de bancada (multímetro + lâmpada incandescente de 40 W; corrente −0,8 %, potência −2,9 %), não metrológica; ver `firmware/esp32/README.md` |
 | 4 | Atualização remota de firmware (OTA) | Implementado: proposta da distribuidora e aprovação do cliente on-chain; SHA-256 on-chain entregue via Oracle; binário sem assinatura |
 | 5 | Integridade do firmware (Secure Boot, assinatura) | Parcial: Secure Boot V2 preparado, **não ativo** em eFuse |
 | 6 | Rollback e anti-rollback | Implementado: rollback do bootloader se a imagem não alcança o Oracle em 10 min; piso de `securityVersion` no contrato e na NVS (não em eFuse) |
@@ -303,14 +303,14 @@ Compose, certificados, persistência, firewall e troubleshooting: [`docker/READM
 - O Caddy publica `client.`, `distributor.` e `rpc.<domínio>` nas portas 80/443 da VPS, com registros DNS-only (A -> IP da VPS); `oracle.<domínio>` (3001/3002) e `ota.<domínio>:3443` também são DNS-only. O firewall da VPS precisa liberar 80, 443, 3001, 3002 e 3443. O Cloudflare Tunnel continua no Compose como alternativa, desligado por padrão (profile `tunnel`, desde 2026-10-23): em 2026-10-22 os IPs do proxy Cloudflare atribuídos ao domínio deixaram de ser alcançáveis por parte das redes brasileiras (timeout), enquanto o IP da VPS seguia acessível.
 - O Foundry está fixado em `v1.8.5` em `compose.yaml`, `contracts/Dockerfile` e `ci.yml`; altere os três juntos. Arquivos de estado do Anvil não são compatíveis entre versões.
 - **Um merge para `main` nunca reimplanta o contrato:** `vps-decide.sh` mantém qualquer contrato com bytecode e `owner()` correto, sem comparar bytecode. Uma mudança na interface pública do contrato, portanto, quebra o Oracle e os dApps da VPS até a migração deliberada (`vps-up.sh --fresh`, com autorização), descrita em [`docs/leitura-consolidada.md` §7](docs/leitura-consolidada.md#7-migração-deliberada-só-com-autorização-explícita).
-- **Situação da VPS:** migrada com `vps-up.sh --fresh` (autorizado) em 2026-10-21 e 2026-10-22 (`v0.23.0`); registro em [`docs/seguranca.md` §4](docs/seguranca.md#4-estado-da-vps). O ESP32-001 ainda precisa ser recadastrado e refazer o enrollment.
+- **Situação da VPS:** migrada com `vps-up.sh --fresh` (autorizado) em 2026-10-21 e 2026-10-22 (`v0.23.0`); registro em [`docs/seguranca.md` §4](docs/seguranca.md#4-estado-da-vps). Em 2026-10-27 o ESP32-001 foi recadastrado como medidor 4 e refez o enrollment, já em modo `REAL`.
 - Não há rollback automático de deploy. `deploy-vps.sh` aceita uma tag ou SHA.
 
 Detalhes: [`docker/README.md`](docker/README.md).
 
 ## 18. Limitações conhecidas
 
-- Calibração final e validação metrológica pendentes; o modo `REAL` permanece bloqueado (`calibrationValid = false`).
+- Calibração só de bancada (multímetro classe hobby, uma carga resistiva de 40 W, corrente de referência nominal, sem correção de fase); validação metrológica pendente.
 - Tamper é simulado por software; não há sensor físico de lacre.
 - Secure Boot V2 está preparado no build, mas **não** ativado em eFuse; não há Flash Encryption.
 - O binário OTA não é assinado: a integridade depende do SHA-256 on-chain, que chega ao ESP32 via Oracle. O anti-rollback é um piso de `securityVersion` no contrato e na NVS, não em eFuse. A versão e o código (SHA-256 da imagem) em execução são autodeclarados: o firmware mede a própria imagem, e o contrato recusa leituras se o código divergir do publicado, mas sem Secure Boot um firmware adulterado pode informar o hash legítimo.
