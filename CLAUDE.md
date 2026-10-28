@@ -16,9 +16,9 @@ Protótipo acadêmico (TCC): um medidor de energia ESP32 assina leituras com Ed2
 
 | # | Objetivo | Estado |
 |---|---|---|
-| 1 | Aquisição de tensão e corrente com ESP32 (ZMPT101B, ZMCT103C) | Parcial: sensores respondem em bancada; `REAL` bloqueado |
+| 1 | Aquisição de tensão e corrente com ESP32 (ZMPT101B, ZMCT103C) | Implementado: sensores medindo em `REAL` (medidor 4 na VPS, firmware `1.3.0`) |
 | 2 | Processamento: tensão, corrente, potência, FP e energia acumulada | Implementado (`sensor_math.cpp`, contador persistido na NVS) |
-| 3 | Calibração com instrumento de referência | **Pendente** (`calibrationValid = false`) |
+| 3 | Calibração com instrumento de referência | Parcial: calibração de bancada (multímetro + lâmpada incandescente de 40 W; corrente −0,8 %, potência −2,9 %), não metrológica; ver `firmware/esp32/README.md` |
 | 4 | Atualização remota de firmware (OTA) | Implementado: a distribuidora propõe versão/intervalo no dApp e o cliente aprova no dApp Client (exceção: segurança após 7 dias de aviso); SHA-256 on-chain entregue via Oracle (mTLS); binário sem assinatura |
 | 5 | Integridade do firmware (Secure Boot, assinatura) | Parcial: Secure Boot V2 preparado, **não ativo** em eFuse |
 | 6 | Rollback e anti-rollback | Implementado: rollback do bootloader se a imagem não alcança o Oracle em 10 min; piso de `securityVersion` no contrato e na NVS (não em eFuse) |
@@ -58,7 +58,7 @@ ESP32 ──(HTTPS + mTLS, leitura assinada Ed25519)──▶ Oracle ──(tx r
 
 Hardware: ESP32-WROOM-32 (DOIT DevKit V1), ZMPT101B (tensão, `GPIO35`), ZMCT103C (corrente, `GPIO34`). Nunca ligue a rede elétrica direto à ESP32.
 
-Cadência: aquisição a cada 10 s; envio ao Oracle por período (24 h por padrão, `REPORT_INTERVAL_MS`) com o contador cumulativo, mais uma leitura extra imediata em tamper; ou seja, 1 transação por medidor por período.
+Cadência: aquisição a cada 5 s; envio ao Oracle por período (24 h por padrão, `REPORT_INTERVAL_MS`) com o contador cumulativo, mais uma leitura extra imediata em tamper; ou seja, 1 transação por medidor por período.
 
 ## Critérios e padrões de engenharia
 
@@ -113,7 +113,7 @@ Execute a partir do diretório de cada componente. `contracts/lib/forge-std` é 
 - **Duas chaves distintas**: Ed25519 autentica enrollment e conteúdo de leitura; o certificado de cliente ECDSA P-256 autentica o TLS. Nunca misture, imprima, transmita ou regenere private keys.
 - A identidade da leitura precisa coincidir em três lugares: URI SAN do mTLS (`urn:tcc:device:<deviceId>`), `deviceId`/`meterId` no JSON e o mapeamento do medidor on-chain. O listener de leituras nunca pode cair para TLS unilateral; nunca use `WiFiClientSecure::setInsecure()`.
 - `publicKey == bytes32(0)` significa não provisionado; o provisionamento é único (reset de dev = contrato novo + limpeza da NVS do ESP32).
-- Os modos de firmware são gates deliberados: `SENSOR_TEST` nunca assina/envia; `SIMULATION` exercita o protocolo completo; `REAL` só envia quando `calibrationValid` é true (atualmente desabilitado). Mantenha os valores ADC brutos separados dos campos calibrados de `Measurement`.
+- Os modos de firmware são gates deliberados: `SENSOR_TEST` nunca assina/envia; `SIMULATION` exercita o protocolo completo; `REAL` só envia quando `calibrationValid` é true (hoje true, após a calibração de bancada). Mantenha os valores ADC brutos separados dos campos calibrados de `Measurement`.
 - `tamperDetected` tranca (latch) on-chain (um `false` depois de `true` é rejeitado); sequence e timestamp precisam aumentar estritamente.
 - `energyWh` é um contador cumulativo que nunca diminui (firmware persiste na NVS; o contrato rejeita decréscimo via `Meter.lastEnergyWh`). O faturamento cobra `energyWh(final) − energyWh(inicial)` entre duas leituras.
 
@@ -121,7 +121,7 @@ Execute a partir do diretório de cada componente. `contracts/lib/forge-std` é 
 
 | Protegido hoje | Pendente (roadmap) |
 |---|---|
-| mTLS + assinatura Ed25519 por leitura | Calibração dos sensores (modo `REAL` bloqueado) |
+| mTLS + assinatura Ed25519 por leitura | Calibração metrológica (hoje só de bancada) |
 | Anti-replay (`sequence` persistente e crescente) | Sensor físico de tamper |
 | Vínculo on-chain `deviceId` ↔ `meterId` ↔ chave pública | Secure Boot ativo (hoje só preparado) e Flash Encryption |
 | Enrollment com token de uso único + prova de posse | OTA assinado (binário sem assinatura; hash entregue via Oracle) e anti-rollback em eFuse |

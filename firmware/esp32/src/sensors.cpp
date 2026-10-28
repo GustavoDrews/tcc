@@ -57,6 +57,11 @@ void printReport(const RawMeasurement &measurement,
     Serial.printf("Apparent Power: %.3f ADC^2 [RAW/PROVISIONAL]\n", measurement.apparentPowerRaw);
     Serial.printf("Power Factor: %.3f [PROVISIONAL]\n", measurement.powerFactorProvisional);
     Serial.printf("Energy: %.6f ADC^2 h [RAW/PROVISIONAL]\n", measurement.energyWhRaw);
+    // Valores com os fatores de config.h: conferência da calibração contra o multímetro.
+    Serial.printf("Voltage: %.3f V [CALIBRATED]\n", measurement.voltageRmsAdc * Config::calibration.voltageFactor);
+    Serial.printf("Current: %.4f A [CALIBRATED]\n", measurement.currentRmsAdc * Config::calibration.currentFactor);
+    Serial.printf("Active Power: %.3f W [CALIBRATED]\n",
+                  measurement.activePowerRaw * Config::calibration.voltageFactor * Config::calibration.currentFactor);
     Serial.printf("Voltage ADC min/max: %d / %d\n", voltageMinimum, voltageMaximum);
     Serial.printf("Current ADC min/max: %d / %d\n", currentMinimum, currentMaximum);
     if (isClipping(voltageMinimum, voltageMaximum)) {

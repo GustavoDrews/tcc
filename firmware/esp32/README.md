@@ -26,7 +26,7 @@ Saídas em `.pio/build/esp32dev_secureboot/`: `bootloader-signed.bin` e `firmwar
 
 ## Arquitetura
 
-`main.cpp` coordena boot, Wi-Fi, NTP, modos de medição, comandos seriais, o ciclo de medição (a cada 10 s), o envio periódico e a consulta de configuração remota (a cada 5 min).
+`main.cpp` coordena boot, Wi-Fi, NTP, modos de medição, comandos seriais, o ciclo de medição (a cada 5 s), o envio periódico e a consulta de configuração remota (a cada 5 min).
 
 | Módulo | Responsabilidade |
 |---|---|
@@ -102,7 +102,7 @@ Logs de boot mostram o estado restaurado:
 
 ### REAL
 
-Coleta os sensores em `RawMeasurement`, converte usando `CalibrationConfig`, assina e envia somente quando `calibrationValid` é `true`. Enquanto for `false`, imprime:
+Modo atual do protótipo (calibração de bancada). Coleta os sensores em `RawMeasurement`, converte usando `CalibrationConfig`, assina e envia somente quando `calibrationValid` é `true`. Com `false`, imprime:
 
 ```text
 [MEASUREMENT] Calibration not validated
@@ -159,13 +159,55 @@ Em cada janela, o offset é a média ADC de cada canal e é subtraído antes do 
 
 ## Estado atual da calibração
 
-Os sensores já demonstraram resposta física correta à carga, mas os fatores finais de tensão, corrente e potência ainda não foram determinados. Por isso, `calibrationValid=false` permanece configurado e o modo `REAL` fica bloqueado.
+**Calibração de bancada concluída em 2026-10-27, não metrológica.** `src/config.h` tem `voltageCalibrationFactor = 0.551036`, `currentCalibrationFactor = 0.00063108`, `calibrationValid = true` e `firmwareMode = REAL`. O medidor 4 (`ESP32-001`) foi calibrado e validado com o firmware `1.3.0` (`10300`, SHA-256 `0x415bab0989b57a67aaea5fd8861812c6bda4f6b60982ee75b591fedc2f3e4dd8`) e roda hoje na VPS a `1.4.0` (`10400`, mesmos fatores, aquisição a cada 5 s), com leituras reais gravadas on-chain. Resultados na seção "Resultado da calibração de bancada" abaixo.
 
-Futuramente, altere os fatores em `src/config.h`, compare contra um instrumento de referência e defina `calibrationValid=true` somente após a validação. Calibre tensão e corrente separadamente; depois valide a potência ativa com carga conhecida. Não trate o fator `1.0` como resultado físico.
+O `SENSOR_TEST` imprime também `V`/`A`/`W [CALIBRATED]` com os fatores vigentes, para conferir contra a referência.
+
+### Procedimento de calibração de bancada
+
+Calibração de bancada, **não metrológica**: multímetro classe hobby (Exbom MD-180L, 3½ dígitos, sem corrente AC) e uma lâmpada incandescente de 220 V / 40 W (carga resistiva, FP ≈ 1).
+
+1. **Segurança.** Montar e mexer em fios só com a tomada desligada. Multímetro em ACV 750 V para a rede; nunca Ω ou A com a rede ligada. Depois de calibrar, não mexer no trimpot do ZMPT101B.
+2. **Coleta** em `SENSOR_TEST`, cerca de 1 min por cenário: `pio device monitor -e esp32dev | tee calib-<cenario>.log`.
+   - `off`: lâmpada desligada.
+   - `on1`: lâmpada ligada, fio passando 1× pelo ZMCT103C.
+   - `onN`: lâmpada ligada, fio enrolado N× (ex.: 5) pelo ZMCT103C. A corrente vista é N× maior: um segundo ponto com a mesma lâmpada, que testa a linearidade.
+   - Anotar a tensão da tomada (`V_ref`, ACV) no início e no fim de cada cenário e usar a média.
+   - `Active Power` negativo com a lâmpada ligada: inverter o sentido do fio no ZMCT (senão a potência vira 0 e a energia não acumula).
+3. **Referência de corrente** (o MD-180L não mede corrente AC):
+   - **Shunt (±3 %, recomendado):** resistor de 10 Ω / ≥ 2 W em série com a lâmpada. Medir `R` com tudo desligado (escala 200 Ω, descontando as pontas em curto); com a lâmpada ligada, medir a queda em ACV 2 V/20 V. `I_ref = V_shunt / R`.
+   - **Nominal da lâmpada (±8 %):** `I_ref = 40·(V_ref/220)^1,6 / V_ref` (`--lamp-watts 40`).
+4. **Fatores:** `scripts/calibrate.py --off calib-off.log --on calib-on1.log --vref <V> --iref <A>` (ou `--lamp-watts 40`; `--turns N` para o log `onN`). Imprime `voltageCalibrationFactor` (`V_ref / V_adc`), `currentCalibrationFactor` (`I_ref / √(I_on² − I_off²)`, para 1 volta), o erro da potência contra `V_ref·I_ref` e a potência sem carga. `--self-test` confere as contas.
+5. **Validação:** gravar os fatores em `src/config.h`, regravar em `SENSOR_TEST` e repetir `on1`/`onN`. Aceite: tensão ±2 %, corrente ±5 %, potência ±5 % nos dois pontos, potência sem carga < 1 W.
+6. **Liberar `REAL`:** `firmwareMode = FirmwareMode::REAL`, `calibrationValid = true`. A imagem muda, então publique uma versão nova (`docs/ota-remoto.md`); sem isso o contrato marca o código como divergente e bloqueia as leituras. O contador `energyWh` da NVS já traz energia simulada e não pode diminuir on-chain: a primeira leitura `REAL` é o marco de corte do faturamento.
+
+Limitações: referência sem rastreabilidade metrológica; um só tipo de carga (resistiva), estendido por voltas no TC; FP ≈ 0,97 numa carga resistiva indica ~3 % de defasagem entre os canais, sem correção de fase; ruído de corrente ≈ 20 mA sem carga (a potência ativa não é afetada, porque o ruído não se correlaciona com a tensão).
+
+### Resultado da calibração de bancada (2026-10-27)
+
+Logs seriais brutos em [`calibracao/`](calibracao/): `off.log` (lâmpada desligada), `on1.log` (ligada, 1 volta no TC), `validacao-on1.log` (já com os fatores). Referências: tensão de 222 V no multímetro (ACV 750 V, três leituras iguais, antes da coleta); corrente pela lâmpada incandescente Taschibra 220 V / 40 W, `I_ref = 40·(V/220)^1,6 / V`.
+
+| Coleta | V (ADC) | I (ADC) | P (ADC²) |
+|---|---|---|---|
+| `off` (57 janelas) | 402,88 | 16,80 | 261,5 |
+| `on1` (56 janelas) | 400,32 | 289,06 | 113.222 |
+
+Fatores (`scripts/calibrate.py --off calibracao/off.log --on calibracao/on1.log --vref 220.59 --lamp-watts 40`): a tensão de 220,59 V durante o `on1` vem do canal de tensão escalado pela coleta `off` (222 V ↔ 402,88 ADC).
+
+| Validação | Medido | Referência | Erro | Aceite |
+|---|---|---|---|---|
+| Corrente (`validacao-on1.log`) | 0,1810 A | 0,1824 A | −0,8 % | ±5 % ✅ |
+| Potência (`validacao-on1.log`) | 39,15 W | 40,34 W | −2,9 % | ±5 % ✅ |
+| Potência sem carga (`off`) | 0,09 W | 0 W | — | < 1 W ✅ |
+| Leituras on-chain na VPS (seq. 2–4, intervalo de 60 s) | 220,8–221,0 V; 0,180 A; 38,93–39,03 W; FP 0,979 | 40 W | −2,6 % | ±5 % ✅ |
+
+A tensão **não tem validação independente**: o fator vem dos 222 V, e o multímetro foi danificado por um curto acidental durante o ensaio (o disjuntor desarmou), antes de uma segunda medição. A incerteza da tensão fica dominada pela do multímetro (≈ ±1–2 % na escala 750 V). O teste de linearidade com N voltas no TC não foi feito: 5 voltas saturariam o ADC, e o máximo seguro com a carga de 40 W é 2. Ficam valendo as limitações acima: um único ponto de carga resistiva, referência de corrente nominal (±8 %) e FP de 0,978 numa carga resistiva (~2 % de defasagem entre canais, sem correção de fase).
+
+Corte de faturamento: a NVS foi apagada antes do `REAL`, então o contador `energyWh` do medidor 4 começou em 0 Wh e só contém energia medida.
 
 Não conecte tensão de rede diretamente ao ESP32. O ESP32 deve receber somente saídas condicionadas e isoladas dos módulos sensores. Não conecte o ZMCT103C diretamente à rede nem altere hardware energizado.
 
-## SENSOR_TEST físico
+## SENSOR_TEST físico (ensaio anterior, sem calibração)
 
 Teste executado com a luminária desligada, ligada e desligada novamente. Os valores abaixo são RAW e não representam V, A ou W calibrados.
 
@@ -191,7 +233,7 @@ Teste executado com a luminária desligada, ligada e desligada novamente. Os val
 
 A corrente RAW e a potência ativa retornaram para perto do comportamento anterior. A tensão RAW permaneceu presente, como esperado para um canal de tensão energizado. Nenhum clipping foi observado.
 
-A calibração dos sensores não foi realizada nesta etapa. Os sensores demonstraram resposta física à carga, mas os valores RAW ainda não representam unidades físicas válidas.
+Nesta etapa os sensores só demonstraram resposta física à carga; a calibração veio depois (seção anterior). A corrente com a lâmpada ligada subiu de ~190 para ~289 ADC entre este ensaio e a calibração, com a mesma lâmpada: provavelmente outra montagem do fio no TC. Os fatores valem para a montagem da calibração.
 
 ## Criptografia e identidade
 
@@ -306,7 +348,7 @@ Comportamentos conhecidos do OTA: falha de rede ou de `Update.end` não marca a 
 
 ## Roadmap de segurança do firmware
 
-1. Calibração dos sensores
+1. Calibração metrológica (hoje: calibração de bancada com multímetro e carga nominal)
 2. Sensor físico de tamper e lacre
 3. Proteção avançada da chave
 4. Secure Boot

@@ -93,12 +93,12 @@ enum class FirmwareMode {
 constexpr char deviceId[] = "ESP32-001";
 constexpr uint64_t meterId = METER_ID;
 // Aquisição local: a energia é acumulada a cada medição, independentemente do período de envio.
-constexpr uint32_t measurementIntervalMs = 10000;
+constexpr uint32_t measurementIntervalMs = 5000;
 constexpr uint32_t reportIntervalMs = REPORT_INTERVAL_MS;
 // Checkpoint do contador cumulativo na NVS; limita a energia perdida num reset inesperado.
 constexpr uint32_t energyCheckpointIntervalMs = ENERGY_CHECKPOINT_INTERVAL_MS;
 // Reenvio do mesmo payload após resultado desconhecido (timeout, 5xx, rede).
-constexpr uint32_t reportRetryIntervalMs = measurementIntervalMs;
+constexpr uint32_t reportRetryIntervalMs = 10000;
 // Espera antes de montar um payload novo após uma rejeição 4xx definitiva.
 constexpr uint32_t reportRejectedRetryIntervalMs = 300000;
 static_assert(reportIntervalMs >= 1000, "REPORT_INTERVAL_MS must be at least one second");
@@ -119,14 +119,16 @@ constexpr char oraclePath[] = "/readings";
 constexpr char deviceConfigPath[] = "/device-config";
 constexpr char enrollmentPath[] = "/enrollment";
 
-constexpr FirmwareMode firmwareMode = FirmwareMode::SIMULATION;
-constexpr bool calibrationValid = false;
+constexpr FirmwareMode firmwareMode = FirmwareMode::REAL;
+constexpr bool calibrationValid = true;
 constexpr uint8_t voltageAdcPin = 35;
 constexpr uint8_t currentAdcPin = 34;
 constexpr uint32_t sensorSampleRateHz = 4000;
 constexpr uint32_t sensorSampleCount = 4000;
-constexpr double voltageCalibrationFactor = 1.0;
-constexpr double currentCalibrationFactor = 1.0;
+// Calibração de bancada (2026-10-27): V_ref = 222 V (multímetro ACV); I_ref = nominal da lâmpada incandescente
+// de 40 W. Método e logs em README.md e calibracao/.
+constexpr double voltageCalibrationFactor = 0.551036;
+constexpr double currentCalibrationFactor = 0.00063108;
 constexpr CalibrationConfig calibration = {
 	voltageCalibrationFactor,
 	currentCalibrationFactor,
