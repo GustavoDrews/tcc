@@ -58,7 +58,7 @@ ESP32 ──(HTTPS + mTLS, leitura assinada Ed25519)──▶ Oracle ──(tx r
 
 Hardware: ESP32-WROOM-32 (DOIT DevKit V1), ZMPT101B (tensão, `GPIO35`), ZMCT103C (corrente, `GPIO34`). Nunca ligue a rede elétrica direto à ESP32.
 
-Cadência: aquisição a cada 10 s; envio ao Oracle por período (24 h por padrão, `REPORT_INTERVAL_MS`) com o contador cumulativo, mais uma leitura extra imediata em tamper; ou seja, 1 transação por medidor por período.
+Cadência: aquisição a cada 5 s; envio ao Oracle por período (24 h por padrão, `REPORT_INTERVAL_MS`) com o contador cumulativo, mais uma leitura extra imediata em tamper; ou seja, 1 transação por medidor por período.
 
 ## Critérios e padrões de engenharia
 

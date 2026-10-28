@@ -80,7 +80,7 @@ sequenceDiagram
   participant E as ESP32
   participant O as Oracle :3001 (mTLS)
   participant C as EnergyRegistry
-  loop a cada 10 s
+  loop a cada 5 s
     E->>E: mede, soma energia (checkpoint NVS a cada 5 min)
   end
   Note over E: período venceu (24 h padrão) ou tamper novo

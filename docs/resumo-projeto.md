@@ -114,7 +114,7 @@ Não são enviados: potência aparente, valores brutos do ADC e a versão do fir
 
 **Caminho de uma leitura:**
 
-1. ESP32 mede a cada 10 s e acumula energia; quando o período vence (ou há tamper) → reserva `sequence` → monta texto canônico → SHA-256 → assina com Ed25519 → envia por mTLS.
+1. ESP32 mede a cada 5 s e acumula energia; quando o período vence (ou há tamper) → reserva `sequence` → monta texto canônico → SHA-256 → assina com Ed25519 → envia por mTLS.
 2. Oracle extrai o `deviceId` do certificado, busca a identidade no contrato, confere se bate com o JSON, valida os campos e verifica a assinatura com a chave pública on-chain.
 3. Oracle calcula o `dataHash` e envia `recordReading`.
 4. O contrato exige: Oracle autorizado, medidor ativo, **firmware autorizado**, `sequence` e `timestamp` estritamente crescentes (timestamp no máximo 5 min no futuro), `powerFactor ≤ 1000`, tamper não "desfeito", `energyWh` não menor que o último confirmado (`Meter.lastEnergyWh`) e `dataHash` correto. Então grava e emite `ReadingRecorded` e `EnergySummaryRecorded` (contador anterior, atual e consumo do período).

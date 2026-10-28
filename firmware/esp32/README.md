@@ -26,7 +26,7 @@ Saídas em `.pio/build/esp32dev_secureboot/`: `bootloader-signed.bin` e `firmwar
 
 ## Arquitetura
 
-`main.cpp` coordena boot, Wi-Fi, NTP, modos de medição, comandos seriais, o ciclo de medição (a cada 10 s), o envio periódico e a consulta de configuração remota (a cada 5 min).
+`main.cpp` coordena boot, Wi-Fi, NTP, modos de medição, comandos seriais, o ciclo de medição (a cada 5 s), o envio periódico e a consulta de configuração remota (a cada 5 min).
 
 | Módulo | Responsabilidade |
 |---|---|
@@ -159,7 +159,7 @@ Em cada janela, o offset é a média ADC de cada canal e é subtraído antes do 
 
 ## Estado atual da calibração
 
-**Calibração de bancada concluída em 2026-10-27, não metrológica.** `src/config.h` tem `voltageCalibrationFactor = 0.551036`, `currentCalibrationFactor = 0.00063108`, `calibrationValid = true` e `firmwareMode = REAL`. O medidor 4 (`ESP32-001`) roda na VPS o firmware `1.3.0` (`10300`, SHA-256 `0x415bab0989b57a67aaea5fd8861812c6bda4f6b60982ee75b591fedc2f3e4dd8`), com leituras reais gravadas on-chain. Resultados na seção "Resultado da calibração de bancada" abaixo.
+**Calibração de bancada concluída em 2026-10-27, não metrológica.** `src/config.h` tem `voltageCalibrationFactor = 0.551036`, `currentCalibrationFactor = 0.00063108`, `calibrationValid = true` e `firmwareMode = REAL`. O medidor 4 (`ESP32-001`) foi calibrado e validado com o firmware `1.3.0` (`10300`, SHA-256 `0x415bab0989b57a67aaea5fd8861812c6bda4f6b60982ee75b591fedc2f3e4dd8`) e roda hoje na VPS a `1.4.0` (`10400`, mesmos fatores, aquisição a cada 5 s), com leituras reais gravadas on-chain. Resultados na seção "Resultado da calibração de bancada" abaixo.
 
 O `SENSOR_TEST` imprime também `V`/`A`/`W [CALIBRATED]` com os fatores vigentes, para conferir contra a referência.
 

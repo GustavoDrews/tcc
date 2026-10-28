@@ -93,12 +93,12 @@ enum class FirmwareMode {
 constexpr char deviceId[] = "ESP32-001";
 constexpr uint64_t meterId = METER_ID;
 // Aquisição local: a energia é acumulada a cada medição, independentemente do período de envio.
-constexpr uint32_t measurementIntervalMs = 10000;
+constexpr uint32_t measurementIntervalMs = 5000;
 constexpr uint32_t reportIntervalMs = REPORT_INTERVAL_MS;
 // Checkpoint do contador cumulativo na NVS; limita a energia perdida num reset inesperado.
 constexpr uint32_t energyCheckpointIntervalMs = ENERGY_CHECKPOINT_INTERVAL_MS;
 // Reenvio do mesmo payload após resultado desconhecido (timeout, 5xx, rede).
-constexpr uint32_t reportRetryIntervalMs = measurementIntervalMs;
+constexpr uint32_t reportRetryIntervalMs = 10000;
 // Espera antes de montar um payload novo após uma rejeição 4xx definitiva.
 constexpr uint32_t reportRejectedRetryIntervalMs = 300000;
 static_assert(reportIntervalMs >= 1000, "REPORT_INTERVAL_MS must be at least one second");
