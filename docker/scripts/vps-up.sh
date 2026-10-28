@@ -69,7 +69,7 @@ if [[ "$decision" == "skip" ]]; then
     echo "==> Contrato válido em $ENERGY_REGISTRY_ADDRESS; Deploy/Seed ignorados"
 else
     echo "==> Deploy + Seed"
-    docker compose --profile init run --rm contracts-init
+    docker compose --profile init run --rm --build contracts-init
     ENERGY_REGISTRY_ADDRESS="$(sed -n 's/^ENERGY_REGISTRY_ADDRESS=\(0x[0-9a-fA-F]\{40\}\)$/\1/p' "$VPS_ENV")"
     [[ -n "$ENERGY_REGISTRY_ADDRESS" ]] || { echo "Endereço inválido em $VPS_ENV" >&2; exit 1; }
 fi
