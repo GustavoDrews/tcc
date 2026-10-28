@@ -1,0 +1,2067 @@
+{
+ "rows": [
+  {
+   "label": "implanta\u00e7\u00e3o",
+   "family": "-",
+   "fn": "deploy",
+   "gas": "4002800",
+   "size": 0,
+   "zero": 0,
+   "nonzero": 0
+  },
+  {
+   "label": "setup",
+   "family": "-",
+   "fn": "authorizeOracle",
+   "gas": "45228",
+   "size": 36,
+   "zero": 12,
+   "nonzero": 24
+  },
+  {
+   "label": "setup",
+   "family": "-",
+   "fn": "registerFirmware",
+   "gas": "182978",
+   "size": 196,
+   "zero": 140,
+   "nonzero": 56
+  },
+  {
+   "label": "setup",
+   "family": "-",
+   "fn": "authorizeFirmware",
+   "gas": "47245",
+   "size": 36,
+   "zero": 30,
+   "nonzero": 6
+  },
+  {
+   "label": "setup",
+   "family": "-",
+   "fn": "setTariff",
+   "gas": "44821",
+   "size": 36,
+   "zero": 28,
+   "nonzero": 8
+  },
+  {
+   "label": "cadastro",
+   "family": "baixo",
+   "fn": "registerMeter",
+   "gas": "175839",
+   "size": 68,
+   "zero": 21,
+   "nonzero": 47
+  },
+  {
+   "label": "cadastro",
+   "family": "baixo",
+   "fn": "setMeterFirmware",
+   "gas": "54595",
+   "size": 68,
+   "zero": 61,
+   "nonzero": 7
+  },
+  {
+   "label": "cadastro",
+   "family": "baixo",
+   "fn": "setMeterCustomer",
+   "gas": "52972",
+   "size": 68,
+   "zero": 44,
+   "nonzero": 24
+  },
+  {
+   "label": "enrollment",
+   "family": "baixo",
+   "fn": "provisionDevice",
+   "gas": "79127",
+   "size": 68,
+   "zero": 31,
+   "nonzero": 37
+  },
+  {
+   "label": "vers\u00e3o em execu\u00e7\u00e3o",
+   "family": "baixo",
+   "fn": "reportRunningFirmware",
+   "gas": "54174",
+   "size": 68,
+   "zero": 61,
+   "nonzero": 7
+  },
+  {
+   "label": "cadastro",
+   "family": "moderado",
+   "fn": "registerMeter",
+   "gas": "175875",
+   "size": 68,
+   "zero": 18,
+   "nonzero": 50
+  },
+  {
+   "label": "cadastro",
+   "family": "moderado",
+   "fn": "setMeterFirmware",
+   "gas": "54595",
+   "size": 68,
+   "zero": 61,
+   "nonzero": 7
+  },
+  {
+   "label": "cadastro",
+   "family": "moderado",
+   "fn": "setMeterCustomer",
+   "gas": "52960",
+   "size": 68,
+   "zero": 45,
+   "nonzero": 23
+  },
+  {
+   "label": "enrollment",
+   "family": "moderado",
+   "fn": "provisionDevice",
+   "gas": "79127",
+   "size": 68,
+   "zero": 31,
+   "nonzero": 37
+  },
+  {
+   "label": "vers\u00e3o em execu\u00e7\u00e3o",
+   "family": "moderado",
+   "fn": "reportRunningFirmware",
+   "gas": "54174",
+   "size": 68,
+   "zero": 61,
+   "nonzero": 7
+  },
+  {
+   "label": "cadastro",
+   "family": "alto",
+   "fn": "registerMeter",
+   "gas": "175827",
+   "size": 68,
+   "zero": 22,
+   "nonzero": 46
+  },
+  {
+   "label": "cadastro",
+   "family": "alto",
+   "fn": "setMeterFirmware",
+   "gas": "54595",
+   "size": 68,
+   "zero": 61,
+   "nonzero": 7
+  },
+  {
+   "label": "cadastro",
+   "family": "alto",
+   "fn": "setMeterCustomer",
+   "gas": "52972",
+   "size": 68,
+   "zero": 44,
+   "nonzero": 24
+  },
+  {
+   "label": "enrollment",
+   "family": "alto",
+   "fn": "provisionDevice",
+   "gas": "79127",
+   "size": 68,
+   "zero": 31,
+   "nonzero": 37
+  },
+  {
+   "label": "vers\u00e3o em execu\u00e7\u00e3o",
+   "family": "alto",
+   "fn": "reportRunningFirmware",
+   "gas": "54174",
+   "size": 68,
+   "zero": 61,
+   "nonzero": 7
+  },
+  {
+   "label": "leitura (primeira)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "313032",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 0
+  },
+  {
+   "label": "leitura (primeira)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "313032",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 0
+  },
+  {
+   "label": "leitura (primeira)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "313032",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 0
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 1
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 1
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 1
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 2
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 2
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 2
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 3
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 3
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 3
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244608",
+   "size": 324,
+   "zero": 271,
+   "nonzero": 53,
+   "day": 4
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54,
+   "day": 4
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 4
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 5
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54,
+   "day": 5
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 5
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 6
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 6
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 6
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 7
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 7
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 7
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 8
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 8
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 8
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 9
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 9
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 9
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 10
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 10
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 10
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 11
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 11
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 11
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 12
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 12
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 12
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54,
+   "day": 13
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 13
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 13
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 14
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 14
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 14
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 15
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 15
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 15
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 16
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 16
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 16
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 17
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 17
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 17
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 18
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 18
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 18
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 19
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54,
+   "day": 19
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 19
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 20
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 20
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 20
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 21
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54,
+   "day": 21
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 21
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54,
+   "day": 22
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 22
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 22
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 23
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 23
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54,
+   "day": 23
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 24
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 24
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 24
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 25
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54,
+   "day": 25
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 25
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54,
+   "day": 26
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54,
+   "day": 26
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 26
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 27
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 27
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54,
+   "day": 27
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54,
+   "day": 28
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244608",
+   "size": 324,
+   "zero": 271,
+   "nonzero": 53,
+   "day": 28
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54,
+   "day": 28
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 29
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54,
+   "day": 29
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 29
+  },
+  {
+   "label": "leitura",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 30
+  },
+  {
+   "label": "leitura",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55,
+   "day": 30
+  },
+  {
+   "label": "leitura",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54,
+   "day": 30
+  },
+  {
+   "label": "faturamento",
+   "family": "baixo",
+   "fn": "createBill",
+   "gas": "438311",
+   "size": 132,
+   "zero": 122,
+   "nonzero": 10
+  },
+  {
+   "label": "faturamento",
+   "family": "moderado",
+   "fn": "createBill",
+   "gas": "438311",
+   "size": 132,
+   "zero": 122,
+   "nonzero": 10
+  },
+  {
+   "label": "faturamento",
+   "family": "alto",
+   "fn": "createBill",
+   "gas": "438311",
+   "size": 132,
+   "zero": 122,
+   "nonzero": 10
+  },
+  {
+   "label": "corre\u00e7\u00e3o",
+   "family": "moderado",
+   "fn": "cancelBill",
+   "gas": "69484",
+   "size": 132,
+   "zero": 103,
+   "nonzero": 29
+  },
+  {
+   "label": "corre\u00e7\u00e3o",
+   "family": "moderado",
+   "fn": "createBill",
+   "gas": "404111",
+   "size": 132,
+   "zero": 122,
+   "nonzero": 10
+  },
+  {
+   "label": "pagamento",
+   "family": "baixo",
+   "fn": "payBill",
+   "gas": "88772",
+   "size": 36,
+   "zero": 31,
+   "nonzero": 5
+  },
+  {
+   "label": "pagamento",
+   "family": "moderado",
+   "fn": "payBill",
+   "gas": "88772",
+   "size": 36,
+   "zero": 31,
+   "nonzero": 5
+  },
+  {
+   "label": "pagamento",
+   "family": "alto",
+   "fn": "payBill",
+   "gas": "88772",
+   "size": 36,
+   "zero": 31,
+   "nonzero": 5
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244620",
+   "size": 324,
+   "zero": 270,
+   "nonzero": 54
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "leitura (m\u00eas 2)",
+   "family": "alto",
+   "fn": "recordReading",
+   "gas": "244632",
+   "size": 324,
+   "zero": 269,
+   "nonzero": 55
+  },
+  {
+   "label": "faturamento (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "createBill",
+   "gas": "406923",
+   "size": 132,
+   "zero": 121,
+   "nonzero": 11
+  },
+  {
+   "label": "pagamento (m\u00eas 2)",
+   "family": "baixo",
+   "fn": "payBill",
+   "gas": "88772",
+   "size": 36,
+   "zero": 31,
+   "nonzero": 5
+  },
+  {
+   "label": "faturamento (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "createBill",
+   "gas": "406923",
+   "size": 132,
+   "zero": 121,
+   "nonzero": 11
+  },
+  {
+   "label": "pagamento (m\u00eas 2)",
+   "family": "moderado",
+   "fn": "payBill",
+   "gas": "88772",
+   "size": 36,
+   "zero": 31,
+   "nonzero": 5
+  },
+  {
+   "label": "faturamento (m\u00eas 2)",
+   "family": "alto",
+   "fn": "createBill",
+   "gas": "406923",
+   "size": 132,
+   "zero": 121,
+   "nonzero": 11
+  },
+  {
+   "label": "pagamento (m\u00eas 2)",
+   "family": "alto",
+   "fn": "payBill",
+   "gas": "88772",
+   "size": 36,
+   "zero": 31,
+   "nonzero": 5
+  }
+ ],
+ "bills": [
+  {
+   "family": "baixo",
+   "consumptionWh": "80203",
+   "amountWei": "6897458000000000"
+  },
+  {
+   "family": "moderado",
+   "consumptionWh": "159958",
+   "amountWei": "13756388000000000"
+  },
+  {
+   "family": "alto",
+   "consumptionWh": "448740",
+   "amountWei": "38591640000000000"
+  }
+ ]
+}
