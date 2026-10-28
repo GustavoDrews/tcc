@@ -143,6 +143,9 @@ Nunca commite `.env`, `.docker/vps.env`, diretórios de cert/chave, dados de tok
 | `docs/arquitetura.md` | Fluxos implementados com diagramas Mermaid (enrollment, leitura, OTA, cobrança) e máquinas de estados |
 | `docs/seguranca.md` | Postura de segurança, achados da auditoria (B1–B9) e pendências |
 | `docs/resumo-projeto.md` | Material de estudo: eletricidade, medição, segurança, OTA, faturamento |
+| `docs/estudo-consumo-familias.md` | Estudo de caso: um mês de três famílias (baixo, moderado, alto consumo): transações, gás medido, taxas de rede, comunicação e escala |
+| `docs/estudo-familia-l2-chain-propria.md` | Projeção de uma família em L2 pública versus chain própria da distribuidora: custo, escala, confiança e âncora pública |
+| `docs/apresentacao-orientador.md` | Resumo curto para o orientador: funcionalidades existentes e a ameaça de segurança que cada uma trata |
 | `docs/tcc/arquitetura_foundry.md` | Concepção original e especificação funcional do contrato (proposta, não estado) |
 | `docs/protocol/esp32-oracle.md` | Protocolo e serialização canônica ESP32 ↔ Oracle |
 | `docs/leitura-consolidada.md` | Leitura periódica (`v0.16.0`), migração da VPS |
