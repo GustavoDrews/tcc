@@ -27,12 +27,13 @@ Padrões e procedimentos para alterar este repositório sem quebrar as integraç
 |---|---|---|
 | `contracts/` | `forge fmt --check && forge build --sizes` | `forge test -vvv` |
 | `services/oracle/` | `npm run typecheck && npm run build` | `npm test`; integração: `ORACLE_RPC_URL=http://127.0.0.1:18545 npm run test:integration` |
+| `services/api/` | `uv sync --frozen && uv run ruff check . && uv run ruff format --check . && uv run mypy src` | `uv run pytest tests/unit`; integração com PostgreSQL e Anvil efêmeros (`docs/testes.md` §3) |
 | `apps/client/`, `apps/distributor/` | `npm run build` | `npm test`; integração com Anvil + Deploy + Seed (ver README §13) |
 | `docker/rpc-gateway/` | — | `npm test` |
 | `firmware/esp32/` | `pio run -e esp32dev` | `pio test -e native` |
-| Compose | `docker compose -f compose.yaml config -q` | — |
+| Compose | `docker compose -f compose.yaml config -q` (local com API: `-f compose.yaml -f compose.api.yaml`) | — |
 
-- Os testes do Oracle e as suítes de integração dos dApps carregam `contracts/out`: rode `forge build` antes.
+- Os testes do Oracle, da API e as suítes de integração dos dApps carregam `contracts/out`: rode `forge build` antes. A API ainda exige `TEST_DATABASE_URL` (banco `*_test`, local) e `TEST_ANVIL_RPC_URL`; sem elas a suíte falha de propósito.
 - **Nunca** rode as suítes de integração contra o Anvil de desenvolvimento em `8545`; use um Anvil efêmero por suíte (`18545`, `18546`, ...).
 - O CI (`.github/workflows/ci.yml`) roda todas as suítes. Não marque testes como pulados nem reduza verificações para obter verde.
 
@@ -44,6 +45,15 @@ Padrões e procedimentos para alterar este repositório sem quebrar as integraç
 2. `npm run generate --prefix packages/abi` e commit do `packages/abi/EnergyRegistry.json` junto com o contrato.
 3. Atualize só onde for afetado: chamadas do Oracle (`blockchain.ts`), `packages/types`, dApps e protocolo do firmware.
 4. **VPS:** um merge para `main` não reimplanta o contrato. Planeje a migração deliberada (`docs/leitura-consolidada.md` §7) junto com o merge e sinalize isso no PR.
+5. A API (`services/api`) recusa um contrato sem `authorizedOperators`; se a mudança alterar uma função de operador, atualize `OperationKind`/`OperationSpec`, `CONTRACT_ERROR_STATUS`, a migração do banco (o `CHECK` do enum) e os testes (`docs/manutencao.md` §3). Funções só-owner entram na lista de `tests/unit/test_operation_specs.py`.
+
+### API do portal (`services/api`)
+
+- **Interface não é autorização.** Toda rota privada declara a permissão (`require_permission`); um teste reprova rota sem ela. Permissão nova: matriz em `security/rbac.py`, bloco de `docs/autenticacao-rbac.md`, `apps/distributor/src/test/rolePermissions.json` e `docs/api/openapi.json` (todos conferidos por teste; receita em `docs/manutencao.md` §2).
+- Nunca coloque a chave do owner, senha, token, cookie ou chave do relayer em log, auditoria, resposta, banco, exemplo ou documento. A auditoria só aceita chaves permitidas em `details`.
+- Escrita que vira transação exige `Idempotency-Key`; nunca reassine uma operação `unknown`. O relayer só envia `eth_sendRawTransaction` e **recusa ser o owner**.
+- Migração de banco é job explícito e revisada (grants de menor privilégio; nada de `UPDATE`/`DELETE` em `audit_events`).
+- Documentação em `docs/` nunca escreve `NOME_DO_SEGREDO=valor` para senhas do banco ou chave do relayer (o job `security` do CI procura esse padrão).
 
 ### Protocolo ESP32 ↔ Oracle
 
@@ -57,7 +67,7 @@ Padrões e procedimentos para alterar este repositório sem quebrar as integraç
 - Duas chaves distintas: Ed25519 (conteúdo e enrollment) e P-256 (mTLS). Nunca misture, imprima, transmita ou regenere chaves privadas.
 - A identidade precisa coincidir em três lugares: URI SAN `urn:tcc:device:<deviceId>`, `deviceId`/`meterId` do JSON e o mapeamento on-chain.
 - O listener de leituras nunca cai para TLS unilateral; nunca use `WiFiClientSecure::setInsecure()`.
-- Nunca commite `.env`, `.docker/vps.env`, certificados ou chaves, dados de token/CSR, nem `src/secrets.h` e `src/tls_ca.h` do firmware.
+- Nunca commite `.env`, `.docker/vps.env`, `.docker/api.env`, `.docker/api/relayer.key`, certificados ou chaves, dados de token/CSR, nem `src/secrets.h` e `src/tls_ca.h` do firmware.
 
 ### Firmware
 
@@ -68,7 +78,8 @@ Padrões e procedimentos para alterar este repositório sem quebrar as integraç
 
 ### Infraestrutura
 
-- Foundry fixado em `v1.8.5` em `compose.yaml`, `contracts/Dockerfile` e `ci.yml`; altere os três juntos. Mudar a versão na VPS exige recriar a chain.
+- Foundry fixado em `v1.8.5` em `compose.yaml`, `contracts/Dockerfile`, `docker/scripts/up.sh` e `ci.yml`; altere todos juntos. Mudar a versão na VPS exige recriar a chain. Versões da API (Python 3.13, `uv` 0.12.3, PostgreSQL 18): `docs/manutencao.md` §1.
+- `compose.api.yaml` é **só local**: não o combine com `compose.vps.yaml`. A API não entra na rede do Anvil (só alcança o RPC Gateway e o PostgreSQL).
 - **Nunca** rode `docker/scripts/vps-up.sh` ou `deploy-vps.sh` localmente. O deploy acontece pelo workflow após o CI.
 
 ## Commits e pull requests
