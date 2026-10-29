@@ -19,7 +19,6 @@ Execute comandos no diretório de cada componente, salvo indicação contrária:
 | Serviço Oracle | `cd services/oracle && npm run build` ou `npm run typecheck` | `cd services/oracle && npm test` | `cd services/oracle && npm test -- test/validation.test.ts` |
 | Integração Oracle | `cd contracts && forge build`, depois iniciar Anvil efêmero (ex.: `anvil --port 18545`) | `cd services/oracle && ORACLE_RPC_URL=http://127.0.0.1:18545 npm run test:integration` | `... npm run test:integration -- -t "publishes normal reading"` |
 | Firmware ESP32 | `cd firmware/esp32 && pio run -e esp32dev` | `cd firmware/esp32 && pio test -e native` | `cd firmware/esp32 && pio test -e native -f test_sensor_math` |
-| Build Secure Boot | `cd firmware/esp32 && pio run -e esp32dev_secureboot` | — | — |
 
 Testes de integração do Oracle exigem um Anvil efêmero (`ORACLE_RPC_URL`); eles fazem deploy, avançam o relógio e desligam o automine, então nunca use o Anvil da stack local. Após alterar interface do contrato, regenere ABI versionada: `npm run generate --prefix packages/abi`.
 

@@ -1,5 +1,7 @@
 # TCC — Documento de concepção e arquitetura de monitoramento de energia
 
+> **Nota (2026-10-29).** Secure Boot e Flash Encryption foram retirados do escopo do TCC (orientador) e removidos do repositório; as menções abaixo são histórico e ficam como trabalho futuro.
+
 > Este documento reúne proposta, requisitos e fases de evolução; não é uma descrição integral do estado implementado. Use o [README principal](../../README.md) e a documentação de cada componente para comandos, arquitetura atual, resultados verificados e limitações. Fases e requisitos descritos como futuros não devem ser interpretados como funcionalidades implementadas.
 
 ## 1. Visão geral

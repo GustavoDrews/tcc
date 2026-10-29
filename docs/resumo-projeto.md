@@ -119,23 +119,9 @@ Não são enviados: potência aparente, valores brutos do ADC e a versão do fir
 
 **Enrollment (cadastro do dispositivo):** a distribuidora registra o medidor; o operador gera um token de uso único (256 bits, expira em 15 min) e o envia pela serial (`e:<token>`). A ESP32 manda à porta `3002` o token, a chave pública Ed25519, uma prova de posse e um CSR TLS. O Oracle grava a chave no contrato (`provisionDevice`, só uma vez). O administrador assina o CSR e o certificado volta à ESP32 pela serial (`c:<base64>`). Só então as leituras são liberadas.
 
-## 6. Secure Boot e Flash Encryption
+## 6. Secure Boot e Flash Encryption (trabalho futuro)
 
-Ambos são recursos de hardware da ESP32 para proteger o **próprio dispositivo**, algo que TLS e assinatura de leituras não cobrem.
-
-### Secure Boot V2
-
-- **O que é:** na inicialização, a ROM da ESP32 verifica a assinatura digital (RSA-3072) do bootloader, e o bootloader verifica a da aplicação. Imagem sem assinatura válida não roda. Isso impede gravar um firmware malicioso que, por exemplo, assinasse leituras falsas com a chave do dispositivo.
-- **Como funciona:** o *digest* da chave pública é gravado em **eFuses** (bits gravados uma única vez, irreversíveis). A chave privada de assinatura fica fora do dispositivo e do repositório.
-- **Estado no projeto: PREPARADO, NÃO ATIVO.** O env `esp32dev_secureboot` já gera `bootloader-signed.bin` e `firmware-signed.bin`, mas nenhum eFuse foi gravado. A placa segue no env `esp32dev` e aceita firmware sem assinatura. Ativar é irreversível: depois disso só imagens assinadas com aquela chave são aceitas, sem rotação de chave.
-
-### Flash Encryption
-
-- **O que é:** cifra o conteúdo da memória flash com uma chave guardada em eFuse e inacessível ao software. Quem ler a flash fisicamente (via USB ou removendo o chip) obtém apenas dados cifrados.
-- **Por que importa aqui:** as chaves privadas Ed25519 e TLS ficam na **NVS**, dentro da flash. Sem Flash Encryption, quem tiver acesso físico à placa pode extraí-las e se passar pelo medidor.
-- **Estado no projeto: NÃO IMPLEMENTADO.** É etapa futura do roadmap.
-
-Secure Boot e Flash Encryption se complementam: um garante que só código confiável roda, o outro que os segredos não podem ser lidos da memória.
+São recursos de hardware da ESP32 para proteger o **próprio dispositivo**: o Secure Boot V2 só executa imagens com assinatura válida, e a Flash Encryption cifra a flash (onde ficam, na NVS, as chaves Ed25519 e TLS). **Não fazem parte do escopo deste TCC** (decisão com o orientador) e não existem no repositório; podem ser desenvolvidos em trabalhos futuros. Sem eles, quem tiver acesso físico à placa pode gravar outro firmware ou extrair as chaves.
 
 ## 7. Atualização de firmware (fora do escopo)
 
@@ -143,7 +129,7 @@ Este protótipo **não** atualiza o firmware pela rede. Por orientação do orie
 
 Uma versão anterior do projeto (`v0.20.0` a `v0.23.0`) tinha OTA controlado on-chain: catálogo de firmware com SHA-256, proposta da distribuidora, aprovação do cliente, rollback do bootloader e piso anti-rollback. Isso foi removido; o histórico está no Git.
 
-**Consequência para a segurança:** sem OTA, a integridade do software depende da certificação e da gravação física do dispositivo. Nada on-chain verifica o que o ESP32 executa. O Secure Boot (seção 6) reforçaria essa garantia e continua como etapa futura.
+**Consequência para a segurança:** sem OTA, a integridade do software depende da certificação e da gravação física do dispositivo. Nada on-chain verifica o que o ESP32 executa. O Secure Boot (seção 6) reforçaria essa garantia, mas é trabalho futuro.
 
 ## 8. RPC Gateway
 
@@ -172,8 +158,8 @@ Com uma leitura por período, cada entrada do histórico on-chain é um snapshot
 | Canal cifrado e autenticação mútua (mTLS) | Calibração metrológica (hoje só de bancada) |
 | Integridade e autoria de cada leitura (Ed25519) | Sensor físico de tamper/lacre |
 | Replay básico (`sequence` persistente e crescente) | Extração física das chaves (NVS não é *secure element*) |
-| Vínculo on-chain `deviceId` ↔ `meterId` ↔ chave pública | **Secure Boot** (preparado, não ativo) |
-| Enrollment com token temporário e prova de posse | **Flash Encryption** |
+| Vínculo on-chain `deviceId` ↔ `meterId` ↔ chave pública | **Secure Boot** (trabalho futuro) |
+| Enrollment com token temporário e prova de posse | **Flash Encryption** (trabalho futuro) |
 | Regras de leitura e tamper *latched* aplicadas pelo contrato | Integridade do firmware instalado e atestação da versão (sem OTA: depende da certificação e da gravação física; a versão no cadastro é só informativa) |
 | Contador cumulativo persistido (NVS) e não decrescente (firmware e contrato) | Perda de até 5 min de energia num reset inesperado (checkpoint) |
 | Reenvio idempotente: timeout não gera transação duplicada | Partição NVS dedicada para o contador |
