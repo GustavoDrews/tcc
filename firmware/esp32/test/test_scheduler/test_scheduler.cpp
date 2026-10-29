@@ -214,40 +214,6 @@ void test_report_interval_is_configurable_for_demos() {
     TEST_ASSERT_EQUAL_UINT64(60, bench.measurements);
 }
 
-void test_remote_interval_change_applies_without_reboot() {
-    Bench bench;
-    bench.storage.state.lastReportAtEpoch = baseEpoch;
-    bench.reboot(0);
-    // stepMs é 10 s: 30 passos = 5 minutos, bem abaixo do padrão diário.
-    for (uint64_t step = 1; step <= 30; ++step) bench.tick(step, false);
-    TEST_ASSERT_EQUAL_UINT64(0, bench.sender.accepted.size());
-
-    bench.scheduler->setReportIntervalSeconds(ReportTiming::effectiveIntervalSeconds(300, 86400));
-    bench.tick(31, false);
-    TEST_ASSERT_EQUAL_UINT64(1, bench.sender.accepted.size());
-}
-
-void test_checkpoint_before_a_planned_restart_keeps_the_energy() {
-    Bench bench;
-    // Alguns minutos de consumo, abaixo do intervalo de checkpoint periódico.
-    for (uint64_t step = 1; step <= 10; ++step) bench.tick(step, false);
-    const double before = bench.scheduler->energyWh();
-    TEST_ASSERT_TRUE(before > 0.0);
-    // Sem o checkpoint explícito, um reinício agora perderia o acumulado desde a última persistência.
-    TEST_ASSERT_TRUE(bench.storage.state.energyMilliWh < static_cast<uint64_t>(before * 1000.0));
-    TEST_ASSERT_TRUE(bench.scheduler->checkpointNow());
-    bench.reboot(0);
-    TEST_ASSERT_EQUAL_UINT64(static_cast<uint64_t>(before * 1000.0), bench.scheduler->persistedEnergyMilliWh());
-}
-
-void test_remote_interval_outside_the_contract_bounds_keeps_the_default() {
-    TEST_ASSERT_EQUAL_UINT64(86400, ReportTiming::effectiveIntervalSeconds(0, 86400));
-    TEST_ASSERT_EQUAL_UINT64(86400, ReportTiming::effectiveIntervalSeconds(59, 86400));
-    TEST_ASSERT_EQUAL_UINT64(86400, ReportTiming::effectiveIntervalSeconds(7 * 86400 + 1, 86400));
-    TEST_ASSERT_EQUAL_UINT64(60, ReportTiming::effectiveIntervalSeconds(60, 86400));
-    TEST_ASSERT_EQUAL_UINT64(7 * 86400, ReportTiming::effectiveIntervalSeconds(7 * 86400, 86400));
-}
-
 void test_thirty_days_count_measurements_reports_and_tamper_separately() {
     Bench bench;
     const uint64_t days = 30;
@@ -448,9 +414,6 @@ int main() {
     RUN_TEST(test_simulation_produces_growing_cumulative_energy);
     RUN_TEST(test_no_report_before_the_period_and_exactly_one_when_due);
     RUN_TEST(test_report_interval_is_configurable_for_demos);
-    RUN_TEST(test_remote_interval_change_applies_without_reboot);
-    RUN_TEST(test_remote_interval_outside_the_contract_bounds_keeps_the_default);
-    RUN_TEST(test_checkpoint_before_a_planned_restart_keeps_the_energy);
     RUN_TEST(test_thirty_days_count_measurements_reports_and_tamper_separately);
     RUN_TEST(test_checkpoint_cadence_fits_the_flash_erase_budget);
     RUN_TEST(test_reboot_before_checkpoint_never_regresses_below_a_reported_value);

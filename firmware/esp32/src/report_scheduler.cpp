@@ -18,11 +18,6 @@ bool isTamperRisingEdge(bool localTamper, bool tamperPending, bool tamperConfirm
     return localTamper && !tamperPending && !tamperConfirmed;
 }
 
-uint64_t effectiveIntervalSeconds(uint64_t remoteSeconds, uint64_t defaultSeconds) {
-    if (remoteSeconds < minRemoteIntervalSeconds || remoteSeconds > maxRemoteIntervalSeconds) return defaultSeconds;
-    return remoteSeconds;
-}
-
 }
 
 namespace {
@@ -52,10 +47,6 @@ bool ReportScheduler::begin(uint32_t nowMs) {
     nextAttemptAtMs_ = nowMs;
     pending_ = false;
     return true;
-}
-
-void ReportScheduler::setReportIntervalSeconds(uint64_t seconds) {
-    config_.reportIntervalSeconds = seconds;
 }
 
 uint64_t ReportScheduler::reportIntervalSeconds() const {
@@ -137,10 +128,6 @@ void ReportScheduler::observeTamper(bool localTamper) {
 void ReportScheduler::checkpointIfDue(uint32_t nowMs) {
     if (!ReportTiming::elapsedMs(nowMs, lastCheckpointMs_, config_.checkpointIntervalMs)) return;
     if (persistEnergy()) lastCheckpointMs_ = nowMs;
-}
-
-bool ReportScheduler::checkpointNow() {
-    return persistEnergy();
 }
 
 bool ReportScheduler::persistEnergy() {
