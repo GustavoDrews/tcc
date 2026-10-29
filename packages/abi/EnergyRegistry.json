@@ -19,59 +19,7 @@
   },
   {
     "type": "function",
-    "name": "MAX_DESCRIPTION_LENGTH",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "MAX_FUTURE_TIMESTAMP_SKEW",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "MAX_REPORT_INTERVAL",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "MIN_REPORT_INTERVAL",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "SECURITY_UPDATE_NOTICE",
     "inputs": [],
     "outputs": [
       {
@@ -119,55 +67,6 @@
     "inputs": [
       {
         "name": "meterId",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "approveMeterFirmware",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "version",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "approveMeterReportInterval",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "intervalSeconds",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "authorizeFirmware",
-    "inputs": [
-      {
-        "name": "version",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -228,19 +127,6 @@
   {
     "type": "function",
     "name": "cancelMeterCustomerChange",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "cancelMeterProposals",
     "inputs": [
       {
         "name": "meterId",
@@ -415,19 +301,6 @@
   },
   {
     "type": "function",
-    "name": "enforceMeterFirmware",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
     "name": "getBill",
     "inputs": [
       {
@@ -590,142 +463,6 @@
             "name": "effectiveAt",
             "type": "uint256",
             "internalType": "uint256"
-          }
-        ]
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "getFirmware",
-    "inputs": [
-      {
-        "name": "version",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "tuple",
-        "internalType": "struct EnergyRegistry.Firmware",
-        "components": [
-          {
-            "name": "version",
-            "type": "uint256",
-            "internalType": "uint256"
-          },
-          {
-            "name": "firmwareHash",
-            "type": "bytes32",
-            "internalType": "bytes32"
-          },
-          {
-            "name": "securityVersion",
-            "type": "uint256",
-            "internalType": "uint256"
-          },
-          {
-            "name": "registeredAt",
-            "type": "uint256",
-            "internalType": "uint256"
-          },
-          {
-            "name": "authorized",
-            "type": "bool",
-            "internalType": "bool"
-          },
-          {
-            "name": "description",
-            "type": "string",
-            "internalType": "string"
-          }
-        ]
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "getFirmwareProposal",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "tuple",
-        "internalType": "struct EnergyRegistry.FirmwareProposal",
-        "components": [
-          {
-            "name": "version",
-            "type": "uint256",
-            "internalType": "uint256"
-          },
-          {
-            "name": "proposedAt",
-            "type": "uint256",
-            "internalType": "uint256"
-          },
-          {
-            "name": "enforceableAt",
-            "type": "uint256",
-            "internalType": "uint256"
-          }
-        ]
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "getFirmwareVersions",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256[]",
-        "internalType": "uint256[]"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "getIntervalProposal",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "tuple",
-        "internalType": "struct EnergyRegistry.IntervalProposal",
-        "components": [
-          {
-            "name": "intervalSeconds",
-            "type": "uint256",
-            "internalType": "uint256"
-          },
-          {
-            "name": "proposedAt",
-            "type": "uint256",
-            "internalType": "uint256"
-          },
-          {
-            "name": "exists",
-            "type": "bool",
-            "internalType": "bool"
           }
         ]
       }
@@ -985,25 +722,6 @@
   },
   {
     "type": "function",
-    "name": "isRunningFirmwareDivergent",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "bool",
-        "internalType": "bool"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "meterForDeviceId",
     "inputs": [
       {
@@ -1132,42 +850,6 @@
   },
   {
     "type": "function",
-    "name": "proposeMeterFirmware",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "version",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "proposeMeterReportInterval",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "intervalSeconds",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
     "name": "provisionDevice",
     "inputs": [
       {
@@ -1244,34 +926,6 @@
   },
   {
     "type": "function",
-    "name": "registerFirmware",
-    "inputs": [
-      {
-        "name": "version",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "firmwareHash",
-        "type": "bytes32",
-        "internalType": "bytes32"
-      },
-      {
-        "name": "securityVersion",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "description",
-        "type": "string",
-        "internalType": "string"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
     "name": "registerMeter",
     "inputs": [
       {
@@ -1283,6 +937,11 @@
         "name": "deviceIdentity",
         "type": "bytes32",
         "internalType": "bytes32"
+      },
+      {
+        "name": "firmwareVersion",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "outputs": [
@@ -1292,97 +951,6 @@
         "internalType": "uint256"
       }
     ],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "rejectMeterFirmware",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "version",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "rejectMeterReportInterval",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "intervalSeconds",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "reportIntervalSeconds",
-    "inputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "reportRunningFirmware",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "version",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "imageHash",
-        "type": "bytes32",
-        "internalType": "bytes32"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "revokeFirmware",
-    "inputs": [
-      {
-        "name": "version",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [],
     "stateMutability": "nonpayable"
   },
   {
@@ -1397,44 +965,6 @@
     ],
     "outputs": [],
     "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "runningFirmwareHash",
-    "inputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "bytes32",
-        "internalType": "bytes32"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "runningFirmwareVersion",
-    "inputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -1474,7 +1004,7 @@
   },
   {
     "type": "function",
-    "name": "setMeterFirmware",
+    "name": "setMeterFirmwareVersion",
     "inputs": [
       {
         "name": "meterId",
@@ -1482,25 +1012,7 @@
         "internalType": "uint256"
       },
       {
-        "name": "version",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "setMeterReportInterval",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "intervalSeconds",
+        "name": "firmwareVersion",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -1834,157 +1346,6 @@
   },
   {
     "type": "event",
-    "name": "FirmwareAuthorized",
-    "inputs": [
-      {
-        "name": "version",
-        "type": "uint256",
-        "indexed": true,
-        "internalType": "uint256"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
-    "name": "FirmwareRegistered",
-    "inputs": [
-      {
-        "name": "version",
-        "type": "uint256",
-        "indexed": true,
-        "internalType": "uint256"
-      },
-      {
-        "name": "firmwareHash",
-        "type": "bytes32",
-        "indexed": true,
-        "internalType": "bytes32"
-      },
-      {
-        "name": "securityVersion",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
-    "name": "FirmwareRevoked",
-    "inputs": [
-      {
-        "name": "version",
-        "type": "uint256",
-        "indexed": true,
-        "internalType": "uint256"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
-    "name": "FirmwareUpdateApproved",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "indexed": true,
-        "internalType": "uint256"
-      },
-      {
-        "name": "version",
-        "type": "uint256",
-        "indexed": true,
-        "internalType": "uint256"
-      },
-      {
-        "name": "customer",
-        "type": "address",
-        "indexed": true,
-        "internalType": "address"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
-    "name": "FirmwareUpdateEnforced",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "indexed": true,
-        "internalType": "uint256"
-      },
-      {
-        "name": "version",
-        "type": "uint256",
-        "indexed": true,
-        "internalType": "uint256"
-      },
-      {
-        "name": "executor",
-        "type": "address",
-        "indexed": true,
-        "internalType": "address"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
-    "name": "FirmwareUpdateProposed",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "indexed": true,
-        "internalType": "uint256"
-      },
-      {
-        "name": "version",
-        "type": "uint256",
-        "indexed": true,
-        "internalType": "uint256"
-      },
-      {
-        "name": "enforceableAt",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
-    "name": "FirmwareUpdateRejected",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "indexed": true,
-        "internalType": "uint256"
-      },
-      {
-        "name": "version",
-        "type": "uint256",
-        "indexed": true,
-        "internalType": "uint256"
-      },
-      {
-        "name": "customer",
-        "type": "address",
-        "indexed": true,
-        "internalType": "address"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
     "name": "MeterActivated",
     "inputs": [
       {
@@ -2011,7 +1372,7 @@
   },
   {
     "type": "event",
-    "name": "MeterFirmwareUpdated",
+    "name": "MeterFirmwareVersionUpdated",
     "inputs": [
       {
         "name": "meterId",
@@ -2020,22 +1381,9 @@
         "internalType": "uint256"
       },
       {
-        "name": "version",
+        "name": "firmwareVersion",
         "type": "uint256",
-        "indexed": true,
-        "internalType": "uint256"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
-    "name": "MeterProposalsCancelled",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "indexed": true,
+        "indexed": false,
         "internalType": "uint256"
       }
     ],
@@ -2062,22 +1410,9 @@
         "type": "bytes32",
         "indexed": false,
         "internalType": "bytes32"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
-    "name": "MeterReportIntervalUpdated",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "indexed": true,
-        "internalType": "uint256"
       },
       {
-        "name": "intervalSeconds",
+        "name": "firmwareVersion",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
@@ -2154,106 +1489,6 @@
       },
       {
         "name": "tamperDetected",
-        "type": "bool",
-        "indexed": false,
-        "internalType": "bool"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
-    "name": "ReportIntervalApproved",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "indexed": true,
-        "internalType": "uint256"
-      },
-      {
-        "name": "intervalSeconds",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      },
-      {
-        "name": "customer",
-        "type": "address",
-        "indexed": true,
-        "internalType": "address"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
-    "name": "ReportIntervalProposed",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "indexed": true,
-        "internalType": "uint256"
-      },
-      {
-        "name": "intervalSeconds",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
-    "name": "ReportIntervalRejected",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "indexed": true,
-        "internalType": "uint256"
-      },
-      {
-        "name": "intervalSeconds",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      },
-      {
-        "name": "customer",
-        "type": "address",
-        "indexed": true,
-        "internalType": "address"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
-    "name": "RunningFirmwareReported",
-    "inputs": [
-      {
-        "name": "meterId",
-        "type": "uint256",
-        "indexed": true,
-        "internalType": "uint256"
-      },
-      {
-        "name": "version",
-        "type": "uint256",
-        "indexed": true,
-        "internalType": "uint256"
-      },
-      {
-        "name": "imageHash",
-        "type": "bytes32",
-        "indexed": false,
-        "internalType": "bytes32"
-      },
-      {
-        "name": "matchesRegistered",
         "type": "bool",
         "indexed": false,
         "internalType": "bool"
@@ -2373,22 +1608,12 @@
   },
   {
     "type": "error",
-    "name": "CustomerConsentRequired",
-    "inputs": []
-  },
-  {
-    "type": "error",
     "name": "CustomerNotAssigned",
     "inputs": []
   },
   {
     "type": "error",
     "name": "DataHashMismatch",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "DescriptionInvalid",
     "inputs": []
   },
   {
@@ -2414,36 +1639,6 @@
   {
     "type": "error",
     "name": "EnergyCounterDecreased",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "FirmwareAlreadyActive",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "FirmwareAlreadyAuthorized",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "FirmwareAlreadyRegistered",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "FirmwareAlreadyRevoked",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "FirmwareNotAuthorized",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "FirmwareNotFound",
     "inputs": []
   },
   {
@@ -2483,11 +1678,6 @@
   },
   {
     "type": "error",
-    "name": "NoPendingProposal",
-    "inputs": []
-  },
-  {
-    "type": "error",
     "name": "NotBillCustomer",
     "inputs": []
   },
@@ -2499,11 +1689,6 @@
   {
     "type": "error",
     "name": "NotOwner",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "NoticePeriodNotElapsed",
     "inputs": []
   },
   {
@@ -2534,26 +1719,6 @@
   {
     "type": "error",
     "name": "ReadingsBeforeCustomerPeriod",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "ReportIntervalInvalid",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "RunningFirmwareMismatch",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "SecurityUpdateMandatory",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "SecurityVersionRegression",
     "inputs": []
   },
   {

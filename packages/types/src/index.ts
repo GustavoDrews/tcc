@@ -17,6 +17,7 @@ export interface Meter {
     publicKey: `0x${string}`;
     active: boolean;
     registeredAt: bigint;
+    // Informativa (major * 10000 + minor * 100 + patch); não condiciona leituras.
     firmwareVersion: bigint;
     tamperDetected: boolean;
     lastSequence: bigint;
@@ -24,36 +25,12 @@ export interface Meter {
     lastEnergyWh: bigint;
 }
 
-export interface Firmware {
-    version: bigint;
-    firmwareHash: `0x${string}`;
-    securityVersion: bigint;
-    registeredAt: bigint;
-    authorized: boolean;
-    description: string;
-}
-
-// Mudança de firmware proposta pela distribuidora, aguardando a decisão do cliente (version 0 = nenhuma).
-export interface FirmwareProposal {
-    version: bigint;
-    proposedAt: bigint;
-    // 0 = exige aprovação; > 0 = atualização de segurança aplicável por qualquer conta a partir deste instante.
-    enforceableAt: bigint;
-}
-
-// Mudança de intervalo de envio proposta pela distribuidora, aguardando a decisão do cliente.
 // Troca de cliente proposta pela distribuidora: vale em `effectiveAt` ou antes, se o cliente atual aceitar.
 // `customer` zero = nenhuma troca pendente.
 export interface CustomerChange {
     customer: `0x${string}`;
     proposedAt: bigint;
     effectiveAt: bigint;
-}
-
-export interface IntervalProposal {
-    intervalSeconds: bigint;
-    proposedAt: bigint;
-    exists: boolean;
 }
 
 export interface Bill {

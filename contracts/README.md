@@ -1,8 +1,8 @@
 # Energy Registry
 
-Smart Contract em Solidity para registro auditável de medições de energia, identidade de dispositivos e versões de firmware.
+Smart Contract em Solidity para registro auditável de medições de energia e identidade de dispositivos.
 
-Este repositório é a primeira etapa do TCC de monitoramento residencial com ESP32, sensores ZMPT101B/ZMCT103C, Oracle, OTA e blockchain compatível com EVM.
+Este repositório é a primeira etapa do TCC de monitoramento residencial com ESP32, sensores ZMPT101B/ZMCT103C, Oracle e blockchain compatível com EVM.
 
 ## Escopo atual
 
@@ -10,8 +10,7 @@ O contrato implementado controla:
 
 - medidores e identidade dos dispositivos;
 - Oracles autorizados;
-- versões, hashes e `securityVersion` de firmware;
-- firmware associado a cada medidor;
+- versão informativa do firmware de cada medidor (informada no cadastro; não condiciona leituras);
 - leituras usando unidades inteiras;
 - hash canônico de cada leitura;
 - sequência monotônica contra replay;
@@ -19,10 +18,10 @@ O contrato implementado controla:
 - estado de tamper;
 - associação de carteiras de cliente e medidor;
 - tarifa simples e cobranças em ETH nativo;
-- eventos de auditoria para medidores, firmware, leituras, tamper e cobranças;
+- eventos de auditoria para medidores, leituras, tamper e cobranças;
 - pausa emergencial.
 
-O contrato **não** armazena firmware binário, executa OTA, lê sensores, calcula RMS, processa dados brutos ou guarda chaves privadas.
+O contrato **não** armazena firmware, atualiza o dispositivo, lê sensores, calcula RMS, processa dados brutos ou guarda chaves privadas.
 
 ## Arquitetura
 
@@ -45,18 +44,9 @@ ZMPT101B + ZMCT103C
       Blockchain
 ```
 
-Fluxo separado de firmware:
-
-```text
-Autoridade de firmware -> OTA Server -> ESP32
-```
-
-O Oracle não distribui firmware. O contrato registra hash e metadados de firmware, mas não participa do download ou instalação.
-
 | Componente | Responsabilidade |
 | --- | --- |
 | ESP32 | Ler sensores, calcular grandezas e produzir payload autenticado |
-| OTA Server | Distribuir o binário de firmware via HTTPS (sem assinatura; integridade pelo SHA-256 on-chain) |
 | Oracle | Receber payload, validar assinatura e publicar transação |
 | `EnergyRegistry` | Aplicar regras e registrar estado auditável |
 | Blockchain | Preservar histórico e eventos |
@@ -87,8 +77,7 @@ O endereço que implanta o contrato torna-se `owner`. Apenas ele pode:
 - cadastrar, ativar e desativar medidores;
 - atualizar identidade de dispositivo;
 - autorizar e revogar Oracles;
-- registrar, autorizar e revogar firmware;
-- associar firmware a medidor;
+- corrigir a versão informativa do firmware de um medidor;
 - associar carteira de cliente, definir tarifa e criar cobranças;
 - pausar e despausar o contrato.
 
@@ -103,7 +92,7 @@ authorizeOracle(address oracle)
 revokeOracle(address oracle)
 ```
 
-Oracle autorizado não pode cadastrar medidores, modificar firmware ou alterar identidades. Oracle revogado perde imediatamente a permissão de registrar leituras.
+Oracle autorizado não pode cadastrar medidores nem alterar identidades. Oracle revogado perde imediatamente a permissão de registrar leituras.
 
 ### Medidor
 
@@ -115,7 +104,7 @@ struct Meter {
     bytes32 publicKey;       // Ed25519; zero até o Oracle provisionar o dispositivo
     bool active;
     uint256 registeredAt;
-    uint256 firmwareVersion; // firmware alvo atribuído pela distribuidora
+    uint256 firmwareVersion; // informativa (major*10000 + minor*100 + patch); não condiciona leituras
     bool tamperDetected;
     uint256 lastSequence;
     uint256 lastTimestamp;
@@ -123,14 +112,15 @@ struct Meter {
 }
 ```
 
-Cadastro começa com o medidor ativo, mas sem chave pública, firmware ou cliente. A chave pública é gravada uma única vez pelo Oracle em `provisionDevice(meterId, publicKey)` durante o enrollment; `meterForDeviceId` e `meterForPublicKey` resolvem o medidor a partir do `deviceId` e da chave.
+Cadastro começa com o medidor ativo, mas sem chave pública nem cliente; a versão do firmware é informada no próprio cadastro. A chave pública é gravada uma única vez pelo Oracle em `provisionDevice(meterId, publicKey)` durante o enrollment; `meterForDeviceId` e `meterForPublicKey` resolvem o medidor a partir do `deviceId` e da chave.
 
-O cadastro começa sem firmware associado. Uma leitura só é aceita quando o medidor está ativo e possui firmware autorizado.
+Uma leitura só é aceita quando o medidor está ativo (e as demais regras abaixo valem); a versão do firmware não entra nessa decisão.
 
 Funções principais:
 
 ```solidity
-registerMeter(bytes32 deviceId, bytes32 deviceIdentity)
+registerMeter(bytes32 deviceId, bytes32 deviceIdentity, uint256 firmwareVersion) // versão ≠ 0, informativa
+setMeterFirmwareVersion(uint256 meterId, uint256 firmwareVersion) // owner; corrige o cadastro, emite MeterFirmwareVersionUpdated
 activateMeter(uint256 meterId)
 deactivateMeter(uint256 meterId)
 setDeviceIdentity(uint256 meterId, bytes32 deviceIdentity)
@@ -141,63 +131,15 @@ meterForDeviceId(bytes32 deviceId)
 meterForPublicKey(bytes32 publicKey)
 ```
 
-### Firmware
+### Versão do firmware (informativa)
 
-Firmware é identificado por versão e hash. O `.bin` permanece fora da blockchain.
+Cada ESP32 sai com um firmware gravado e certificado; o contrato **não** controla atualização. A versão gravada é informada no cadastro (`registerMeter`) e pode ser corrigida pelo owner (`setMeterFirmwareVersion`, sem consentimento do cliente). Ela segue a codificação `major * 10000 + minor * 100 + patch` (`1.5.0` → `10500`), a mesma do firmware e dos dApps, e não pode ser zero. Não há catálogo, hash nem atestação: é uma declaração da distribuidora, usada só para consulta e filtros.
 
-```solidity
-struct Firmware {
-    uint256 version;
-    bytes32 firmwareHash;
-    uint256 securityVersion;
-    uint256 registeredAt;
-    bool authorized;
-    string description; // notas da versão (1 a 160 bytes), exibidas ao cliente
-}
-```
+### Troca de cliente com aviso público
 
-Fluxo administrativo:
+`setMeterCustomer` só associa o primeiro cliente (ou reafirma o atual). Trocar um cliente já associado exige `proposeMeterCustomer`, que fica em aviso público por `CUSTOMER_CHANGE_NOTICE` (7 dias) antes de `applyMeterCustomerChange` (qualquer conta), salvo se o cliente atual aceitar antes (`acceptMeterCustomerChange(meterId, novaCarteira)`, que reverte com `ProposalChanged` se a troca foi substituída depois que ele a viu). O owner pode retirar a troca (`cancelMeterCustomerChange`), e a pendente é lida por `getCustomerChange`. Sem esse aviso, a distribuidora poderia redirecionar as cobranças do medidor para outra carteira sem que o cliente soubesse. O aviso torna a troca pública e o abuso visível, mas não o impede: o owner continua controlando o cadastro.
 
-```text
-registerFirmware(version, hash, securityVersion, description) -> authorizeFirmware
-  medidor sem cliente: setMeterFirmware / setMeterReportInterval (aplica direto)
-  medidor com cliente: proposeMeterFirmware / proposeMeterReportInterval -> cliente approve*/reject*
-                       segurança (nível maior) ou substituta de versão vigente suspensa: não recusável; enforceMeterFirmware por qualquer conta após 7 dias
-```
-
-O consentimento do cliente é imposto pelo contrato: com cliente associado, as funções diretas revertem com `CustomerConsentRequired`, e só `customerForMeter[meterId]` decide (`NotMeterCustomer`). `setMeterCustomer` só associa o primeiro cliente (ou reafirma o atual); trocar um cliente já associado exige `proposeMeterCustomer`, que fica em aviso público por `CUSTOMER_CHANGE_NOTICE` (7 dias) antes de `applyMeterCustomerChange` (qualquer conta), salvo se o cliente atual aceitar antes (`acceptMeterCustomerChange(meterId, novaCarteira)`, que reverte com `ProposalChanged` se a troca foi substituída depois que ele a viu); o owner pode retirar a troca (`cancelMeterCustomerChange`) e a pendente é lida por `getCustomerChange`. Sem esse aviso, a distribuidora poderia associar uma carteira própria, aprovar a própria proposta e devolver o medidor no mesmo bloco. Quando a troca vale, as propostas pendentes de firmware e de período, inclusive de segurança, cujo aviso de 7 dias recomeça numa nova proposta, e emite `MeterProposalsCancelled` se havia alguma; reatribuir o mesmo cliente não cancela nada. Propostas: `getFirmwareProposal`, `getIntervalProposal`; constantes `SECURITY_UPDATE_NOTICE` (7 dias) e `MAX_DESCRIPTION_LENGTH` (160 bytes). Detalhes: [`docs/ota-remoto.md`](../docs/ota-remoto.md#21-governança-e-consentimento-do-cliente).
-
-O `foundry.toml` liga o otimizador padrão do solc (`optimizer_runs = 200`). Ele não altera o código-fonte e mantém o bytecode (~15 KB) longe do limite EIP-170 de 24.576 bytes.
-
-Uma versão revogada não pode ser usada para novas leituras: medidores que a têm como alvo passam a receber `FirmwareNotAuthorized` em `recordReading`. O histórico fica preservado em `getFirmwareVersions()`.
-
-`securityVersion` não pode diminuir para um medidor. Isso representa a proteção de anti-rollback no registro on-chain; o ESP32 aplica o mesmo piso localmente antes de instalar.
-
-A versão é codificada como `major * 10000 + minor * 100 + patch` (`1.1.0` → `10100`), a mesma usada pelo firmware e pelo dApp. O `firmwareHash` é o SHA-256 do binário: o ESP32 só instala o binário que o reproduz.
-
-Configuração remota por medidor (lida pelo Oracle em `POST /device-config`; fluxo em [`docs/ota-remoto.md`](../docs/ota-remoto.md)):
-
-- `reportIntervalSeconds(meterId)`: período de envio da leitura consolidada. `0` = padrão do firmware; senão entre `MIN_REPORT_INTERVAL` (60 s) e `MAX_REPORT_INTERVAL` (7 dias), ou `ReportIntervalInvalid`.
-- `runningFirmwareVersion(meterId)`: última versão que o dispositivo declarou executar, registrada pelo Oracle. Precisa estar registrada (pode estar revogada). É autodeclarada, não é atestação.
-
-Funções principais:
-
-```solidity
-registerFirmware(uint256 version, bytes32 firmwareHash, uint256 securityVersion, string description)
-authorizeFirmware(uint256 version)
-revokeFirmware(uint256 version)
-setMeterFirmware(uint256 meterId, uint256 version)
-setMeterReportInterval(uint256 meterId, uint256 intervalSeconds) // owner
-reportRunningFirmware(uint256 meterId, uint256 version)          // Oracle
-proposeMeterFirmware(uint256 meterId, uint256 version)            // owner, medidor com cliente
-proposeMeterReportInterval(uint256 meterId, uint256 intervalSeconds) // owner, medidor com cliente
-approveMeterFirmware / rejectMeterFirmware(uint256 meterId, uint256 version)                  // cliente do medidor
-approveMeterReportInterval / rejectMeterReportInterval(uint256 meterId, uint256 intervalSeconds) // cliente do medidor
-enforceMeterFirmware(uint256 meterId)                             // qualquer conta, só segurança após o aviso
-cancelMeterProposals(uint256 meterId)                             // owner
-getFirmware(uint256 version)
-getFirmwareVersions()
-```
+O `foundry.toml` liga o otimizador padrão do solc (`optimizer_runs = 200`). Ele não altera o código-fonte e mantém o bytecode longe do limite EIP-170 de 24.576 bytes.
 
 ### Leituras
 
@@ -234,7 +176,6 @@ Não são usados `float` ou valores decimais no contrato.
 
 - contrato está pausado;
 - medidor não existe ou está inativo;
-- firmware não está associado ou foi revogado;
 - `sequence` não é maior que o último sequence;
 - timestamp é zero, está muito no futuro ou não é crescente;
 - `powerFactor` é maior que `1000`;
@@ -248,12 +189,7 @@ Toda leitura aceita emite `ReadingRecorded` e `EnergySummaryRecorded` (com `prev
 
 ## Hash canônico
 
-`firmwareHash` e `dataHash` são conceitos distintos:
-
-- `firmwareHash`: identifica imagem de firmware;
-- `dataHash`: identifica conteúdo de medição.
-
-O contrato calcula:
+`dataHash` identifica o conteúdo de uma medição (não confundir com o SHA-256 do texto canônico que o dispositivo assina, em `docs/protocol/esp32-oracle.md`). O contrato calcula:
 
 ```solidity
 keccak256(
@@ -313,16 +249,14 @@ A regularização exige violação registrada (`TamperNotDetected`) e motivo nã
 
 ### Seed local
 
-`script/Seed.s.sol` é exclusivo para Anvil local. Em uma implantação vazia, autoriza a carteira administrativa como Oracle (a autorização permanece após o Seed), registra o firmware `10000` (1.0.0) e 3 medidores, associa as contas Anvil 1–3 (clientes A, B, C) e publica leituras acumulativas mensais. Cria 12 cobranças históricas pagas (ids 1–12) e 3 pendentes (ids 13–15); o medidor 3 fica com o último período sem cobrança, para o faturamento em lote. Por fim registra `10100` (1.1.0, comum) e `10200` (1.2.0, segurança) e deixa propostas pendentes: firmware 1.1.0 para o cliente A, 1.2.0 para o cliente B e período de envio de 12 h para o cliente A. Consumo mensal residencial (~130–220 kWh) e tarifas de 81×10⁹ e depois 86×10⁹ wei/Wh, que equivalem a ~R$ 0,98 e ~R$ 1,04/kWh com o ETH a ~R$ 12.100 (out/2026). A referência em R$ é só de demonstração: o contrato guarda wei/Wh, e o equivalente varia com a cotação. `test/DemoScenario.t.sol` valida o cenário. Não usar em rede pública.
+`script/Seed.s.sol` é exclusivo para Anvil local. Em uma implantação vazia, autoriza a carteira administrativa como Oracle (a autorização permanece após o Seed), registra 3 medidores (versão informativa `10000`, 1.0.0), associa as contas Anvil 1–3 (clientes A, B, C) e publica leituras acumulativas mensais. Cria 12 cobranças históricas pagas (ids 1–12) e 3 pendentes (ids 13–15); o medidor 3 fica com o último período sem cobrança, para o faturamento em lote.. Consumo mensal residencial (~130–220 kWh) e tarifas de 81×10⁹ e depois 86×10⁹ wei/Wh, que equivalem a ~R$ 0,98 e ~R$ 1,04/kWh com o ETH a ~R$ 12.100 (out/2026). A referência em R$ é só de demonstração: o contrato guarda wei/Wh, e o equivalente varia com a cotação. `test/DemoScenario.t.sol` valida o cenário. Não usar em rede pública.
 
 ## Eventos
 
 O contrato emite eventos para:
 
-- medidores: `MeterRegistered`, `MeterActivated`, `MeterDeactivated`, `DeviceIdentityUpdated`, `DeviceProvisioned`, `CustomerAssigned`;
+- medidores: `MeterRegistered` (com a versão informativa do firmware), `MeterFirmwareVersionUpdated`, `MeterActivated`, `MeterDeactivated`, `DeviceIdentityUpdated`, `DeviceProvisioned`, `CustomerAssigned`, `CustomerChangeProposed`, `CustomerChangeCancelled`;
 - Oracles: `OracleAuthorized`, `OracleRevoked`;
-- firmware: `FirmwareRegistered`, `FirmwareAuthorized`, `FirmwareRevoked`, `MeterFirmwareUpdated`, `RunningFirmwareReported`;
-- propostas e consentimento: `FirmwareUpdateProposed`, `FirmwareUpdateApproved`, `FirmwareUpdateRejected`, `FirmwareUpdateEnforced`, `ReportIntervalProposed`, `ReportIntervalApproved`, `ReportIntervalRejected`, `MeterProposalsCancelled`, `MeterReportIntervalUpdated`;
 - leituras: `ReadingRecorded`, `EnergySummaryRecorded`, `TamperDetected`, `TamperCleared`;
 - cobranças: `TariffUpdated`, `BillCreated`, `BillPaid`, `BillCancelled`;
 - pausa: `Paused`, `Unpaused`.
@@ -338,7 +272,7 @@ Arquivos: [test/EnergyRegistry.t.sol](test/EnergyRegistry.t.sol) (regras do cont
 `EnergyRegistry.t.sol` testa:
 
 - cadastro e consulta de medidor;
-- firmware autorizado e associado;
+- cadastro com a versão informativa do firmware, correção pelo owner e leitura aceita independentemente dela;
 - permissões administrativas;
 - Oracle não autorizado e revogado;
 - leitura válida;
@@ -348,13 +282,12 @@ Arquivos: [test/EnergyRegistry.t.sol](test/EnergyRegistry.t.sol) (regras do cont
 - medidor inativo;
 - timestamp futuro inválido;
 - tamper latched;
-- regressão de `securityVersion`;
 - pausa e retomada do contrato;
 - associação cliente-medidor, tarifa, criação/duplicidade de cobranças e pagamentos ETH;
 - não sobreposição de cobranças (duplicado, parcial, abrangente, contido, adjacência, fora de ordem, medidores distintos, troca de tarifa/cliente, estado inalterado e fuzz);
 - cancelamento de cobrança (só owner, inexistente, paga, duplo cancelamento, motivo vazio, cancelada não paga, evento com motivo, histórico preservado, refaturamento do mesmo intervalo, vizinhas continuam bloqueando, maior índice cobrado recalculado e fuzz de criar/cancelar/pagar contra um modelo das cobranças ativas);
 - contador de energia não decrescente e resumo de consumo por leitura;
-- período de envio, firmware em execução e consentimento do cliente (propostas, aprovação, recusa, atualização de segurança após o aviso).
+- troca de cliente com aviso público (proposta, aceite do cliente atual, aplicação após o aviso, cancelamento) e cobrança restrita ao período do cliente atual.
 
 ## Comandos
 
@@ -410,19 +343,19 @@ forge script script/Seed.s.sol:SeedScript \
 
 ## Limitações conhecidas
 
-O contrato valida autorização do Oracle, identidade provisionada, sequence/timestamp, firmware associado, dados e hashes on-chain; ele não comprova a origem física ou precisão metrológica dos valores. Assinaturas Ed25519 e autenticação mTLS são verificadas pelo serviço Oracle, não pelo contrato. O firmware atual ainda não tem calibração física validada nem sensor físico de tamper. Secure Boot está preparado no build, mas não ativado no dispositivo. Consulte os guias do firmware, Oracle e OTA para as limitações desses componentes.
+O contrato valida autorização do Oracle, identidade provisionada, sequence/timestamp, dados e hashes on-chain; ele não comprova a origem física ou precisão metrológica dos valores. Assinaturas Ed25519 e autenticação mTLS são verificadas pelo serviço Oracle, não pelo contrato. O firmware atual ainda não tem calibração física validada nem sensor físico de tamper. Secure Boot está preparado no build, mas não ativado no dispositivo. A versão do firmware no cadastro é só informativa: o contrato não verifica qual software roda no dispositivo. Consulte os guias do firmware e do Oracle para as limitações desses componentes.
 
 ## Próximos passos
 
 1. Validar e documentar calibração dos sensores com instrumento de referência.
 2. Integrar detecção física de tamper.
 3. Avaliar ativação de Secure Boot e Flash Encryption em hardware dedicado.
-4. Autenticar criptograficamente imagens OTA e definir política de anti-rollback/recuperação.
+4. Cadastro em duas etapas: a distribuidora registra o medidor e o cliente completa a carteira e o Wi-Fi no dApp Client.
 5. Avaliar persistência, backup e recuperação do ambiente de demonstração.
 
 ## Especificação completa
 
-Visão atual do sistema: [README principal](../README.md). Material de concepção e evolução acadêmica: [arquitetura do TCC](../docs/tcc/arquitetura_foundry.md). Para operação, consulte os READMEs de Oracle, OTA e firmware.
+Visão atual do sistema: [README principal](../README.md). Material de concepção e evolução acadêmica: [arquitetura do TCC](../docs/tcc/arquitetura_foundry.md). Para operação, consulte os READMEs de Oracle e firmware.
 
 ## Licença
 

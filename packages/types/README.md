@@ -1,7 +1,7 @@
 # `@tcc/types`
 
 Formatos TypeScript compartilhados para valores retornados por `EnergyRegistry`, incluindo
-leituras de medidor, metadados de firmware e cobranças.
+leituras de medidor, troca de cliente e cobranças.
 
 Inteiros sem sinal do Solidity usam `bigint`; valores `bytes32` usam strings
 hex com prefixo `0x`. Exceção: `powerFactor` é `number` (`uint16` no contrato, 0 a 1000), o que contraria a
