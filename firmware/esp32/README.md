@@ -1,6 +1,6 @@
 # Firmware seguro ESP32
 
-Firmware de medição, identidade e autenticação de leituras do TCC. TLS protege o canal ESP32 → Oracle. Secure Boot e Flash Encryption não fazem parte do escopo do TCC (trabalho futuro). **Não há atualização remota (OTA):** cada ESP32 recebe um firmware gravado por USB e certificado; a versão (`FIRMWARE_VERSION`, hoje `1.5.0`) é só informativa e é registrada no cadastro do medidor. O intervalo de envio é fixo (`REPORT_INTERVAL_MS`, 24 h).
+Firmware de medição, identidade e autenticação de leituras do TCC. TLS protege o canal ESP32 → Oracle. **Não há atualização remota (OTA):** cada ESP32 recebe um firmware gravado por USB e certificado; a versão (`FIRMWARE_VERSION`, hoje `1.5.0`) é só informativa e é registrada no cadastro do medidor. O intervalo de envio é fixo (`REPORT_INTERVAL_MS`, 24 h).
 
 ## Arquitetura
 
@@ -323,6 +323,5 @@ Os testes nativos (`test/`) cobrem agendamento e cadência (`test_scheduler`), c
 1. Calibração metrológica (hoje: calibração de bancada com multímetro e carga nominal)
 2. Sensor físico de tamper e lacre
 3. Proteção avançada da chave
-4. Secure Boot e Flash Encryption (fora do escopo do TCC; trabalho futuro)
 5. Atestação da versão do firmware (hoje: só informada no cadastro do medidor)
 6. Cadastro em duas etapas: a distribuidora registra o medidor e o cliente informa carteira e Wi-Fi no dApp Client

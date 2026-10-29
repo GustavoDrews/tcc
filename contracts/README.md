@@ -349,7 +349,6 @@ O contrato valida autorização do Oracle, identidade provisionada, sequence/tim
 
 1. Validar e documentar calibração dos sensores com instrumento de referência.
 2. Integrar detecção física de tamper.
-3. Secure Boot e Flash Encryption em hardware dedicado (fora do escopo do TCC; trabalho futuro).
 4. Cadastro em duas etapas: a distribuidora registra o medidor e o cliente completa a carteira e o Wi-Fi no dApp Client.
 5. Avaliar persistência, backup e recuperação do ambiente de demonstração.
 

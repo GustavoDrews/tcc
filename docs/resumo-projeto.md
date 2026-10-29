@@ -28,7 +28,7 @@ O que a blockchain garante: as leituras gravadas não são alteradas e as regras
 | **Pacotes compartilhados** | `packages/{abi,config,types,ui}` | ABI do contrato, configuração de rede e tipos TypeScript usados por Oracle e dApps (`@tcc/abi`, `@tcc/config`, `@tcc/types`); `@tcc/ui` é o design system dos dApps. |
 | **Infra / CI** | `compose*.yaml`, `docker/`, `.github/workflows/` | Docker Compose para o ambiente local e VPS; Cloudflare Tunnel publica Client, Distributor e RPC; GitHub Actions roda CI e faz deploy na VPS após push em `main`. |
 
-> Sobre o "RDC": não existe componente com esse nome no projeto. Pelo contexto, o resumo trata do **RPC Gateway** (seção 2 acima e seção 8 abaixo).
+> Sobre o "RDC": não existe componente com esse nome no projeto. Pelo contexto, o resumo trata do **RPC Gateway** (seção 2 acima e seção 7 abaixo).
 
 ## 3. Noções de eletricidade usadas na coleta
 
@@ -119,19 +119,15 @@ Não são enviados: potência aparente, valores brutos do ADC e a versão do fir
 
 **Enrollment (cadastro do dispositivo):** a distribuidora registra o medidor; o operador gera um token de uso único (256 bits, expira em 15 min) e o envia pela serial (`e:<token>`). A ESP32 manda à porta `3002` o token, a chave pública Ed25519, uma prova de posse e um CSR TLS. O Oracle grava a chave no contrato (`provisionDevice`, só uma vez). O administrador assina o CSR e o certificado volta à ESP32 pela serial (`c:<base64>`). Só então as leituras são liberadas.
 
-## 6. Secure Boot e Flash Encryption (trabalho futuro)
-
-São recursos de hardware da ESP32 para proteger o **próprio dispositivo**: o Secure Boot V2 só executa imagens com assinatura válida, e a Flash Encryption cifra a flash (onde ficam, na NVS, as chaves Ed25519 e TLS). **Não fazem parte do escopo deste TCC** (decisão com o orientador) e não existem no repositório; podem ser desenvolvidos em trabalhos futuros. Sem eles, quem tiver acesso físico à placa pode gravar outro firmware ou extrair as chaves.
-
-## 7. Atualização de firmware (fora do escopo)
+## 6. Atualização de firmware (fora do escopo)
 
 Este protótipo **não** atualiza o firmware pela rede. Por orientação do orientador (2026-10-28), cada ESP32 sai com um firmware gravado e certificado (Inmetro) antes da instalação. A versão gravada é registrada, só como informação, no cadastro do medidor (`registerMeter`) e pode ser corrigida pela distribuidora; o contrato não a usa para aceitar ou recusar leituras, e o intervalo de envio (24 h) é fixo no firmware.
 
 Uma versão anterior do projeto (`v0.20.0` a `v0.23.0`) tinha OTA controlado on-chain: catálogo de firmware com SHA-256, proposta da distribuidora, aprovação do cliente, rollback do bootloader e piso anti-rollback. Isso foi removido; o histórico está no Git.
 
-**Consequência para a segurança:** sem OTA, a integridade do software depende da certificação e da gravação física do dispositivo. Nada on-chain verifica o que o ESP32 executa. O Secure Boot (seção 6) reforçaria essa garantia, mas é trabalho futuro.
+**Consequência para a segurança:** sem OTA, a integridade do software depende da certificação e da gravação física do dispositivo. Nada on-chain verifica o que o ESP32 executa.
 
-## 8. RPC Gateway
+## 7. RPC Gateway
 
 Os dApps não têm backend: falam JSON-RPC direto com a blockchain, e as transações são assinadas na carteira do usuário (`eth_sendRawTransaction`). Na VPS, o navegador **nunca** acessa o Anvil diretamente; passa por `rpc.<domínio>` (Cloudflare Tunnel) → **RPC Gateway** → Anvil.
 
@@ -143,7 +139,7 @@ O gateway:
 
 Não faz autenticação de usuário nem *rate limit*: reduz a superfície exposta, mas não impede abuso de tráfego. Localmente, os apps falam direto com o Anvil em `127.0.0.1:8545`.
 
-## 9. Faturamento e pagamento on-chain
+## 8. Faturamento e pagamento on-chain
 
 1. A distribuidora associa um cliente ao medidor (`setMeterCustomer`) e define a tarifa em wei por Wh (`setTariff`).
 2. `createBill` escolhe duas leituras on-chain: `consumo = energyWh(final) − energyWh(inicial)`. Rejeita contador decrescente, consumo zero e período já faturado. Valor = consumo × tarifa, congelando a tarifa vigente.
@@ -151,15 +147,15 @@ Não faz autenticação de usuário nem *rate limit*: reduz a superfície expost
 
 Com uma leitura por período, cada entrada do histórico on-chain é um snapshot (diário, por padrão) do contador; a fatura entre dois snapshots cobra exatamente o consumo do intervalo. No modo `SIMULATION` o contador cresce com o tempo, então leituras da ESP32 também geram consumo positivo; o cenário de demonstração continua vindo de `contracts/script/Seed.s.sol`.
 
-## 10. O que está protegido e o que ainda não está
+## 9. O que está protegido e o que ainda não está
 
 | Protegido hoje | Ainda não protegido (roadmap) |
 |---|---|
 | Canal cifrado e autenticação mútua (mTLS) | Calibração metrológica (hoje só de bancada) |
 | Integridade e autoria de cada leitura (Ed25519) | Sensor físico de tamper/lacre |
 | Replay básico (`sequence` persistente e crescente) | Extração física das chaves (NVS não é *secure element*) |
-| Vínculo on-chain `deviceId` ↔ `meterId` ↔ chave pública | **Secure Boot** (trabalho futuro) |
-| Enrollment com token temporário e prova de posse | **Flash Encryption** (trabalho futuro) |
+| Vínculo on-chain `deviceId` ↔ `meterId` ↔ chave pública | |
+| Enrollment com token temporário e prova de posse | |
 | Regras de leitura e tamper *latched* aplicadas pelo contrato | Integridade do firmware instalado e atestação da versão (sem OTA: depende da certificação e da gravação física; a versão no cadastro é só informativa) |
 | Contador cumulativo persistido (NVS) e não decrescente (firmware e contrato) | Perda de até 5 min de energia num reset inesperado (checkpoint) |
 | Reenvio idempotente: timeout não gera transação duplicada | Partição NVS dedicada para o contador |

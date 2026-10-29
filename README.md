@@ -1,6 +1,6 @@
 # TCC — Medição de energia com ESP32, Oracle e blockchain
 
-**Versão de referência:** `v0.25.0` (a interface do contrato é a da `v0.24.0`; ver [`docs/contrato-inteligente.md`](docs/contrato-inteligente.md)). A `v0.25.0` **remove Secure Boot e Flash Encryption** do repositório (orientador, 2026-10-29): ficam como trabalho futuro, sem mudança no contrato nem na VPS. A `v0.24.0` **remove a atualização remota de firmware (OTA)**, por orientação do orientador (2026-10-28): o firmware vem gravado e certificado, a versão é só um campo informativo do cadastro do medidor, e o intervalo de envio é fixo no firmware (24 h). Isso **altera a interface pública do `EnergyRegistry`** em relação à `v0.23.0` (`registerMeter` recebe a versão; saem o catálogo de firmware, as propostas de firmware/intervalo e o relato de código em execução); ver [§17](#17-implantação-vps-cloudflare-e-cicd) sobre a migração da VPS.
+**Versão de referência:** `v0.25.0` (a interface do contrato é a da `v0.24.0`; ver [`docs/contrato-inteligente.md`](docs/contrato-inteligente.md)). A `v0.24.0` **remove a atualização remota de firmware (OTA)**, por orientação do orientador (2026-10-28): o firmware vem gravado e certificado, a versão é só um campo informativo do cadastro do medidor, e o intervalo de envio é fixo no firmware (24 h). Isso **altera a interface pública do `EnergyRegistry`** em relação à `v0.23.0` (`registerMeter` recebe a versão; saem o catálogo de firmware, as propostas de firmware/intervalo e o relato de código em execução); ver [§17](#17-implantação-vps-cloudflare-e-cicd) sobre a migração da VPS.
 
 **Tipo de projeto:** protótipo acadêmico (TCC) com ambiente local em Anvil e implantação demonstrativa em VPS. Não é um sistema pronto para produção (ver [§18](#18-limitações-conhecidas) e [§19](#19-considerações-de-segurança)).
 
@@ -51,7 +51,7 @@ Medição de energia é um dado físico. Nada na blockchain, por si só, prova q
 | 2 | Processamento: tensão, corrente, potência, FP e energia acumulada | Implementado (`sensor_math.cpp`, contador persistido na NVS) |
 | 3 | Calibração com instrumento de referência | Parcial: calibração de bancada (multímetro + lâmpada incandescente de 40 W; corrente −0,8 %, potência −2,9 %), não metrológica; ver `firmware/esp32/README.md` |
 | 4 | Atualização remota de firmware (OTA) | **Fora do escopo** (orientador, 2026-10-28): removido na `v0.24.0`. O firmware é gravado e certificado antes da instalação |
-| 5 | Integridade do firmware (Secure Boot, assinatura) | **Fora do escopo** (orientador): Secure Boot e Flash Encryption removidos; trabalho futuro |
+| 5 | Integridade do firmware (assinatura) | **Fora do escopo** (orientador): sem assinatura nem proteção de imagem |
 | 6 | Rollback e anti-rollback | **Fora do escopo**: sem troca remota de imagem, não há o que reverter |
 | 7 | Identidade por dispositivo | Implementado (Ed25519 + P-256/mTLS, enrollment com token) |
 | 8 | Smart Contract em Solidity | Implementado (`EnergyRegistry.sol`) |
@@ -63,7 +63,7 @@ Medição de energia é um dado físico. Nada na blockchain, por si só, prova q
 
 **Dentro do escopo:** medição, assinatura, Oracle, contrato, dApps Client/Distributor, leitura consolidada periódica (intervalo fixo de 24 h) e tarifa/fatura/pagamento em ETH como demonstração.
 
-**Fora do escopo (roadmap):** atualização remota de firmware (OTA), cadastro em duas etapas pelo cliente (carteira e Wi-Fi no dApp Client), calibração metrológica, sensor físico de tamper, Secure Boot e Flash Encryption (removidos do repositório; trabalho futuro), secure element/proteção contra extração física de chaves, blockchain pública ou consenso descentralizado (o Anvil é controlado pelo operador).
+**Fora do escopo (roadmap):** atualização remota de firmware (OTA), cadastro em duas etapas pelo cliente (carteira e Wi-Fi no dApp Client), calibração metrológica, sensor físico de tamper, secure element/proteção contra extração física de chaves, blockchain pública ou consenso descentralizado (o Anvil é controlado pelo operador).
 
 ## 4. Arquitetura
 
@@ -304,7 +304,6 @@ Detalhes: [`docker/README.md`](docker/README.md).
 
 - Calibração só de bancada (multímetro classe hobby, uma carga resistiva de 40 W, corrente de referência nominal, sem correção de fase); validação metrológica pendente.
 - Tamper é simulado por software; não há sensor físico de lacre.
-- Secure Boot V2 e Flash Encryption não fazem parte do escopo (trabalho futuro): as imagens não são assinadas nem a flash é cifrada.
 - Sem OTA, a integridade do firmware depende da certificação e da gravação física do dispositivo; nada on-chain verifica o software em execução. A versão do firmware no cadastro é só informativa e pode ser corrigida pela distribuidora.
 - As chaves privadas ficam na NVS sem proteção de hardware (não é secure element).
 - A VPS roda Anvil com chain ID `31337`, controlado pelo operador; não é Ethereum pública, testnet independente nem consenso descentralizado.

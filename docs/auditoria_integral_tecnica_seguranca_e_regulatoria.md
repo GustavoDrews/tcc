@@ -1,7 +1,5 @@
 # Auditoria integral do TCC: arquitetura, segurança, smart contract, OTA, aplicabilidade e conformidade regulatória brasileira
 
-> **Nota (2026-10-29).** Secure Boot e Flash Encryption foram retirados do escopo do TCC (orientador) e removidos do repositório; as menções abaixo são histórico e ficam como trabalho futuro.
-
 > **Nota (`v0.24.0`, 2026-10-28).** Documento histórico. A auditoria analisou a `v0.20.0` (com OTA); a atualização remota de firmware foi removida na `v0.24.0` por orientação do orientador. As referências a OTA, firmware autorizado, código em execução, rollback, `securityVersion` e a `docs/ota-remoto.md` (removido; está no histórico do Git) descrevem o sistema auditado, não o estado atual. Os achados que não dependem do OTA continuam aplicáveis.
 
 | | |
@@ -241,7 +239,6 @@ sequenceDiagram
 | dApps Client e Distributor | **Implementado e testado** | Vitest unitário + integração com Anvil |
 | Consentimento do cliente | **Implementado com lacunas** (§8.2) | Testes `test_Customer*`; reproduções desta auditoria |
 | Versão em execução on-chain | **Implementado, autodeclarado** | `reportRunningFirmware` |
-| Secure Boot V2 | **Apenas preparado** (env `esp32dev_secureboot`, não gravado em eFuse) | `platformio.ini`; `docs/ota-remoto.md` §9 |
 | Assinatura do binário OTA | **Apenas documentado como roadmap** | `docs/seguranca.md` §1 |
 | Tamper | **Simulado** (comando serial) | `tamper_simulator.cpp` |
 | Cotação ETH/BRL | **Implementado, informativo** (CoinGecko, não registrado on-chain) | `packages/ui/src/quote/ethBrl.ts` |
@@ -330,13 +327,13 @@ stateDiagram-v2
 | Manifesto antigo ainda válido | O dispositivo consulta o estado atual a cada 5 min; não há manifesto com validade | Um Oracle malicioso pode "congelar" uma versão antiga; detectável on-chain pelo `runningFirmwareVersion` |
 | Downgrade | Contrato bloqueia `securityVersion` menor; dispositivo bloqueia abaixo do piso NVS. **Mesmo nível com versão menor é permitido** (cenário 6 da bancada) | Comportamento intencional; documentar |
 | Atualizações concorrentes/fora de ordem | Uma proposta por medidor; o dispositivo instala só o alvo corrente | Sem problema identificado |
-| Substituição do artefato durante/depois do download | Hash calculado sobre os bytes efetivamente gravados | Protegido. Depois da instalação, sem Secure Boot, quem tem acesso físico regrava a flash |
-| Chave de assinatura de firmware | **Não existe** (env Secure Boot preparado, sem eFuse) | A "chave" efetiva é a do owner on-chain + a integridade do Oracle |
+| Substituição do artefato durante/depois do download | Hash calculado sobre os bytes efetivamente gravados | Protegido. Depois da instalação, quem tem acesso físico regrava a flash |
+| Chave de assinatura de firmware | **Não existe** | A "chave" efetiva é a do owner on-chain + a integridade do Oracle |
 | Separação de chaves | Ed25519 (leituras) ≠ P-256 (mTLS) ≠ owner (contrato) ≠ Oracle (transações) | Correta |
 
-**Cenário de ataque central (Limitação conhecida, já registrada em `docs/ota-remoto.md` §6)**: Oracle e OTA rodam na mesma VPS (`compose.vps.yaml`). Quem compromete a VPS pode publicar um binário malicioso no diretório do OTA e fazer o Oracle anunciar o hash dele: **toda a frota instala**, porque não há assinatura verificada pelo dispositivo nem Secure Boot. O contrato registraria depois uma `runningFirmwareVersion` autodeclarada, que o firmware malicioso pode falsificar. Para o protótipo acadêmico, isso é aceitável se delimitado; para um piloto, é bloqueante.
+**Cenário de ataque central (Limitação conhecida, já registrada em `docs/ota-remoto.md` §6)**: Oracle e OTA rodam na mesma VPS (`compose.vps.yaml`). Quem compromete a VPS pode publicar um binário malicioso no diretório do OTA e fazer o Oracle anunciar o hash dele: **toda a frota instala**, porque não há assinatura verificada pelo dispositivo . O contrato registraria depois uma `runningFirmwareVersion` autodeclarada, que o firmware malicioso pode falsificar. Para o protótipo acadêmico, isso é aceitável se delimitado; para um piloto, é bloqueante.
 
-**Correção mínima recomendada (P2 para a defesa, P1 para piloto)**: assinatura Ed25519 do binário (ou do par `versão‖SHA-256‖securityVersion`) com uma chave de publicação offline cuja chave pública é compilada no firmware; o ESP32 verifica a assinatura além do hash. Isso remove o Oracle e a VPS da base de confiança do OTA sem colocar o download na blockchain. O hash on-chain continua sendo a evidência auditável do que foi autorizado. Impacto: nenhum em gas; +64 bytes de assinatura por versão (pode ir num arquivo `.sig` ao lado do `.bin`); complexidade operacional moderada (guarda da chave offline). O Secure Boot V2 já preparado é a alternativa no nível do bootloader, mas grava eFuses irreversivelmente, então é trabalho futuro.
+**Correção mínima recomendada (P2 para a defesa, P1 para piloto)**: assinatura Ed25519 do binário (ou do par `versão‖SHA-256‖securityVersion`) com uma chave de publicação offline cuja chave pública é compilada no firmware; o ESP32 verifica a assinatura além do hash. Isso remove o Oracle e a VPS da base de confiança do OTA sem colocar o download na blockchain. O hash on-chain continua sendo a evidência auditável do que foi autorizado. Impacto: nenhum em gas; +64 bytes de assinatura por versão (pode ir num arquivo `.sig` ao lado do `.bin`); complexidade operacional moderada (guarda da chave offline).
 
 ### 7.3 Instalação, falhas e recuperação
 
@@ -543,7 +540,7 @@ Não existe função para anular ou substituir uma `Bill`. Uma cobrança errada 
 
 | Tema | Situação | Avaliação |
 |---|---|---|
-| Hardware | ESP32-WROOM-32 (ESP32-D0WD-V3 rev 3.1, segundo `docs/ota-remoto.md` §9). Suporta Secure Boot V2 e Flash Encryption, ambos **inativos** (eFuses lidos: `ABS_DONE_0/1 = False`, `FLASH_CRYPT_CNT = 0`). Não há elemento seguro | Chaves na NVS em texto claro: extraíveis com acesso físico (Limitação conhecida) |
+| Hardware | ESP32-WROOM-32 (ESP32-D0WD-V3 rev 3.1, segundo `docs/ota-remoto.md` §9). Não há elemento seguro | Chaves na NVS em texto claro: extraíveis com acesso físico (Limitação conhecida) |
 | Geração da chave Ed25519 | `rweather/Crypto` `Ed25519::generatePrivateKey` → `RNG.rand`, que mistura `esp_random()` (TRNG) e auto-inicializa | **Potencial**: a chave é gerada em `setup()` antes de `connectWiFi()`. A documentação da Espressif indica que `esp_random()` só tem entropia garantida com o rádio ativo ou com `bootloader_random_enable()`. O RNG da biblioteca mistura outras fontes, então o risco é baixo, mas não demonstrado. *Correção*: gerar após Wi-Fi ativo ou chamar `bootloader_random_enable()`; documentar |
 | Chave P-256 (mTLS) | mbedTLS `ctr_drbg` + entropia | Mesma observação de momento de geração |
 | Provisionamento | Token via serial, prova Ed25519 que cobre token e hash do CSR; certificado emitido offline e colado pelo serial | Bom desenho de bootstrap |
@@ -554,7 +551,7 @@ Não existe função para anular ou substituir uma `Bill`. Uma cobrança errada 
 | Erros | Rejeição 4xx descarta o payload e gera outro após 5 min; 5xx reenvia | Correto |
 | Exposição de segredos | `secrets.h`, `tls_ca.h`, `tls_ota_ca.h` existem localmente e estão no `.gitignore`; não foram abertos nesta auditoria | Sem exposição em repositório |
 | Identificador | `deviceId` fixo em `config.h` (`"ESP32-001"`) e `METER_ID` por compilação | Cada dispositivo exige build próprio; não escala para frota (Melhoria) |
-| Bibliotecas | `ArduinoJson@^7.4.2`, `Crypto@^0.4.0` com faixa `^`; `espressif32` sem versão fixa no env principal (fixa em `7.1.3` só no env Secure Boot) | Builds não reprodutíveis bit a bit; isso afeta o SHA-256 publicado. Melhoria P2: fixar versões |
+| Bibliotecas | `ArduinoJson@^7.4.2`, `Crypto@^0.4.0` com faixa `^`; `espressif32` sem versão fixa no env principal | Builds não reprodutíveis bit a bit; isso afeta o SHA-256 publicado. Melhoria P2: fixar versões |
 
 ### 9.2 Oracle
 
@@ -736,8 +733,8 @@ Não se recomenda mover validações para fora do contrato nem remover campos qu
 | 2 | Processamento | Implementado | Implementado; validado só com sinais sintéticos |
 | 3 | Calibração | Pendente | Pendente |
 | 4 | OTA | Implementado | Implementado; bancada documentada; ressalvas SC-1, OTA-2 |
-| 5 | Integridade do firmware | Parcial | Parcial (hash on-chain; sem assinatura nem Secure Boot) |
-| 6 | Rollback e anti-rollback | Implementado | Implementado (NVS, não eFuse) |
+| 5 | Integridade do firmware | Parcial | Parcial (hash on-chain; sem assinatura) |
+| 6 | Rollback e anti-rollback | Implementado | Implementado (NVS) |
 | 7 | Identidade por dispositivo | Implementado | Implementado |
 | 8 | Smart Contract | Implementado | Implementado; SC-1 a SC-5 |
 | 9 | Testes Foundry | Implementado | 67/67 passando (77/77 em 2026-10-23); sem invariantes |
@@ -954,7 +951,7 @@ A "cobrança" do protótipo é uma **demonstração de regra de negócio**, não
 
 ### P3 — Futuro
 
-Secure Boot V2 e Flash Encryption ativos; anti-rollback em eFuse; sensor físico de tamper; elemento seguro; separação de domínio (`chainId`/endereço) no texto canônico; medição bidirecional; tarifa por classe/bandeira; rede não controlada só pela distribuidora (L2 pública ou consórcio); indexador de eventos para os dApps; atestação remota da versão em execução.
+Anti-rollback em hardware; sensor físico de tamper; elemento seguro; separação de domínio (`chainId`/endereço) no texto canônico; medição bidirecional; tarifa por classe/bandeira; rede não controlada só pela distribuidora (L2 pública ou consórcio); indexador de eventos para os dApps; atestação remota da versão em execução.
 
 ---
 
@@ -1027,9 +1024,9 @@ gantt
 - *GAS*: `recordReading` (~245 mil na mediana) e `createBill` dominam; ganhos simples de ~40 mil por leitura e ~22 mil por cobrança sem perda de informação.
 - *Arquitetura adequada a um protótipo residencial?* Sim, como demonstração.
 - *Cinco a dez melhorias prioritárias*: R1, R2, R3, R4, R5, R6, R7, R8, R9, R16.
-- *Trabalhos futuros explícitos*: Secure Boot/Flash Encryption, eFuse, tamper físico, elemento seguro, rede descentralizada, medição bidirecional, tarifa regulada completa (§17 P3).
+- *Trabalhos futuros explícitos*: tamper físico, elemento seguro, rede descentralizada, medição bidirecional, tarifa regulada completa (§17 P3).
 
-**Tamper e eFuse** foram tratados de forma breve, conforme pedido: o estado atual (latch on-chain, detecção simulada, eFuses não gravados) está corretamente documentado no repositório e é adequado como trabalho futuro; sua ausência não invalida a contribuição principal, desde que não seja apresentada como implementada.
+**Tamper** foram tratados de forma breve, conforme pedido: o estado atual (latch on-chain, detecção simulada) está corretamente documentado no repositório e é adequado como trabalho futuro; sua ausência não invalida a contribuição principal, desde que não seja apresentada como implementada.
 
 ---
 
@@ -1076,7 +1073,7 @@ gantt
 
 ### Referências técnicas
 
-- Espressif, *ESP-IDF Programming Guide* (ESP32): seções *Random Number Generation* (`esp_random`, `bootloader_random_enable`), *ADC* (atenuação e faixa recomendada), *Over The Air Updates* (estados `PENDING_VERIFY`, rollback), *Secure Boot V2*, *Flash Encryption*. https://docs.espressif.com/projects/esp-idf/en/stable/esp32/
+- Espressif, *ESP-IDF Programming Guide* (ESP32): seções *Random Number Generation* (`esp_random`, `bootloader_random_enable`), *ADC* (atenuação e faixa recomendada), *Over The Air Updates* (estados `PENDING_VERIFY`, rollback). https://docs.espressif.com/projects/esp-idf/en/stable/esp32/
 - JCGM 100:2008, *Guide to the Expression of Uncertainty in Measurement* (GUM).
 - IEC 62052-11, IEC 62053-21/22/23, IEC 62056 (não consultadas; citadas como referência de projeto).
 - Foundry Book, *Invariant testing* e *Gas reports*: https://book.getfoundry.sh/

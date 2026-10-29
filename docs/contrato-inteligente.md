@@ -236,4 +236,4 @@ Cobertura: `contracts/test/EnergyRegistry.t.sol` (59 testes, positivos e negativ
 - **Armazenamento cresce sem limite** (`readings`, listas de cobranças). Com 1 leitura/dia por medidor é aceitável para o protótipo. Em escala, o histórico deveria ficar em eventos ou num indexador.
 - **`setMeterCustomer` com o mesmo cliente** reemite `CustomerAssigned` sem mudar nada.
 
-Para o roadmap de segurança (proteção das chaves, atestação; Secure Boot e Flash Encryption ficam como trabalho futuro), veja `docs/seguranca.md`.
+Para o roadmap de segurança (proteção das chaves, atestação), veja `docs/seguranca.md`.

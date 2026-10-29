@@ -22,7 +22,7 @@ Protótipo acadêmico (TCC): um medidor de energia ESP32 assina leituras com Ed2
 | 2 | Processamento: tensão, corrente, potência, FP e energia acumulada | Implementado (`sensor_math.cpp`, contador persistido na NVS) |
 | 3 | Calibração com instrumento de referência | Parcial: calibração de bancada (multímetro + lâmpada incandescente de 40 W; corrente −0,8 %, potência −2,9 %), não metrológica; ver `firmware/esp32/README.md` |
 | 4 | Atualização remota de firmware (OTA) | **Fora do escopo** (orientador, 2026-10-28): removido na `v0.24.0`. O firmware é gravado e certificado antes da instalação; a versão é informativa |
-| 5 | Integridade do firmware (Secure Boot, assinatura) | **Fora do escopo** (orientador): Secure Boot e Flash Encryption removidos; trabalho futuro |
+| 5 | Integridade do firmware (assinatura) | **Fora do escopo** (orientador): sem assinatura nem proteção de imagem |
 | 6 | Rollback e anti-rollback | **Fora do escopo**: sem troca remota de imagem, não há o que reverter (removido com o OTA) |
 | 7 | Identidade por dispositivo | Implementado (Ed25519 + P-256/mTLS, enrollment com token) |
 | 8 | Smart Contract em Solidity | Implementado (`EnergyRegistry.sol`; cancelamento de cobrança não paga, sem estorno) |
@@ -32,7 +32,7 @@ Protótipo acadêmico (TCC): um medidor de energia ESP32 assina leituras com Ed2
 | 12 | Tamper/lacre | Parcial: modelo e latch on-chain; detecção **simulada**, sem sensor físico |
 | 13 | Avaliação de integridade, auditabilidade e limitações | Em andamento: só reporte resultados com evidência e método documentados |
 
-**Dentro do escopo:** medição, assinatura, Oracle, contrato, dApps Client/Distributor, leitura consolidada periódica (intervalo fixo, 24 h) e tarifa/fatura/pagamento em ETH como demonstração. **Fora do escopo / roadmap:** atualização remota de firmware (OTA), cadastro em duas etapas pelo cliente (carteira e Wi-Fi no dApp Client), calibração metrológica, sensor físico de tamper, Secure Boot e Flash Encryption (removidos do repositório; trabalho futuro), secure element/proteção contra extração física de chaves, blockchain pública ou consenso descentralizado (o Anvil é controlado pelo operador).
+**Dentro do escopo:** medição, assinatura, Oracle, contrato, dApps Client/Distributor, leitura consolidada periódica (intervalo fixo, 24 h) e tarifa/fatura/pagamento em ETH como demonstração. **Fora do escopo / roadmap:** atualização remota de firmware (OTA), cadastro em duas etapas pelo cliente (carteira e Wi-Fi no dApp Client), calibração metrológica, sensor físico de tamper, secure element/proteção contra extração física de chaves, blockchain pública ou consenso descentralizado (o Anvil é controlado pelo operador).
 
 `docs/tcc/arquitetura_foundry.md` é a proposta/concepção original, **não** o estado implementado; para comportamento real, prevalecem o código e os READMEs de cada componente.
 
@@ -121,7 +121,6 @@ Execute a partir do diretório de cada componente. `contracts/lib/forge-std` é 
 |---|---|
 | mTLS + assinatura Ed25519 por leitura | Calibração metrológica (hoje só de bancada) |
 | Anti-replay (`sequence` persistente e crescente) | Sensor físico de tamper |
-| Vínculo on-chain `deviceId` ↔ `meterId` ↔ chave pública | Secure Boot e Flash Encryption (fora do escopo; trabalho futuro) |
 | Enrollment com token de uso único + prova de posse | Integridade do firmware instalado (sem OTA: depende da certificação e da gravação física) |
 | Regras e latch de tamper impostos pelo contrato | Atestação da versão do firmware (hoje só informada no cadastro) |
 | Troca de titular com aviso público de 7 dias (ou aceite do cliente atual) | Proteção contra extração física das chaves (NVS não é secure element) |
