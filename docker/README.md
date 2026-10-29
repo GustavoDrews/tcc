@@ -1,6 +1,6 @@
 # Infraestrutura Docker (local e VPS)
 
-Sobe Anvil, deploy/seed do `EnergyRegistry`, Oracle, Client e Distributor. ESP32 e MetaMask continuam fora dos containers.
+Sobe Anvil, deploy/seed do `EnergyRegistry`, Oracle, Client, Distributor e — no ambiente **local** — a API do portal com PostgreSQL (`compose.api.yaml`). ESP32 e MetaMask continuam fora dos containers.
 
 ## Pré-requisitos
 - Docker + Docker Compose v2, Git (clone com submódulos: `git clone --recurse-submodules` ou `git submodule update --init`; `contracts/lib/forge-std` é necessário).
@@ -11,7 +11,7 @@ Sobe Anvil, deploy/seed do `EnergyRegistry`, Oracle, Client e Distributor. ESP32
 cp .env.example .env        # preencha ORACLE_PRIVATE_KEY
 ./docker/scripts/up.sh
 ```
-`up.sh` faz, nesta ordem: `docker compose down` → Anvil (healthy) → `certs-init` → `contracts-init` (Deploy.s.sol + Seed.s.sol, grava `.docker/local.env`) → lê o endereço → exporta `ENERGY_REGISTRY_ADDRESS` → build dos frontends/Oracle → `docker compose up -d --wait`.
+`up.sh` faz, nesta ordem: `docker compose down` → Anvil e PostgreSQL (healthy) → `certs-init` → `contracts-init` (Deploy.s.sol + Seed.s.sol, grava `.docker/local.env`; o Seed autoriza o relayer de desenvolvimento como operador) → lê o endereço → exporta `ENERGY_REGISTRY_ADDRESS` → **migração do banco** (job `migrate`, perfil `init`) → build dos frontends, Oracle e API → `docker compose up -d --wait`. Ele define `COMPOSE_FILE=compose.yaml:compose.api.yaml`.
 
 `ORACLE_PRIVATE_KEY`: chave da conta #0 do Anvil (a mesma que o `Seed.s.sol` autoriza como Oracle). Os containers sobem o Anvil com contas padrão; a chave é pública e só serve para teste local. Obtenha-a em `docker compose logs anvil` (ou na documentação do Anvil). Ela fica só no `.env` (ignorado pelo Git).
 
@@ -22,8 +22,27 @@ cp .env.example .env        # preencha ORACLE_PRIVATE_KEY
 | client | 5173 | 8080 | nginx estático |
 | distributor | 5174 | 8080 | nginx estático |
 | oracle | 3001 / 3002 | 3001 / 3002 | 3001 readings e device-config (mTLS), 3002 enrollment |
+| api | — | 8000 | **sem porta publicada**: o nginx do distributor repassa `/api/` (rede interna `apinet`) |
+| postgres | — | 5432 | **sem porta publicada** (rede interna `dbnet`); dados no volume `tcc_postgres-data` |
+| rpc-gateway | — | 8080 | só o overlay local; é o único RPC que a API enxerga |
 
 Para o ESP32 acessar o Oracle pela LAN: `PUBLISH_HOST=0.0.0.0` no `.env` (e regenere certs com SAN do seu IP, ver abaixo).
+
+## Portal autenticado: API, PostgreSQL e segredos locais (`compose.api.yaml`)
+
+Overlay **só local** (não combine com `compose.vps.yaml`; a VPS ainda não tem API: `docs/implantacao-e-migracao.md`). Redes: a `api` **não** entra na rede `tcc` (onde o Anvil tem contas desbloqueadas); ela só alcança o `rpc-gateway` e o `postgres`, por redes internas sem saída externa. O `distributor` entra também na rede da API e usa `docker/nginx/distributor.conf` (proxy `/api/`, resolvedor preguiçoso, `X-Forwarded-For` substituído).
+
+O `up.sh` gera, em `.docker/` (ignorado pelo git): `api.env` (senhas do PostgreSQL e dos dois papéis `tcc_migrator`/`tcc_app`, criados por `docker/postgres/init-roles.sh` na criação do volume) e `api/relayer.key` (a conta #4 do Anvil padrão, pública, sem valor real; entra no container como segredo `relayer_key`). Apagar `api.env` exige apagar também o volume (`docker volume rm tcc_postgres-data`).
+
+```sh
+# primeiro administrador (a senha é pedida no terminal)
+COMPOSE_FILE=compose.yaml:compose.api.yaml docker compose run --rm api python -m tcc_api.cli bootstrap-admin --username <usuario>
+# estado e migração
+COMPOSE_FILE=compose.yaml:compose.api.yaml docker compose ps
+COMPOSE_FILE=compose.yaml:compose.api.yaml docker compose --profile init run --rm migrate
+```
+
+O healthcheck da API usa `/readyz` (banco, migrações, papel não superusuário, RPC, contrato com `authorizedOperators`, relayer autorizado). Se ele ficar `unhealthy`, veja `docs/desenvolvimento.md` §5.
 
 ## Rede: navegador vs. containers
 - Navegador/MetaMask → `http://127.0.0.1:8545` (valor de `VITE_ANVIL_RPC_URL`, embutido no build).
@@ -33,11 +52,11 @@ Para o ESP32 acessar o Oracle pela LAN: `PUBLISH_HOST=0.0.0.0` no `.env` (e rege
 Vem do deploy daquele ambiente; nunca é fixo. Fica em `.docker/local.env` (ignorado pelo Git, sem chaves). `VITE_*` é embutido no build (não é segredo e não é lido em runtime): se o contrato for reimplantado, reconstrua os frontends (`./docker/scripts/up.sh` já faz isso). Para ver: `cat .docker/local.env`.
 
 ## MetaMask
-Rede personalizada: RPC `http://127.0.0.1:8545`, Chain ID `31337`, moeda ETH. Importe contas de teste do Anvil (Client A/B/C = contas #1, #2, #3; Distributor = #0). Se reiniciar o Anvil, redefina a conta no MetaMask (Configurações → Avançado → Limpar dados da aba de atividade) para zerar nonces.
+Rede personalizada: RPC `http://127.0.0.1:8545`, Chain ID `31337`, moeda ETH. Importe contas de teste do Anvil (Client A/B/C = contas #1, #2, #3; owner = #0, usada no Distributor só para tarifa e operadores). O login do Distributor não usa carteira. Se reiniciar o Anvil, redefina a conta no MetaMask (Configurações → Avançado → Limpar dados da aba de atividade) para zerar nonces.
 
 ## Acesso
 - Client: http://127.0.0.1:5173
-- Distributor: http://127.0.0.1:5174
+- Distributor: http://127.0.0.1:5174 (login com usuário e senha; a API fica em `/api/`)
 
 ## Certificados (somente desenvolvimento)
 `certs-init` gera, em volumes nomeados, CA/servidor do Oracle (SAN: `localhost`, `oracle`, `127.0.0.1`) e a Client CA (chave privada em volume `tcc_client-ca`, nunca montada no Oracle). Para outro SAN (ex.: IP da LAN): ajuste `CERT_SAN` em `docker/scripts/gen-certs.sh` e `docker compose down -v`. Copie a CA pública para o firmware:

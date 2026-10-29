@@ -16,5 +16,11 @@ contracts/broadcast
 services/oracle/certs
 services/oracle/data
 **/__pycache__
+**/.venv
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+**/.coverage
+**/htmlcov
 **/*.pem
 **/*.key

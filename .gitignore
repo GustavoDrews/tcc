@@ -24,7 +24,16 @@ apps/distributor/dist/
 apps/client/dist/
 services/oracle/certs/
 services/oracle/data/
+
+# Python (services/api)
 __pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
 
 # Dotenv file
 .env
