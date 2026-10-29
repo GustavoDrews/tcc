@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getAddress, isAddress, type Address, type Hash } from "viem";
-import { ArrowLeftRight, ChartColumn, CircuitBoard, Fingerprint, Gauge, LayoutDashboard, Menu, ReceiptText, RefreshCw, X } from "lucide-react";
+import { ArrowLeftRight, ChartColumn, Fingerprint, Gauge, LayoutDashboard, Menu, ReceiptText, RefreshCw, X } from "lucide-react";
 import { Button, EmptyState, LumenMark, Notice, ThemeToggle, TxStatus, formatAddress, isTransactionInFlight, usePathRoute, type TransactionState } from "@tcc/ui";
 import { accessKey, ownerCheck, resolveAccess, type AccessCheck } from "./blockchain/access";
 import { createRegistryPublicClient } from "./blockchain/clients";
@@ -8,7 +8,6 @@ import { resolveBlockchainConfig, type BlockchainConfig } from "./blockchain/con
 import { TransactionRevertedError, classifyFailure } from "./blockchain/errors";
 import {
   findReceipt,
-  loadMeterHistory,
   loadRegistrySnapshot,
   readMeterState,
   submitRegistryWrite,
@@ -30,10 +29,12 @@ import { Bills } from "./pages/Bills";
 import { Consumption } from "./pages/Consumption";
 import { Dashboard } from "./pages/Dashboard";
 import { Devices } from "./pages/Devices";
-import { Firmware, type TxLabels } from "./pages/Firmware";
 import { Meters } from "./pages/Meters";
 
-type Page = "dashboard" | "meters" | "bills" | "consumption" | "devices" | "firmware";
+type Page = "dashboard" | "meters" | "bills" | "consumption" | "devices";
+
+// Textos opcionais de uma escrita, por fase; sem eles o TxStatus usa os padrões.
+type TxLabels = Partial<Record<Exclude<TransactionState["phase"], "idle" | "error" | "reverted">, string>>;
 
 const CHAIN_ID = 31337;
 const paths: Record<Page, string> = {
@@ -41,16 +42,14 @@ const paths: Record<Page, string> = {
   meters: "/medidores",
   bills: "/cobrancas",
   consumption: "/consumo",
-  devices: "/dispositivos",
-  firmware: "/firmware"
+  devices: "/dispositivos"
 };
 const navigation = [
   { id: "dashboard", label: "Visão geral", icon: LayoutDashboard },
   { id: "meters", label: "Medidores", icon: Gauge },
   { id: "bills", label: "Cobranças", icon: ReceiptText },
   { id: "consumption", label: "Consumo", icon: ChartColumn },
-  { id: "devices", label: "Dispositivos", icon: Fingerprint },
-  { id: "firmware", label: "Firmware", icon: CircuitBoard }
+  { id: "devices", label: "Dispositivos", icon: Fingerprint }
 ] as const satisfies ReadonlyArray<{ id: Page; label: string; icon: unknown }>;
 
 const writeLabels: Record<RegistryWrite["functionName"], string> = {
@@ -61,15 +60,7 @@ const writeLabels: Record<RegistryWrite["functionName"], string> = {
   proposeMeterCustomer: "Proposta de troca de cliente",
   applyMeterCustomerChange: "Troca de cliente",
   cancelMeterCustomerChange: "Cancelamento de troca de cliente",
-  setMeterFirmware: "Firmware do medidor",
-  setMeterReportInterval: "Intervalo de envio",
-  proposeMeterFirmware: "Proposta de firmware",
-  proposeMeterReportInterval: "Proposta de intervalo de envio",
-  registerFirmware: "Registro de versão de firmware",
-  authorizeFirmware: "Liberação de versão de firmware",
-  revokeFirmware: "Suspensão de versão de firmware",
-  enforceMeterFirmware: "Atualização de segurança",
-  cancelMeterProposals: "Cancelamento de propostas",
+  setMeterFirmwareVersion: "Versão do firmware informada",
   setTariff: "Tarifa",
   createBill: "Cobrança",
   cancelBill: "Cancelamento de cobrança",
@@ -82,7 +73,7 @@ export interface AdminActions {
   // Envia uma escrita administrativa já validada; lança erro (classificável) em qualquer falha.
   submit: (action: RegistryWrite, onPhase: (phase: WritePhase) => void) => Promise<WriteResult>;
   findReceipt: (hash: Hash) => Promise<WriteResult["receipt"] | null>;
-  readMeterState: (meterId: bigint) => Promise<{ firmwareVersion: bigint; customer: Address | null }>;
+  readMeterState: (meterId: bigint) => Promise<{ customer: Address | null }>;
   refresh: () => Promise<RegistrySnapshot | null>;
   setOperationRunning: (running: boolean) => void;
 }
@@ -337,11 +328,6 @@ export default function App() {
     }
   }
 
-  const loadHistory = useCallback(async (meterId: bigint) => {
-    if (!publicClient || !config) throw new Error("Dados do sistema não carregados.");
-    return loadMeterHistory(publicClient, config, meterId);
-  }, [publicClient, config]);
-
   function associateCustomer(meterId: bigint, customerText: string) {
     if (!isAddress(customerText.trim())) {
       setTransaction({ phase: "error", message: "Informe um endereço Ethereum válido para o cliente." });
@@ -468,7 +454,7 @@ export default function App() {
             meters={meters}
             onAssociate={associateCustomer}
             onCustomerChange={(meterId, action) => void runAdminWrite({ functionName: action === "apply" ? "applyMeterCustomerChange" : "cancelMeterCustomerChange", args: [meterId] })}
-            onOpenFirmware={() => navigate("firmware")}
+            onSetFirmwareVersion={(meterId, version) => void runAdminWrite({ functionName: "setMeterFirmwareVersion", args: [meterId, version] })}
             onSetActive={(meterId, active) => void runAdminWrite({ functionName: active ? "activateMeter" : "deactivateMeter", args: [meterId] })}
             onClearTamper={(meterId, reason) => void runAdminWrite({ functionName: "clearTamper", args: [meterId, reason] })}
             snapshot={snapshot}
@@ -489,16 +475,6 @@ export default function App() {
         )}
         {page === "consumption" && <Consumption meters={meters} />}
         {page === "devices" && <Devices meters={meters} />}
-        {page === "firmware" && (
-          <Firmware
-            disabled={writesDisabled}
-            loading={initialLoading}
-            meters={meters}
-            loadHistory={loadHistory}
-            onWrite={(action, labels) => void runAdminWrite(action, labels)}
-            snapshot={snapshot}
-          />
-        )}
       </main>
     </div>
   );

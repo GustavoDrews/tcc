@@ -29,15 +29,6 @@ function meterView(readings: EnergyReading[], id = 1n): CustomerMeterView {
   return {
     meter: { id, deviceId: stringToHex(`DEMO-00${id}`, { size: 32 }), active: true, lastSequence: BigInt(readings.length), tamperDetected: false, firmwareVersion: 10000n } as Meter,
     readings,
-    firmware: null,
-    runningFirmwareVersion: 0n,
-    runningFirmwareHash: `0x${"00".repeat(32)}`,
-    runningFirmwareDivergent: false,
-    runningFirmware: null,
-    reportIntervalSeconds: 0n,
-    firmwareProposal: { version: 0n, proposedAt: 0n, enforceableAt: 0n },
-    proposedFirmware: null,
-    intervalProposal: { intervalSeconds: 0n, proposedAt: 0n, exists: false },
     customerChange: { customer: "0x0000000000000000000000000000000000000000", proposedAt: 0n, effectiveAt: 0n }
   };
 }
@@ -337,7 +328,7 @@ describe("Cliente: filtros e exportação locais", () => {
   });
 
   it("medidor: dados técnicos ficam em 'Detalhes técnicos', sem perder os códigos das leituras", () => {
-    render(<MyMeters meters={[meter]} />);
+    render(<MyMeters busy={false} meters={[meter]} now={0n} onAcceptTransfer={() => undefined} />);
     const details = screen.getByText("Detalhes técnicos").closest("details")!;
     expect(details.open).toBe(false);
     expect(within(details).getByText("Nº da última leitura")).toBeTruthy();

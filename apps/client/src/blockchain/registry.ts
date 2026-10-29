@@ -1,4 +1,4 @@
-import type { Bill, CustomerChange, EnergyReading, Firmware, FirmwareProposal, IntervalProposal, Meter } from "@tcc/types/src/index";
+import type { Bill, CustomerChange, EnergyReading, Meter } from "@tcc/types/src/index";
 import {
   createWalletClient,
   custom,
@@ -20,20 +20,6 @@ type PublicClient = ReturnType<typeof createRegistryPublicClient>;
 export interface CustomerMeterView {
   meter: Meter;
   readings: EnergyReading[];
-  // Versão vigente (autorizada no registro) e a que o próprio medidor informou estar executando.
-  firmware: Firmware | null;
-  runningFirmwareVersion: bigint;
-  // Código (SHA-256 da imagem) que o medidor mediu e informou; zero = não informado. Autodeclarado, não atestado.
-  runningFirmwareHash: Hex;
-  // Decisão do contrato (isRunningFirmwareDivergent): código diferente do registrado para a versão bloqueia leituras.
-  runningFirmwareDivergent: boolean;
-  // Registro on-chain da versão em execução, com o código publicado para comparação.
-  runningFirmware: Firmware | null;
-  reportIntervalSeconds: bigint;
-  // Mudanças propostas pela distribuidora aguardando a decisão do cliente.
-  firmwareProposal: FirmwareProposal;
-  proposedFirmware: Firmware | null;
-  intervalProposal: IntervalProposal;
   // Transferência do medidor para outra carteira, em aviso público (customer zero = nenhuma).
   customerChange: CustomerChange;
 }
@@ -42,7 +28,7 @@ export interface CustomerContext {
   account: Address;
   meters: CustomerMeterView[];
   bills: Bill[];
-  // Horário do último bloco: o prazo de uma atualização de segurança segue o relógio do registro.
+  // Horário do último bloco: o prazo do aviso de transferência segue o relógio do registro.
   chainTimestamp: bigint;
 }
 
@@ -103,9 +89,7 @@ export async function loadCustomerContext(
 
   const meters = await Promise.all(
     selectMeterIdsForCustomer(assignments, account).map(async (meterId): Promise<CustomerMeterView> => {
-      const read = <T,>(functionName: string, args: readonly unknown[]) =>
-        publicClient.readContract({ address: config.registryAddress, abi: energyRegistryAbi, functionName, args }) as Promise<T>;
-      const [meter, readingCount, runningFirmwareVersion, reportIntervalSeconds, firmwareProposal, intervalProposal, customerChange, runningFirmwareHash, runningFirmwareDivergent] = await Promise.all([
+      const [meter, readingCount, customerChange] = await Promise.all([
         publicClient.readContract({
           address: config.registryAddress,
           abi: energyRegistryAbi,
@@ -118,13 +102,12 @@ export async function loadCustomerContext(
           functionName: "getReadingCount",
           args: [meterId]
         }) as Promise<bigint>,
-        read<bigint>("runningFirmwareVersion", [meterId]),
-        read<bigint>("reportIntervalSeconds", [meterId]),
-        read<FirmwareProposal>("getFirmwareProposal", [meterId]),
-        read<IntervalProposal>("getIntervalProposal", [meterId]),
-        read<CustomerChange>("getCustomerChange", [meterId]),
-        read<Hex>("runningFirmwareHash", [meterId]),
-        read<boolean>("isRunningFirmwareDivergent", [meterId])
+        publicClient.readContract({
+          address: config.registryAddress,
+          abi: energyRegistryAbi,
+          functionName: "getCustomerChange",
+          args: [meterId]
+        }) as Promise<CustomerChange>
       ]);
       if (readingCount > BigInt(Number.MAX_SAFE_INTEGER)) {
         throw new Error(`O histórico do medidor ${meterId} é grande demais para esta interface local.`);
@@ -139,12 +122,7 @@ export async function loadCustomerContext(
           }) as Promise<EnergyReading>
         )
       );
-      const [firmware, proposedFirmware, runningFirmware] = await Promise.all([
-        meter.firmwareVersion > 0n ? read<Firmware>("getFirmware", [meter.firmwareVersion]) : null,
-        firmwareProposal.version > 0n ? read<Firmware>("getFirmware", [firmwareProposal.version]) : null,
-        runningFirmwareVersion > 0n ? read<Firmware>("getFirmware", [runningFirmwareVersion]) : null
-      ]);
-      return { meter, readings, firmware, runningFirmwareVersion, runningFirmwareHash, runningFirmwareDivergent, runningFirmware, reportIntervalSeconds, firmwareProposal, proposedFirmware, intervalProposal, customerChange };
+      return { meter, readings, customerChange };
     })
   );
 
@@ -216,27 +194,24 @@ export async function findBillPaymentTx(publicClient: PublicClient, config: Bloc
   return logs[0]?.transactionHash ?? null;
 }
 
-export type MeterDecision = "approveMeterFirmware" | "rejectMeterFirmware" | "enforceMeterFirmware" | "approveMeterReportInterval" | "rejectMeterReportInterval" | "acceptMeterCustomerChange";
-
-// Decisão do cliente sobre uma proposta (ou aplicação de atualização de segurança após o aviso). O contrato
-// confere que a carteira é a cliente do medidor; a simulação traz o motivo de recusa antes de pedir assinatura.
-// `proposed` é a versão, o intervalo ou a nova carteira exibida ao cliente: se a distribuidora trocou a proposta nesse meio-tempo,
-// o contrato reverte com ProposalChanged em vez de aplicar algo que o cliente não viu. Ignorado em enforceMeterFirmware.
-export async function submitMeterDecision(
+// O cliente atual aceita a transferência do medidor para outra carteira antes do fim do aviso. O contrato confere que a
+// carteira é a cliente do medidor; a simulação traz o motivo de recusa antes de pedir assinatura.
+// `newCustomer` é a carteira exibida ao cliente: se a distribuidora trocou a proposta nesse meio-tempo, o contrato
+// reverte com ProposalChanged em vez de transferir para uma carteira que o cliente não viu.
+export async function submitCustomerChangeAcceptance(
   publicClient: PublicClient,
   config: BlockchainConfig,
   account: Address,
   provider: InjectedProvider,
-  decision: MeterDecision,
   meterId: bigint,
-  proposed: bigint | Address,
+  newCustomer: Address,
   onPhase: (phase: { phase: "awaiting-wallet" } | { phase: "submitted" | "confirming"; hash: Hash }) => void
 ): Promise<Hash> {
   const { request } = await publicClient.simulateContract({
     address: config.registryAddress,
     abi: energyRegistryAbi,
-    functionName: decision,
-    args: decision === "enforceMeterFirmware" ? [meterId] : [meterId, proposed],
+    functionName: "acceptMeterCustomerChange",
+    args: [meterId, newCustomer],
     account
   });
   const walletClient = createWalletClient({ account, chain: anvil, transport: custom(provider) });
@@ -247,49 +222,6 @@ export async function submitMeterDecision(
   const receipt = await publicClient.waitForTransactionReceipt({ hash });
   if (receipt.status !== "success") throw new TransactionRevertedError(hash);
   return hash;
-}
-
-export type UpdateEventKind = "proposed" | "approved" | "rejected" | "enforced" | "interval-proposed" | "interval-approved" | "interval-rejected" | "cancelled";
-
-export interface UpdateEvent {
-  kind: UpdateEventKind;
-  timestamp: bigint;
-  hash: Hash;
-  // Versão de firmware ou intervalo (s), conforme o tipo.
-  value: bigint;
-  security: boolean;
-}
-
-const updateEvents: Record<string, { kind: UpdateEventKind; value: "version" | "intervalSeconds" }> = {
-  FirmwareUpdateProposed: { kind: "proposed", value: "version" },
-  FirmwareUpdateApproved: { kind: "approved", value: "version" },
-  FirmwareUpdateRejected: { kind: "rejected", value: "version" },
-  FirmwareUpdateEnforced: { kind: "enforced", value: "version" },
-  ReportIntervalProposed: { kind: "interval-proposed", value: "intervalSeconds" },
-  ReportIntervalApproved: { kind: "interval-approved", value: "intervalSeconds" },
-  ReportIntervalRejected: { kind: "interval-rejected", value: "intervalSeconds" },
-  MeterProposalsCancelled: { kind: "cancelled", value: "version" }
-};
-
-// Histórico de propostas e decisões de um medidor, só a partir de eventos on-chain (mais recente primeiro).
-export async function loadUpdateHistory(publicClient: PublicClient, config: BlockchainConfig, meterId: bigint): Promise<UpdateEvent[]> {
-  const logs = await publicClient.getContractEvents({ address: config.registryAddress, abi: energyRegistryAbi, fromBlock: 0n, args: { meterId } });
-  const relevant = logs.filter((log) => log.eventName && log.eventName in updateEvents);
-  const times = new Map<bigint, bigint>();
-  await Promise.all([...new Set(relevant.map((log) => log.blockNumber))].map(async (blockNumber) => {
-    times.set(blockNumber, (await publicClient.getBlock({ blockNumber })).timestamp);
-  }));
-  return relevant.map((log) => {
-    const spec = updateEvents[log.eventName as string];
-    const args = log.args as Record<string, bigint | undefined>;
-    return {
-      kind: spec.kind,
-      timestamp: times.get(log.blockNumber) ?? 0n,
-      hash: log.transactionHash,
-      value: args[spec.value] ?? 0n,
-      security: Boolean(args.enforceableAt)
-    };
-  }).reverse();
 }
 
 // Localização on-chain das leituras: eventos ReadingRecorded do medidor até o bloco capturado no início, com o

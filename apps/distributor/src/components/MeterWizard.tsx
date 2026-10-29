@@ -4,18 +4,16 @@ import {
   Button,
   CopyButton,
   Dialog,
-  EmptyState,
   Field,
   KeyValueList,
   Notice,
   Stepper,
   formatAddress,
-  formatBytes32,
-  formatDate
+  formatBytes32
 } from "@tcc/ui";
 import type { AdminActions } from "../App";
-import type { MeterView, RegistrySnapshot } from "../blockchain/registry";
-import { formatFirmwareVersion } from "../meters/firmware";
+import type { RegistrySnapshot } from "../blockchain/registry";
+import { parseFirmwareVersion } from "../meters/firmware";
 import {
   emptyDraft,
   hasRecoverableFailure,
@@ -33,11 +31,10 @@ import {
   type StepStatus
 } from "../meters/registration";
 
-type WizardStep = "identification" | "firmware" | "customer" | "review";
+type WizardStep = "identification" | "customer" | "review";
 
 const stepTitles: Record<WizardStep, string> = {
   identification: "Identificação",
-  firmware: "Firmware",
   customer: "Cliente",
   review: "Revisão"
 };
@@ -54,44 +51,35 @@ interface MeterWizardProps {
   snapshot: RegistrySnapshot;
   actions: AdminActions;
   disabled: boolean;
-  // Modo retomada: medidor já registrado que ainda precisa de firmware (Concluir configuração).
-  resume: MeterView | null;
   onClose: () => void;
 }
 
-export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose }: MeterWizardProps) {
-  const steps: WizardStep[] = resume ? ["firmware", "customer", "review"] : ["identification", "firmware", "customer", "review"];
+const steps: WizardStep[] = ["identification", "customer", "review"];
+
+export function MeterWizard({ open, snapshot, actions, disabled, onClose }: MeterWizardProps) {
   const [current, setCurrent] = useState(0);
   const [draft, setDraft] = useState<RegistrationDraft>(emptyDraft);
   const [errors, setErrors] = useState<DraftErrors>({});
   const [progress, setProgress] = useState<RegistrationProgress | null>(null);
   const [running, setRunning] = useState(false);
-  // Após falha definitiva no firmware (ex.: SecurityVersionRegression), permite trocar a versão mantendo o progresso.
-  const [editingFirmware, setEditingFirmware] = useState(false);
   const runningRef = useRef(false);
-  const authorized = snapshot.firmwareCatalog.authorized;
 
   useEffect(() => {
     if (!open) return;
     setCurrent(0);
     setErrors({});
     setProgress(null);
-    setEditingFirmware(false);
-    setDraft({ ...emptyDraft, customer: resume?.customer ?? "" });
-  }, [open, resume]);
+    setDraft(emptyDraft);
+  }, [open]);
 
   const step = steps[current];
   const complete = progress !== null && isRegistrationComplete(progress);
 
   function validate(target: WizardStep): DraftErrors {
-    if (target === "identification") return validateIdentification(draft, snapshot.meters.map((view) => view.meter.deviceId));
-    if (target === "firmware") return validateFirmware(draft, authorized);
+    const registered = snapshot.meters.map((view) => view.meter.deviceId);
+    if (target === "identification") return { ...validateIdentification(draft, registered), ...validateFirmware(draft) };
     if (target === "customer") return validateCustomer(draft);
-    return {
-      ...(resume ? {} : validateIdentification(draft, snapshot.meters.map((view) => view.meter.deviceId))),
-      ...validateFirmware(draft, authorized),
-      ...validateCustomer(draft)
-    };
+    return { ...validateIdentification(draft, registered), ...validateFirmware(draft), ...validateCustomer(draft) };
   }
 
   function next() {
@@ -113,7 +101,7 @@ export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose
 
   // Reaproveita o progresso anterior: etapas confirmadas não são reenviadas; falhas voltam à fila.
   function nextAttempt(): RegistrationProgress {
-    if (!progress) return planRegistration(draft, resume?.meter.id ?? null);
+    if (!progress) return planRegistration(draft);
     const plan = planRegistration(draft, progress.meterId);
     const keep = (status: StepStatus, fresh: StepStatus): StepStatus =>
       status.state === "confirmed" || (status.state === "failed" && status.failure.kind === "unknown-outcome") ? status : fresh;
@@ -122,7 +110,6 @@ export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose
       identity: progress.identity,
       steps: {
         register: progress.steps.register,
-        firmware: keep(progress.steps.firmware, plan.steps.firmware),
         customer: keep(progress.steps.customer, plan.steps.customer)
       }
     };
@@ -134,7 +121,6 @@ export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose
     setErrors(found);
     if (Object.keys(found).length > 0) return;
     runningRef.current = true;
-    setEditingFirmware(false);
     setRunning(true);
     actions.setOperationRunning(true);
     try {
@@ -153,23 +139,16 @@ export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose
     }
   }
 
-  const registeredId = progress?.meterId ?? resume?.meter.id ?? null;
+  const registeredId = progress?.meterId ?? null;
   const failedStep = progress ? stepOrder.find((key) => progress.steps[key].state === "failed") : undefined;
-  const firmwarePending = progress !== null && progress.meterId !== null && progress.steps.firmware.state !== "confirmed";
-  const selectedFirmware = authorized.find((firmware) => firmware.version.toString() === draft.firmwareVersion);
+  // Registrado, mas a associação do cliente não entrou: o medidor existe e o cliente pode ser associado depois, pelos detalhes.
+  const customerPending = progress !== null && progress.meterId !== null && progress.steps.customer.state !== "confirmed" && progress.steps.customer.state !== "skipped";
+  const firmwareVersion = parseFirmwareVersion(draft.firmwareVersion);
 
-  const footer = editingFirmware ? (
-    <>
-      <Button onClick={() => setEditingFirmware(false)} variant="ghost">Voltar ao resumo</Button>
-      <Button disabled={disabled} onClick={() => void confirm()} variant="primary">Confirmar e enviar</Button>
-    </>
-  ) : complete ? (
+  const footer = complete ? (
     <Button onClick={onClose} variant="primary">Concluir</Button>
   ) : progress && !running ? (
     <>
-      {failedStep === "firmware" && (
-        <Button onClick={() => setEditingFirmware(true)}>Escolher outra versão</Button>
-      )}
       <Button onClick={onClose} variant="ghost">Fechar e concluir depois</Button>
       <Button disabled={disabled} onClick={() => void confirm()} variant="primary">
         {hasRecoverableFailure(progress) ? "Tentar novamente" : "Enviar etapas pendentes"}
@@ -185,22 +164,20 @@ export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose
           Confirmar e enviar
         </Button>
       ) : (
-        <Button disabled={step === "firmware" && authorized.length === 0} onClick={next} variant="primary">Continuar</Button>
+        <Button onClick={next} variant="primary">Continuar</Button>
       )}
     </>
   );
 
   return (
     <Dialog
-      description={resume
-        ? `Medidor #${resume.meter.id} já está registrado; faltam etapas para ele aceitar leituras.`
-        : "O cadastro é registrado com a carteira administradora."}
+      description="O cadastro é registrado com a carteira administradora."
       dismissible={!running}
       footer={footer}
       onClose={onClose}
       open={open}
       size="lg"
-      title={resume ? "Concluir configuração do medidor" : "Cadastrar medidor"}
+      title="Cadastrar medidor"
     >
       <Stepper current={progress ? steps.length - 1 : current} steps={steps.map((key) => stepTitles[key])} />
 
@@ -216,41 +193,10 @@ export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose
           <Field error={errors.deviceIdentity} hint="Identificador do dispositivo (até 32 caracteres)." id="wizard-identity" label="Identidade do dispositivo" required>
             <input autoComplete="off" onChange={(event) => update("deviceIdentity", event.target.value)} value={draft.deviceIdentity} />
           </Field>
+          <Field error={errors.firmwareVersion} hint="Versão do firmware gravado no dispositivo, no formato 1.2.3. É só informativa: o contrato não a usa para aceitar leituras." id="wizard-firmware" label="Versão do firmware" required>
+            <input autoComplete="off" onChange={(event) => update("firmwareVersion", event.target.value)} placeholder="1.5.0" value={draft.firmwareVersion} />
+          </Field>
         </div>
-      )}
-
-      {((!progress && step === "firmware") || editingFirmware) && (
-        authorized.length === 0 ? (
-          <EmptyState title="Nenhuma versão de firmware liberada">
-            Sem uma versão liberada o medidor não aceita leituras, então o cadastro não pode ser concluído. Registre e
-            libere uma versão na página Firmware e atualize os dados.
-          </EmptyState>
-        ) : (
-          <fieldset className="choice-list">
-            <legend>Versão de firmware <span className="ui-required" aria-hidden>*</span></legend>
-            <p className="ui-muted">Apenas versões liberadas. Depois que o cliente for associado, mudanças de versão dependem da aprovação dele.</p>
-            {authorized.map((firmware) => (
-              <label className="choice" key={firmware.version.toString()}>
-                <input
-                  checked={draft.firmwareVersion === firmware.version.toString()}
-                  name="firmware"
-                  onChange={() => update("firmwareVersion", firmware.version.toString())}
-                  type="radio"
-                  value={firmware.version.toString()}
-                />
-                <span className="choice-body">
-                  <strong>{formatFirmwareVersion(firmware.version)}</strong>
-                  <span className="choice-notes">{firmware.description}</span>
-                  <small>Nível de segurança {firmware.securityVersion.toString()} · registrada em {formatDate(firmware.registeredAt)}</small>
-                </span>
-              </label>
-            ))}
-            {errors.firmwareVersion && <small className="ui-field-error" role="alert">{errors.firmwareVersion}</small>}
-            {resume && resume.meter.firmwareVersion !== 0n && (
-              <p className="ui-muted">Não é permitido escolher uma versão com nível de segurança menor que o atual.</p>
-            )}
-          </fieldset>
-        )
       )}
 
       {!progress && step === "customer" && (
@@ -262,23 +208,14 @@ export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose
       {!progress && step === "review" && (
         <div className="review">
           <div className="review-groups">
-            {resume ? (
-              // Retomada: a identificação já está on-chain e não faz parte do fluxo, então não é editável.
-              <ReviewGroup items={[{ label: "Medidor", value: `#${resume.meter.id}` }]} title="Medidor" />
-            ) : (
-              <ReviewGroup
-                items={[
-                  { label: "ID do dispositivo", value: draft.deviceId.trim(), mono: true },
-                  { label: "Identidade", value: draft.deviceIdentity.trim(), mono: true }
-                ]}
-                onEdit={() => goTo("identification")}
-                title={stepTitles.identification}
-              />
-            )}
             <ReviewGroup
-              items={[{ label: "Versão", value: selectedFirmware ? `${formatFirmwareVersion(selectedFirmware.version)} (nível de segurança ${selectedFirmware.securityVersion})` : "—" }]}
-              onEdit={() => goTo("firmware")}
-              title={stepTitles.firmware}
+              items={[
+                { label: "ID do dispositivo", value: draft.deviceId.trim(), mono: true },
+                { label: "Identidade", value: draft.deviceIdentity.trim(), mono: true },
+                { label: "Versão do firmware", value: firmwareVersion === null ? "—" : `${draft.firmwareVersion.trim().replace(/^v/, "")} (informativa)` }
+              ]}
+              onEdit={() => goTo("identification")}
+              title={stepTitles.identification}
             />
             <ReviewGroup
               items={[{ label: "Carteira", value: draft.customer.trim() ? formatAddress(draft.customer.trim()) : "Não associado" }]}
@@ -288,18 +225,17 @@ export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose
           </div>
           <h3 className="subheading">Aprovações que serão solicitadas à carteira</h3>
           <ol className="tx-plan">
-            {!resume && <li>{stepLabels.register}</li>}
-            <li>{stepLabels.firmware}</li>
+            <li>{stepLabels.register}</li>
             {draft.customer.trim() && <li>{stepLabels.customer}</li>}
           </ol>
           <Notice tone="info">
-            Cada etapa é aprovada separadamente. Se uma falhar, as já confirmadas são mantidas e o cadastro pode ser
-            retomado sem registrar o medidor de novo.
+            Cada etapa é aprovada separadamente. Se a associação do cliente falhar, o medidor continua registrado e o
+            cliente pode ser associado depois, pelos detalhes do medidor.
           </Notice>
         </div>
       )}
 
-      {progress && !editingFirmware && (
+      {progress && (
         <div className="review">
           <ol className="step-status">
             {stepOrder.map((key) => (
@@ -307,13 +243,13 @@ export function MeterWizard({ open, snapshot, actions, disabled, resume, onClose
             ))}
           </ol>
           {complete ? (
-            <Notice title={`Medidor #${registeredId} registrado e configurado`} tone="success">
-              Firmware atribuído. O medidor passa a operacional depois que o dispositivo for ativado.
+            <Notice title={`Medidor #${registeredId} registrado`} tone="success">
+              O medidor passa a operacional depois que o dispositivo for ativado.
             </Notice>
-          ) : running ? null : firmwarePending ? (
-            <Notice title={`Medidor #${registeredId} registrado, pendente de configuração`} tone="warning">
-              O firmware não foi atribuído; até isso acontecer o medidor não aceita leituras. Você pode tentar novamente
-              agora ou depois, pela ação “Concluir configuração”.
+          ) : running ? null : customerPending && registeredId !== null ? (
+            <Notice title={`Medidor #${registeredId} registrado, sem cliente associado`} tone="warning">
+              O medidor está registrado, mas o cliente não foi associado. Você pode tentar novamente agora ou associar o
+              cliente depois, pelos detalhes do medidor.
             </Notice>
           ) : failedStep ? (
             <Notice tone="danger">A etapa falhou e nada foi alterado. Os dados preenchidos foram mantidos.</Notice>

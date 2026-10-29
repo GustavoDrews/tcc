@@ -31,7 +31,7 @@ export function AccessGate({ access, expectedChainId, onConnect, onRetry, notice
       case "disconnected":
         return {
           title: "Conecte a carteira administradora",
-          body: "Cadastro de medidores, firmware, tarifa e cobranças ficam disponíveis depois que a carteira da distribuidora for verificada.",
+          body: "Cadastro de medidores, tarifa e cobranças ficam disponíveis depois que a carteira da distribuidora for verificada.",
           action: connect("Conectar carteira")
         };
       case "connecting":
@@ -73,7 +73,7 @@ export function AccessGate({ access, expectedChainId, onConnect, onRetry, notice
           <div><strong>Lumen</strong><span>Portal da Distribuidora</span></div>
         </div>
         <p className="ui-entry-claim">Medição auditável, do medidor à fatura.</p>
-        <p className="ui-entry-note">Medidores, firmware, tarifa e cobranças. O painel abre somente para a carteira administradora do registro.</p>
+        <p className="ui-entry-note">Medidores, tarifa e cobranças. O painel abre somente para a carteira administradora do registro.</p>
       </section>
       <div className="ui-entry-main">
         <div aria-live="polite" className="gate-body">

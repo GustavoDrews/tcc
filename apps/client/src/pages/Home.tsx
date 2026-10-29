@@ -22,7 +22,7 @@ import { canOfferPayment, summarizeBills } from "../blockchain/customer";
 import type { CustomerContext } from "../blockchain/registry";
 import type { ConnectedWallet } from "../blockchain/wallet";
 import { monthLabel, monthOf, monthlyHistory, summarizeMonth } from "../consumption/monthly";
-import { pendingDecisionCount } from "../updates/updates";
+import { pendingTransferCount } from "../transfer/transfer";
 
 interface HomeProps {
   context: CustomerContext;
@@ -31,7 +31,7 @@ interface HomeProps {
   paying: boolean;
   onPay: (bill: Bill) => void;
   onStatement: (bill: Bill) => void;
-  onNavigate: (page: "consumption" | "bills" | "meter" | "updates") => void;
+  onNavigate: (page: "consumption" | "bills" | "meter") => void;
 }
 
 export function Home({ context, wallet, chainId, paying, onPay, onStatement, onNavigate }: HomeProps) {
@@ -47,7 +47,7 @@ export function Home({ context, wallet, chainId, paying, onPay, onStatement, onN
   const next = open[0];
 
   const activeMeters = context.meters.filter(({ meter }) => meter.active).length;
-  const pending = pendingDecisionCount(context.meters);
+  const pending = pendingTransferCount(context.meters);
   // Tendência só com um medidor: o mesmo histórico da página Consumo, sem somar medidores aqui.
   const trend = context.meters.length === 1 ? monthlyHistory(context.meters[0].readings, month).slice(-6) : [];
 
@@ -109,12 +109,10 @@ export function Home({ context, wallet, chainId, paying, onPay, onStatement, onN
           <dl className="summary-facts">
             <div><dt>Ativos</dt><dd>{activeMeters} de {context.meters.length}</dd></div>
             <div><dt>Última leitura</dt><dd>{lastReading ? formatDate(lastReading) : "Sem leituras"}</dd></div>
-            <div><dt>Aguardando sua decisão</dt><dd>{pending === 0 ? "Nenhuma mudança" : `${pending} mudança(s)`}</dd></div>
+            <div><dt>Transferência aguardando você</dt><dd>{pending === 0 ? "Nenhuma" : `${pending} medidor(es)`}</dd></div>
           </dl>
           <div className="summary-actions">
-            {pending > 0
-              ? <Button onClick={() => onNavigate("updates")} size="sm">Ver atualizações</Button>
-              : <Button onClick={() => onNavigate("meter")} size="sm">Ver medidor</Button>}
+            <Button onClick={() => onNavigate("meter")} size="sm">{pending > 0 ? "Ver transferência" : "Ver medidor"}</Button>
           </div>
         </section>
       </div>

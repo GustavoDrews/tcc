@@ -65,7 +65,7 @@ Sem `node_modules` próprio: as dependências pares (`react`, `react-dom`, `luci
 
 ## Ícones
 
-`lucide-react`, traço 1,75, 18 px na navegação. Destinos: Início `House`, Visão geral `LayoutDashboard`, Consumo `ChartColumn`, Cobranças `ReceiptText`, Medidor(es) `Gauge`, Atualizações `CloudDownload`, Dispositivos `Fingerprint` (identidade/chaves), Firmware `CircuitBoard`, tema `Lightbulb`/`LightbulbOff`, carteira `Wallet`, troca de conta `ArrowLeftRight`. O item atual do menu é marcado por traço, peso e cor, não só por cor.
+`lucide-react`, traço 1,75, 18 px na navegação. Destinos: Início `House`, Visão geral `LayoutDashboard`, Consumo `ChartColumn`, Cobranças `ReceiptText`, Medidor(es) `Gauge`, Dispositivos `Fingerprint` (identidade/chaves), tema `Lightbulb`/`LightbulbOff`, carteira `Wallet`, troca de conta `ArrowLeftRight`. O item atual do menu é marcado por traço, peso e cor, não só por cor.
 
 ## Tipografia
 

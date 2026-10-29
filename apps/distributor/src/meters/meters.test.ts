@@ -2,10 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { stringToHex, type Address } from "viem";
 import { classifyFailure, TransactionOutcomeUnknownError, TransactionRevertedError } from "../blockchain/errors";
 import type { RegistryWrite, WritePhase, WriteResult } from "../blockchain/registry";
-import { loadFirmwareCatalog } from "../blockchain/registry";
-import type { BlockchainConfig } from "../blockchain/config";
-import { CUSTOMER, HASH, contractRevert, firmware, meterRegisteredLog, meterView, receipt, userRejection } from "../test/fixtures";
-import { meterStatus, needsConfiguration, statusSummary } from "./meterStatus";
+import { CUSTOMER, HASH, contractRevert, meterRegisteredLog, meterView, receipt, userRejection } from "../test/fixtures";
+import { parseFirmwareVersion } from "./firmware";
+import { meterStatus, statusSummary } from "./meterStatus";
 import {
   emptyDraft,
   isRegistrationComplete,
@@ -18,46 +17,29 @@ import {
   type RegistrationProgress
 } from "./registration";
 
-const config: BlockchainConfig = { rpcUrl: "http://127.0.0.1:1", chainId: 31337, registryAddress: "0x5FbDB2315678afecb367f032d93F642f64180aa3" };
-
 describe("meterStatus", () => {
-  it("só é operacional com ativo, firmware autorizado e enrollment", () => {
+  it("só é operacional com medidor ativo e dispositivo ativado (enrollment)", () => {
     const status = meterStatus(meterView({ id: 1n }));
     expect(status.operational).toBe(true);
     expect(statusSummary(status)).toEqual({ label: "Operacional", tone: "success" });
   });
 
-  it("medidor sem firmware nunca é operacional e fica pendente de configuração", () => {
-    const status = meterStatus(meterView({ id: 1n, firmware: null }));
-    expect(status.operational).toBe(false);
-    expect(status.issues).toContain("no-firmware");
-    expect(needsConfiguration(status)).toBe(true);
-    expect(statusSummary(status).label).toBe("Pendente de configuração");
-    // Mesmo sem enrollment e sem cliente, a causa de configuração aparece.
-    const fresh = meterStatus(meterView({ id: 2n, firmware: null, provisioned: false, customer: null }));
+  it("a versão do firmware é só informativa: nem a ausência dela impede o medidor de ser operacional", () => {
+    expect(meterStatus(meterView({ id: 1n, firmwareVersion: 0n })).operational).toBe(true);
+    expect(meterStatus(meterView({ id: 1n, firmwareVersion: 20_000n })).issues).toEqual([]);
+  });
+
+  it("sem publicKey aguarda ativação, inativo é inativo e as causas se acumulam", () => {
+    expect(statusSummary(meterStatus(meterView({ id: 1n, provisioned: false }))).label).toBe("Aguardando ativação");
+    expect(statusSummary(meterStatus(meterView({ id: 1n, active: false }))).label).toBe("Inativo");
+    const fresh = meterStatus(meterView({ id: 2n, active: false, provisioned: false, customer: null }));
     expect(fresh.operational).toBe(false);
-    expect(fresh.issues).toEqual(["no-firmware", "awaiting-enrollment"]);
+    expect(fresh.issues).toEqual(["inactive", "awaiting-enrollment"]);
     expect(fresh.billable).toBe(false);
   });
 
-  it("firmware revogado deixa de ser operacional", () => {
-    const status = meterStatus(meterView({ id: 1n, firmware: firmware(1n, false) }));
-    expect(status.issues).toEqual(["firmware-revoked"]);
-    expect(status.operational).toBe(false);
-  });
-
-  it("sem publicKey aguarda enrollment, inativo é inativo", () => {
-    expect(statusSummary(meterStatus(meterView({ id: 1n, provisioned: false }))).label).toBe("Aguardando ativação");
-    expect(statusSummary(meterStatus(meterView({ id: 1n, active: false }))).label).toBe("Inativo");
-  });
-
-  it("código em execução divergente bloqueia leituras e tem resumo próprio", () => {
-    const status = meterStatus(meterView({ id: 1n, runningFirmwareVersion: 1n, runningFirmwareHash: `0x${"cd".repeat(32)}`, runningFirmwareDivergent: true }));
-    expect(status.issues).toEqual(["running-firmware-divergent"]);
-    expect(status.operational).toBe(false);
-    expect(statusSummary(status)).toEqual({ label: "Software divergente", tone: "danger" });
-    // Violação continua tendo prioridade no resumo.
-    expect(statusSummary(meterStatus(meterView({ id: 1n, tamper: true, runningFirmwareDivergent: true }))).label).toBe("Violação detectada");
+  it("violação tem prioridade no resumo", () => {
+    expect(statusSummary(meterStatus(meterView({ id: 1n, tamper: true, provisioned: false }))).label).toBe("Violação detectada");
   });
 
   it("sem cliente continua operacional, mas não faturável", () => {
@@ -67,16 +49,15 @@ describe("meterStatus", () => {
   });
 });
 
-describe("loadFirmwareCatalog", () => {
-  it("lista só versões autorizadas a partir de getFirmwareVersions + getFirmware", async () => {
-    const versions = { 1: firmware(1n), 2: firmware(2n, false), 3: firmware(3n, true, 2n) };
-    const readContract = vi.fn(async ({ functionName, args }: { functionName: string; args?: readonly unknown[] }) => {
-      if (functionName === "getFirmwareVersions") return [1n, 2n, 3n];
-      return versions[Number(args![0]) as 1 | 2 | 3];
-    });
-    const catalog = await loadFirmwareCatalog({ readContract } as never, config);
-    expect(catalog.all).toHaveLength(3);
-    expect(catalog.authorized.map((entry) => entry.version)).toEqual([1n, 3n]);
+describe("parseFirmwareVersion", () => {
+  it("usa a codificação major * 10000 + minor * 100 + patch", () => {
+    expect(parseFirmwareVersion("1.5.0")).toBe(10_500n);
+    expect(parseFirmwareVersion(" v1.4.0 ")).toBe(10_400n);
+    expect(parseFirmwareVersion("12.34.56")).toBe(123_456n);
+  });
+
+  it.each(["", "1", "1.2", "1.2.3.4", "0.0.0", "1.100.0", "1.0.100", "a.b.c"])("recusa %j", (text) => {
+    expect(parseFirmwareVersion(text)).toBeNull();
   });
 });
 
@@ -114,11 +95,10 @@ describe("validação do cadastro", () => {
     expect(errors.deviceId).toContain("Já existe");
   });
 
-  it("firmware é obrigatório e precisa estar autorizado", () => {
-    expect(validateFirmware(emptyDraft, []).firmwareVersion).toContain("Não há versão");
-    expect(validateFirmware(emptyDraft, [firmware(1n)]).firmwareVersion).toContain("Selecione");
-    expect(validateFirmware({ ...emptyDraft, firmwareVersion: "2" }, [firmware(1n)]).firmwareVersion).toContain("não está autorizada");
-    expect(validateFirmware({ ...emptyDraft, firmwareVersion: "1" }, [firmware(1n)])).toEqual({});
+  it("a versão do firmware é obrigatória e precisa estar no formato x.y.z", () => {
+    expect(validateFirmware(emptyDraft).firmwareVersion).toContain("Informe a versão");
+    expect(validateFirmware({ ...emptyDraft, firmwareVersion: "2" }).firmwareVersion).toContain("formato 1.2.3");
+    expect(validateFirmware({ ...emptyDraft, firmwareVersion: "1.5.0" })).toEqual({});
   });
 
   it("cliente é opcional, mas validado quando informado", () => {
@@ -129,12 +109,12 @@ describe("validação do cadastro", () => {
   });
 });
 
-const draft = { deviceId: "DEV-9", deviceIdentity: "identity-9", firmwareVersion: "1", customer: CUSTOMER };
+const draft = { deviceId: "DEV-9", deviceIdentity: "identity-9", firmwareVersion: "1.5.0", customer: CUSTOMER };
 
 function deps(overrides: Partial<RegistrationDeps> & { failures?: Record<string, unknown[]> } = {}) {
   const calls: RegistryWrite[] = [];
   const failures = overrides.failures ?? {};
-  const chain = { firmwareVersion: 0n, customer: null as Address | null };
+  const chain = { customer: null as Address | null };
   const submit = vi.fn(async (action: RegistryWrite, onPhase: (phase: WritePhase) => void): Promise<WriteResult> => {
     calls.push(action);
     onPhase({ phase: "preparing" });
@@ -142,7 +122,6 @@ function deps(overrides: Partial<RegistrationDeps> & { failures?: Record<string,
     if (failure) throw failure;
     onPhase({ phase: "awaiting-wallet" });
     onPhase({ phase: "confirming", hash: HASH(calls.length) });
-    if (action.functionName === "setMeterFirmware") chain.firmwareVersion = action.args[1];
     if (action.functionName === "setMeterCustomer") chain.customer = action.args[1];
     const logs = action.functionName === "registerMeter" ? [meterRegisteredLog(9n)] : [];
     return { hash: HASH(calls.length), receipt: receipt(logs) };
@@ -163,12 +142,12 @@ function deps(overrides: Partial<RegistrationDeps> & { failures?: Record<string,
 }
 
 describe("runRegistration", () => {
-  it("executa registro, firmware e cliente em sequência com o meterId do evento", async () => {
+  it("executa registro (com a versão informativa) e cliente em sequência, com o meterId do evento", async () => {
     const harness = deps();
     const result = await runRegistration(planRegistration(draft), harness.deps);
-    expect(harness.calls.map((call) => call.functionName)).toEqual(["registerMeter", "setMeterFirmware", "setMeterCustomer"]);
-    expect(harness.calls[1].args).toEqual([9n, 1n]);
-    expect(harness.calls[0].args[0]).toBe(stringToHex("DEV-9", { size: 32 }));
+    expect(harness.calls.map((call) => call.functionName)).toEqual(["registerMeter", "setMeterCustomer"]);
+    expect(harness.calls[0].args).toEqual([stringToHex("DEV-9", { size: 32 }), stringToHex("identity-9", { size: 32 }), 10_500n]);
+    expect(harness.calls[1].args).toEqual([9n, CUSTOMER]);
     expect(result.meterId).toBe(9n);
     expect(isRegistrationComplete(result)).toBe(true);
     // Progresso intermediário passa pelos estados de transação antes de confirmar.
@@ -178,61 +157,54 @@ describe("runRegistration", () => {
   it("sem cliente pula setMeterCustomer", async () => {
     const harness = deps();
     const result = await runRegistration(planRegistration({ ...draft, customer: "" }), harness.deps);
-    expect(harness.calls.map((call) => call.functionName)).toEqual(["registerMeter", "setMeterFirmware"]);
+    expect(harness.calls.map((call) => call.functionName)).toEqual(["registerMeter"]);
     expect(result.steps.customer.state).toBe("skipped");
     expect(isRegistrationComplete(result)).toBe(true);
   });
 
-  it("falha no firmware deixa o medidor registrado e pendente; a retomada não repete registerMeter", async () => {
-    const harness = deps({ failures: { setMeterFirmware: [userRejection()] } });
+  it("falha na associação do cliente deixa o medidor registrado; a retomada não repete registerMeter", async () => {
+    const harness = deps({ failures: { setMeterCustomer: [userRejection()] } });
     const partial = await runRegistration(planRegistration(draft), harness.deps);
     expect(partial.meterId).toBe(9n);
     expect(partial.steps.register.state).toBe("confirmed");
-    expect(partial.steps.firmware).toMatchObject({ state: "failed", failure: { kind: "rejected", recoverable: true } });
-    expect(partial.steps.customer.state).toBe("pending");
+    expect(partial.steps.customer).toMatchObject({ state: "failed", failure: { kind: "rejected", recoverable: true } });
     expect(isRegistrationComplete(partial)).toBe(false);
 
     const resumed = await runRegistration(partial, harness.deps);
-    expect(harness.calls.map((call) => call.functionName)).toEqual(["registerMeter", "setMeterFirmware", "setMeterFirmware", "setMeterCustomer"]);
+    expect(harness.calls.map((call) => call.functionName)).toEqual(["registerMeter", "setMeterCustomer", "setMeterCustomer"]);
     expect(isRegistrationComplete(resumed)).toBe(true);
   });
 
-  it("revert do contrato no firmware é definitivo", async () => {
-    const harness = deps({ failures: { setMeterFirmware: [contractRevert("FirmwareNotAuthorized")] } });
+  it("revert do contrato é definitivo (versão zero é recusada)", async () => {
+    const harness = deps({ failures: { registerMeter: [contractRevert("ZeroValue")] } });
     const partial = await runRegistration(planRegistration(draft), harness.deps);
-    expect(partial.steps.firmware).toMatchObject({
-      state: "failed",
-      failure: { kind: "contract", recoverable: false, errorName: "FirmwareNotAuthorized" }
-    });
-    const regression = classifyFailure(contractRevert("SecurityVersionRegression"));
-    expect(regression).toMatchObject({ recoverable: false, errorName: "SecurityVersionRegression" });
+    expect(partial.steps.register).toMatchObject({ state: "failed", failure: { kind: "contract", recoverable: false, errorName: "ZeroValue" } });
+    expect(harness.calls).toHaveLength(1);
   });
 
-  it("modo retomada (Concluir configuração) não registra de novo e pula etapa já aplicada on-chain", async () => {
+  it("pula a associação que já está aplicada on-chain", async () => {
     const harness = deps();
-    harness.chain.firmwareVersion = 1n;
-    const result = await runRegistration(planRegistration({ ...draft, deviceId: "", deviceIdentity: "" }, 5n), harness.deps);
-    expect(harness.calls.map((call) => call.functionName)).toEqual(["setMeterCustomer"]);
-    expect(harness.calls[0].args[0]).toBe(5n);
-    expect(result.steps.firmware).toMatchObject({ state: "confirmed", note: "Firmware já atribuído" });
+    harness.chain.customer = CUSTOMER;
+    const result = await runRegistration(planRegistration(draft, 5n), harness.deps);
+    expect(harness.calls).toEqual([]);
+    expect(result.steps.customer).toMatchObject({ state: "confirmed", note: "Cliente já associado" });
   });
 
   it("resultado desconhecido consulta o receipt antes de reenviar", async () => {
-    const harness = deps({ failures: { setMeterFirmware: [new TransactionOutcomeUnknownError(HASH(77), new Error("timeout"))] } });
+    const harness = deps({ failures: { setMeterCustomer: [new TransactionOutcomeUnknownError(HASH(77), new Error("timeout"))] } });
     const partial = await runRegistration(planRegistration(draft), harness.deps);
-    expect(partial.steps.firmware).toMatchObject({ state: "failed", failure: { kind: "unknown-outcome", hash: HASH(77) } });
+    expect(partial.steps.customer).toMatchObject({ state: "failed", failure: { kind: "unknown-outcome", hash: HASH(77) } });
 
     // Nó ainda sem receipt: nenhuma nova transação.
     const stillUnknown = await runRegistration(partial, harness.deps);
-    expect(harness.calls.filter((call) => call.functionName === "setMeterFirmware")).toHaveLength(1);
-    expect(stillUnknown.steps.firmware.state).toBe("failed");
+    expect(harness.calls.filter((call) => call.functionName === "setMeterCustomer")).toHaveLength(1);
+    expect(stillUnknown.steps.customer.state).toBe("failed");
 
     // Receipt aparece com sucesso: marca como confirmada sem reenviar.
     vi.mocked(harness.deps.findReceipt).mockResolvedValueOnce(receipt());
-    harness.chain.firmwareVersion = 1n;
     const done = await runRegistration(stillUnknown, harness.deps);
-    expect(harness.calls.filter((call) => call.functionName === "setMeterFirmware")).toHaveLength(1);
-    expect(done.steps.firmware).toMatchObject({ state: "confirmed", hash: HASH(77) });
+    expect(harness.calls.filter((call) => call.functionName === "setMeterCustomer")).toHaveLength(1);
+    expect(done.steps.customer).toMatchObject({ state: "confirmed", hash: HASH(77) });
   });
 });
 

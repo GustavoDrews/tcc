@@ -18,8 +18,6 @@ describe("Distribuidora: regularização de violação no Anvil", () => {
   beforeAll(async () => {
     chain = await deployRegistry();
     publicClient = createRegistryPublicClient(chain.config);
-    await chain.ownerWrite("registerFirmware", [1n, `0x${"a1".repeat(32)}`, 1n, "Notas de teste"]);
-    await chain.ownerWrite("authorizeFirmware", [1n]);
     meterId = await chain.registerMeter("TAMPER-1", { firmware: 1n, customer: chain.accounts[1] });
     const now = await chain.blockTimestamp();
     await chain.recordReading(meterId, now - 3_600n, 1_000n, 1n);

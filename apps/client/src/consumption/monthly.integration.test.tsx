@@ -16,8 +16,6 @@ describe("Consumo mensal com leituras reais de um EnergyRegistry no Anvil", () =
 
   beforeAll(async () => {
     chain = await deployRegistry();
-    await chain.ownerWrite("registerFirmware", [1n, `0x${"a1".repeat(32)}`, 1n, "Notas de teste"]);
-    await chain.ownerWrite("authorizeFirmware", [1n]);
     const customer = chain.accounts[1];
     const meterId = await chain.registerMeter("MONTHLY-1", { firmware: 1n, customer });
 

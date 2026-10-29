@@ -13,8 +13,6 @@ describe("Cliente: cobrança cancelada pela distribuidora no Anvil", () => {
     chain = await deployRegistry();
     publicClient = createRegistryPublicClient(chain.config);
     customer = chain.accounts[1];
-    await chain.ownerWrite("registerFirmware", [1n, `0x${"a1".repeat(32)}`, 1n, "Notas de teste"]);
-    await chain.ownerWrite("authorizeFirmware", [1n]);
     const meterId = await chain.registerMeter("CANCEL-C1", { firmware: 1n, customer });
     const now = await chain.blockTimestamp();
     await chain.recordReading(meterId, now - 7_200n, 10_000n, 1n);

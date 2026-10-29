@@ -7,11 +7,9 @@ import {
   findBillPaymentTx,
   loadCustomerContext,
   loadReadingRecords,
-  loadUpdateHistory,
   submitBillPayment,
-  submitMeterDecision,
-  type CustomerContext,
-  type MeterDecision
+  submitCustomerChangeAcceptance,
+  type CustomerContext
 } from "./blockchain/registry";
 import {
   applyAccountsChanged,
@@ -27,37 +25,33 @@ import { Consumption } from "./pages/Consumption";
 import { Home } from "./pages/Home";
 import { MyMeters } from "./pages/MyMeters";
 import { Records } from "./pages/Records";
-import { Updates } from "./pages/Updates";
-import { pendingDecisionCount } from "./updates/updates";
+import { pendingTransferCount } from "./transfer/transfer";
 import type { Bill } from "@tcc/types/src/index";
 import type { Address, Hash } from "viem";
-import { Blocks, ChartColumn, CloudDownload, Gauge, House, ReceiptText, RefreshCw, Wallet } from "lucide-react";
+import { Blocks, ChartColumn, Gauge, House, ReceiptText, RefreshCw, Wallet } from "lucide-react";
 import { Button, EmptyState, LumenMark, ThemeToggle, Notice, TxStatus, formatAddress, isTransactionInFlight, nowSeconds, usePathRoute, type TransactionState } from "@tcc/ui";
 
-type Page = "home" | "consumption" | "bills" | "meter" | "records" | "updates";
+type Page = "home" | "consumption" | "bills" | "meter" | "records";
 
 const CHAIN_ID = 31337;
-const paths: Record<Page, string> = { home: "/", consumption: "/consumo", bills: "/cobrancas", meter: "/medidor", records: "/registros", updates: "/atualizacoes" };
+const paths: Record<Page, string> = { home: "/", consumption: "/consumo", bills: "/cobrancas", meter: "/medidor", records: "/registros" };
 const navigation = [
   { id: "home", label: "Início", icon: House },
   { id: "consumption", label: "Consumo", icon: ChartColumn },
   { id: "bills", label: "Cobranças", icon: ReceiptText },
   { id: "meter", label: "Medidor", icon: Gauge },
-  { id: "records", label: "Registros", icon: Blocks },
-  { id: "updates", label: "Atualizações", icon: CloudDownload }
+  { id: "records", label: "Registros", icon: Blocks }
 ] as const satisfies ReadonlyArray<{ id: Page; label: string; icon: unknown }>;
 
 type TxLabels = Partial<Record<"awaiting-wallet" | "preparing" | "submitted" | "confirming" | "confirmed", string>>;
 
 const paymentLabels: TxLabels = { "awaiting-wallet": "Aguardando aprovação do pagamento na carteira…", confirmed: "Pagamento confirmado." };
 
-const decisionLabels: Record<MeterDecision, TxLabels & { failure: string }> = {
-  approveMeterFirmware: { "awaiting-wallet": "Confirme a aprovação da atualização na sua carteira…", confirming: "Registrando sua aprovação…", confirmed: "Atualização aprovada. O medidor instala a nova versão em alguns minutos.", failure: "Não foi possível registrar a aprovação." },
-  rejectMeterFirmware: { "awaiting-wallet": "Confirme a recusa na sua carteira…", confirming: "Registrando sua recusa…", confirmed: "Atualização recusada. Seu medidor continua na versão atual.", failure: "Não foi possível registrar a recusa." },
-  enforceMeterFirmware: { "awaiting-wallet": "Confirme a aplicação na sua carteira…", confirming: "Aplicando a atualização de segurança…", confirmed: "Atualização de segurança aplicada. O medidor instala em alguns minutos.", failure: "Não foi possível aplicar a atualização." },
-  approveMeterReportInterval: { "awaiting-wallet": "Confirme a nova frequência na sua carteira…", confirming: "Registrando sua aprovação…", confirmed: "Nova frequência de envio aprovada.", failure: "Não foi possível registrar a aprovação." },
-  rejectMeterReportInterval: { "awaiting-wallet": "Confirme a recusa na sua carteira…", confirming: "Registrando sua recusa…", confirmed: "Proposta recusada. A frequência de envio continua a mesma.", failure: "Não foi possível registrar a recusa." },
-  acceptMeterCustomerChange: { "awaiting-wallet": "Confirme a transferência na sua carteira…", confirming: "Registrando a transferência…", confirmed: "Transferência aceita. O medidor passou para a nova carteira.", failure: "Não foi possível registrar a transferência." }
+const transferLabels: TxLabels & { failure: string } = {
+  "awaiting-wallet": "Confirme a transferência na sua carteira…",
+  confirming: "Registrando a transferência…",
+  confirmed: "Transferência aceita. O medidor passou para a nova carteira.",
+  failure: "Não foi possível registrar a transferência."
 };
 
 function messageFromError(error: unknown): string {
@@ -231,7 +225,7 @@ export default function App() {
     }
   }
 
-  async function decide(decision: MeterDecision, meterId: bigint, proposed: bigint | Address) {
+  async function acceptTransfer(meterId: bigint, newCustomer: Address) {
     const owner = walletRef.current;
     const provider = window.ethereum;
     if (isTransactionInFlight(transaction)) return;
@@ -240,12 +234,12 @@ export default function App() {
       return;
     }
     const stillOwner = () => sameAddress(walletRef.current?.address, owner.address);
-    const { failure, ...labels } = decisionLabels[decision];
+    const { failure, ...labels } = transferLabels;
     setTransactionLabels(labels);
     setTransaction({ phase: "preparing" });
     let submittedHash: Hash | undefined;
     try {
-      const hash = await submitMeterDecision(publicClient, config, owner.address, provider, decision, meterId, proposed, (phase) => {
+      const hash = await submitCustomerChangeAcceptance(publicClient, config, owner.address, provider, meterId, newCustomer, (phase) => {
         if (phase.phase !== "awaiting-wallet") submittedHash = phase.hash;
         if (stillOwner()) setTransaction(phase);
       });
@@ -260,11 +254,6 @@ export default function App() {
       void loadContext();
     }
   }
-
-  const loadHistory = useCallback(async (meterId: bigint) => {
-    if (!publicClient || !config) return [];
-    return loadUpdateHistory(publicClient, config, meterId);
-  }, [publicClient, config]);
 
   // Sem cliente RPC lança erro: uma lista vazia seria lida como "registros não localizados".
   const loadRecords = useCallback(async (meterId: bigint) => {
@@ -283,7 +272,7 @@ export default function App() {
   }, [statementBill, publicClient, config]);
 
   const paying = isTransactionInFlight(transaction);
-  const pending = visibleContext ? pendingDecisionCount(visibleContext.meters) : 0;
+  const pending = visibleContext ? pendingTransferCount(visibleContext.meters) : 0;
   const statement = statementBill && visibleContext && config
     ? buildStatement(statementBill, visibleContext.meters, { registryAddress: config.registryAddress, chainId: CHAIN_ID }, nowSeconds())
     : null;
@@ -301,7 +290,7 @@ export default function App() {
               <a {...link(id)} aria-current={page === id ? "page" : undefined} className="topnav-item" key={id}>
                 <Icon aria-hidden size={18} strokeWidth={1.75} />
                 <span>{label}</span>
-                {id === "updates" && pending > 0 && <span aria-label={`${pending} pendente(s)`} className="nav-count">{pending}</span>}
+                {id === "meter" && pending > 0 && <span aria-label={`${pending} pendente(s)`} className="nav-count">{pending}</span>}
               </a>
             ))}
           </nav>}
@@ -339,13 +328,13 @@ export default function App() {
               {loadError}
             </Notice>
           )}
-          {visibleContext && pending > 0 && page !== "updates" && (
+          {visibleContext && pending > 0 && page !== "meter" && (
             <Notice
-              action={<Button onClick={() => navigate("updates")} size="sm">Ver atualizações</Button>}
-              title={`${pending} mudança(s) no seu medidor aguardando sua decisão`}
+              action={<Button onClick={() => navigate("meter")} size="sm">Ver medidor</Button>}
+              title={`${pending} transferência(s) de medidor aguardando você`}
               tone="info"
             >
-              A distribuidora propôs mudanças no software ou na frequência de envio do seu medidor. Nada muda sem a sua aprovação, exceto correções de segurança após o aviso.
+              A distribuidora propôs transferir um medidor para outra carteira. Sem a sua anuência, a transferência só vale após o aviso público.
             </Notice>
           )}
           <TxStatus
@@ -405,11 +394,10 @@ export default function App() {
                 wallet={wallet}
               />
             )}
-            {page === "meter" && <MyMeters meters={visibleContext.meters} />}
-            {page === "records" && <Records loadRecords={loadRecords} meters={visibleContext.meters} />}
-            {page === "updates" && (
-              <Updates busy={paying} loadHistory={loadHistory} meters={visibleContext.meters} now={visibleContext.chainTimestamp} onDecide={(decision, meterId, proposed) => void decide(decision, meterId, proposed)} />
+            {page === "meter" && (
+              <MyMeters busy={paying} meters={visibleContext.meters} now={visibleContext.chainTimestamp} onAcceptTransfer={(meterId, newCustomer) => void acceptTransfer(meterId, newCustomer)} />
             )}
+            {page === "records" && <Records loadRecords={loadRecords} meters={visibleContext.meters} />}
           </>
         )}
       </main>
