@@ -369,8 +369,6 @@ A arquitetura final permitirá atualização remota do firmware por OTA.
 
 A ESP32 deverá possuir:
 
-- Secure Boot;
-- Flash Encryption;
 - OTA;
 - verificação de assinatura do firmware;
 - rollback;
@@ -1117,8 +1115,6 @@ OTA server
       ↓
 ESP32
       ↓
-Secure Boot verifica
-      ↓
 OTA instala
 ```
 
@@ -1530,7 +1526,7 @@ ESP32 recebe token temporariamente por serial, usa a chave Ed25519 ja persistida
 
 Storage local guarda apenas bootstrap temporario; nunca associacao permanente. Reset de desenvolvimento requer novo deploy e apagamento deliberado da NVS/flash da ESP32 em conjunto. Nao ha reset/rotacao automatica de identidade nesta etapa.
 
-Esta etapa mantém Ed25519 como identidade e assinatura de aplicação. O canal de leitura passa a exigir mTLS, com CA de servidor e CA de clientes distintas; Secure Boot, Flash Encryption, OTA seguro, anti-rollback, secure element ou proteção contra extração física das chaves continuam fora do escopo.
+Esta etapa mantém Ed25519 como identidade e assinatura de aplicação. O canal de leitura passa a exigir mTLS, com CA de servidor e CA de clientes distintas; OTA seguro, anti-rollback, secure element ou proteção contra extração física das chaves continuam fora do escopo.
 
 ## 48.1 mTLS entre ESP32 e Oracle
 
@@ -1540,7 +1536,7 @@ ESP32 confia em Server CA, que valida certificado/SAN do Oracle. Oracle confia e
 
 Ed25519 e TLS são chaves separadas: Ed25519 autentica enrollment e conteúdo; ECDSA P-256 TLS autentica o handshake. ESP32 gera chave TLS e CSR local; CSR leva apenas informação pública e URI SAN, prova Ed25519 cobre o SHA-256 do CSR. Administrador assina CSR offline e transfere apenas certificado público por Serial. Se on-chain já estiver provisionado, `--tls-only` permite nova emissão com token e mesma chave Ed25519, sem outra transação `provisionDevice`.
 
-Estados: `UNPROVISIONED`, `PROVISIONED` e `TLS_PROVISIONED`. Chave e certificado TLS persistem em NVS entre boots, sem proteção de hardware dedicada. mTLS não previne extração física de chaves nem firmware malicioso. Secure Boot, Flash Encryption, OTA seguro, anti-rollback, secure element, rotação automática e PKI industrial seguem etapas futuras.
+Estados: `UNPROVISIONED`, `PROVISIONED` e `TLS_PROVISIONED`. Chave e certificado TLS persistem em NVS entre boots, sem proteção de hardware dedicada. mTLS não previne extração física de chaves nem firmware malicioso. OTA seguro, anti-rollback, secure element, rotação automática e PKI industrial seguem etapas futuras.
 
 ---
 
@@ -1597,7 +1593,7 @@ envia firmware não autorizado
   ↓
 ESP32
   ↓
-Secure Boot
+Verificação da imagem
   ↓
 REJEITA
 ```
@@ -1675,7 +1671,7 @@ REJEITA
        ↓
 12. Reinicia
        ↓
-13. Secure Boot verifica
+13. Verificação da imagem
        ↓
 14. Firmware inicia em estado de teste
        ↓
@@ -1891,8 +1887,6 @@ ESP32
 ## Fase 5 — Segurança do dispositivo
 
 ```text
-Secure Boot
-Flash Encryption
 Rollback
 Anti-Rollback
 ```
@@ -1983,18 +1977,6 @@ Nenhum componente deve assumir a responsabilidade de todos os outros.
 # 60. Objetivo de segurança
 
 A arquitetura final deve buscar garantir:
-
-### Integridade do firmware
-
-```text
-Secure Boot
-```
-
-### Confidencialidade do firmware armazenado
-
-```text
-Flash Encryption
-```
 
 ### Integridade/autenticidade das mensagens
 
@@ -2141,8 +2123,6 @@ Ao final, a arquitetura deverá apresentar:
 │                     │
 │ processamento       │
 │ identidade          │
-│ Secure Boot         │
-│ Flash Encryption    │
 │ OTA                 │
 │ Rollback            │
 │ Anti-Rollback       │
@@ -2193,8 +2173,7 @@ A arquitetura proposta é baseada em cinco camadas principais:
    ESP32 + sensores
 
 2. FIRMWARE / OTA
-   firmware assinado + Secure Boot
-   + Flash Encryption + rollback
+   firmware assinado + rollback
    + anti-rollback
 
 3. ORACLE
@@ -2220,4 +2199,4 @@ As metas, opções e fases propostas neste documento registram o desenho acadêm
 
 Leituras usam `POST /readings` em listener HTTPS com mTLS obrigatório. Enrollment usa listener HTTPS separado, autenticado por token temporário e prova de posse Ed25519; ele não aceita leituras. A ESP32 valida a CA e identidade do servidor, e o Oracle valida o certificado cliente, resolve sua identidade on-chain e verifica a assinatura Ed25519 do payload antes da transação. Consulte [protocolo ESP32–Oracle](../protocol/esp32-oracle.md) para os detalhes operacionais.
 
-Secure Boot V2 está preparado, mas não ativado em hardware. O OTA atual usa HTTPS e SHA-256, sem assinatura de firmware verificada pelo dispositivo ou anti-rollback. Calibração validada, sensor físico de tamper, Flash Encryption e proteção contra extração física de chaves permanecem limitações; veja o [README principal](../../README.md) e a documentação do firmware.
+O OTA atual usa HTTPS e SHA-256, sem assinatura de firmware verificada pelo dispositivo ou anti-rollback. Calibração validada, sensor físico de tamper e proteção contra extração física de chaves permanecem limitações; veja o [README principal](../../README.md) e a documentação do firmware.

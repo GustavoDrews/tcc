@@ -343,13 +343,12 @@ forge script script/Seed.s.sol:SeedScript \
 
 ## Limitações conhecidas
 
-O contrato valida autorização do Oracle, identidade provisionada, sequence/timestamp, dados e hashes on-chain; ele não comprova a origem física ou precisão metrológica dos valores. Assinaturas Ed25519 e autenticação mTLS são verificadas pelo serviço Oracle, não pelo contrato. O firmware atual ainda não tem calibração física validada nem sensor físico de tamper. Secure Boot está preparado no build, mas não ativado no dispositivo. A versão do firmware no cadastro é só informativa: o contrato não verifica qual software roda no dispositivo. Consulte os guias do firmware e do Oracle para as limitações desses componentes.
+O contrato valida autorização do Oracle, identidade provisionada, sequence/timestamp, dados e hashes on-chain; ele não comprova a origem física ou precisão metrológica dos valores. Assinaturas Ed25519 e autenticação mTLS são verificadas pelo serviço Oracle, não pelo contrato. O firmware atual ainda não tem calibração física validada nem sensor físico de tamper. A versão do firmware no cadastro é só informativa: o contrato não verifica qual software roda no dispositivo. Consulte os guias do firmware e do Oracle para as limitações desses componentes.
 
 ## Próximos passos
 
 1. Validar e documentar calibração dos sensores com instrumento de referência.
 2. Integrar detecção física de tamper.
-3. Avaliar ativação de Secure Boot e Flash Encryption em hardware dedicado.
 4. Cadastro em duas etapas: a distribuidora registra o medidor e o cliente completa a carteira e o Wi-Fi no dApp Client.
 5. Avaliar persistência, backup e recuperação do ambiente de demonstração.
 
