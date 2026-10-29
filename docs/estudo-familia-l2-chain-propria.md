@@ -1,14 +1,14 @@
 # Projeção de uma família: rede L2 versus chain própria da distribuidora
 
-Complemento de [`estudo-consumo-familias.md`](estudo-consumo-familias.md), escrito em 2026-10-28. Pega **uma família** (consumo moderado, 160 kWh/mês, fatura de R$ 166,50 no protótipo) e projeta o custo e o comportamento do mesmo desenho em duas redes: uma **L2 pública** e uma **chain própria** (permissionada, operada pela distribuidora). O Ethereum L1 entra só como referência.
+Complemento de [`estudo-consumo-familias.md`](estudo-consumo-familias.md), escrito em 2026-10-28 para a `v0.24.0` (sem OTA). Pega **uma família** (consumo moderado, 160 kWh/mês, fatura de R$ 166,50 no protótipo) e projeta o custo e o comportamento do mesmo desenho em duas redes: uma **L2 pública** e uma **chain própria** (permissionada, operada pela distribuidora). O Ethereum L1 entra só como referência.
 
 O gás de cada transação foi **medido** no `EnergyRegistry` (estudo anterior, §4). Preços de L2, custos de servidor e cotação são **premissas declaradas** (§2). Nada aqui foi medido em L2 real nem em rede privada real. O consumo da família é simulado.
 
 ## Resumo
 
-1. **O contrato não muda.** São as mesmas 32 transações por mês (30 `recordReading`, 1 `createBill`, 1 `payBill`), ~7,83 milhões de gás/mês, ~9,2 KB de estado novo/mês. O que muda é *quem paga* e *quem pode alterar o histórico*.
-2. **L2: custo de R$ 1,05 a R$ 20,44 por mês** (0,6% a 12,3% da fatura), com R$ 5,14 (3,1%) no cenário típico. No L1 a 2 gwei seriam R$ 189,60. O custo de **dados publicados no L1** é pequeno perto da execução (7% a 10% do total).
-3. **Chain própria: sem taxa por transação.** O custo é de infraestrutura e é **fixo**: com 4 validadores, de R$ 600/mês (premissa). Por família, vai de ~R$ 0,60 (1.000 medidores) a ~R$ 0,0065 (1 milhão). Já com 1.000 medidores fica mais barata que a L2 no cenário otimista (R$ 0,60 contra R$ 1,05).
+1. **O contrato não muda.** São as mesmas 32 transações por mês (30 `recordReading`, 1 `createBill`, 1 `payBill`), ~7,70 milhões de gás/mês, ~9,2 KB de estado novo/mês. O que muda é *quem paga* e *quem pode alterar o histórico*.
+2. **L2: custo de R$ 1,03 a R$ 20,12 por mês** (0,6% a 12,1% da fatura), com R$ 5,06 (3,0%) no cenário típico. No L1 a 2 gwei seriam R$ 186,41. O custo de **dados publicados no L1** é pequeno perto da execução (7% a 10% do total).
+3. **Chain própria: sem taxa por transação.** O custo é de infraestrutura e é **fixo**: com 4 validadores, de R$ 600/mês (premissa). Por família, vai de ~R$ 0,60 (1.000 medidores) a ~R$ 0,0065 (1 milhão). Já com 1.000 medidores fica mais barata que a L2 no cenário otimista (R$ 0,60 contra R$ 1,03).
 4. **O custo é só metade da escolha.** Na L2, a ordem do histórico é garantida por uma rede que a distribuidora **não controla**. Na chain própria, quem opera os validadores *pode reescrever o histórico*, o que enfraquece a auditabilidade, justamente o objetivo do TCC.
 5. **Meio-termo viável:** chain própria + **âncora periódica** de um hash de bloco numa rede pública. Custa ~R$ 1 a R$ 44 por mês **para a rede inteira** (§6), não por família.
 
@@ -19,7 +19,7 @@ Mesma família moderada do estudo anterior: 160 kWh/mês (~222 W médios), tarif
 | Item (mês de 30 dias, envio de 24 h) | Valor |
 |---|---:|
 | Transações | 32 (30 leituras + 1 cobrança + 1 pagamento) |
-| Gás | 7.834.625 (distribuidora 7.745.853; cliente 88.772) |
+| Gás | 7.702.792 (distribuidora 7.613.998; cliente 88.794) |
 | Calldata | 9.888 B (30 × 324 + 132 + 36) |
 | Estado novo on-chain | ≈ 9,2 KB |
 
@@ -27,18 +27,18 @@ Mesma família moderada do estudo anterior: 160 kWh/mês (~222 W médios), tarif
 
 | Horizonte | Transações | Gás | Estado novo |
 |---|---:|---:|---:|
-| 1 mês | 32 | 7,8 mi | 9,2 KB |
-| 12 meses | 384 | 94,0 mi | 110 KB |
-| 60 meses (5 anos) | 1.920 | 470,1 mi | 552 KB |
+| 1 mês | 32 | 7,7 mi | 9,2 KB |
+| 12 meses | 384 | 92,4 mi | 110 KB |
+| 60 meses (5 anos) | 1.920 | 462,2 mi | 552 KB |
 
-Mais a instalação, uma vez: ~485 mil de gás (`registerMeter`, `setMeterFirmware`, `setMeterCustomer`, `provisionDevice`, primeiro `reportRunningFirmware` e o excedente da 1ª leitura).
+Mais a instalação, uma vez: ~392 mil de gás (`registerMeter` com a versão informativa do firmware, `setMeterCustomer`, `provisionDevice` e o excedente da 1ª leitura).
 
 ## 2. Premissas
 
 | Premissa | Valor | Origem |
 |---|---|---|
 | Cotação | 1 ETH = R$ 12.100 | Referência do projeto (não é cotação ao vivo) |
-| Gás por transação | 244.631 / 406.923 / 88.772 | Medido no Anvil (Foundry `v1.8.5`) |
+| Gás por transação | 240.236 / 406.918 / 88.794 | Medido no Anvil (Foundry `v1.8.5`) |
 | Preço de execução na L2 | 0,01 / 0,05 / 0,2 gwei | Cenários. Fontes secundárias citam Base perto de 0,05 gwei em 2026 (ver Referências) |
 | Custo de dados no L1 | R$ 0,00001 / 0,00004 / 0,00015 por byte de calldata | Cenários derivados: ~12 gás/byte × preço do L1, com ou sem blobs, com compressão parcial. **Modelo simplificado**: cada L2 calcula isso de um jeito |
 | Validadores da chain própria | 4 (tolerância a 1 falha bizantina em QBFT, 3f+1) | Premissa de projeto |
@@ -53,23 +53,23 @@ Custo = gás de execução × preço L2 + calldata × custo de dados no L1. A di
 
 | Cenário | Preço L2 (gwei) | Dados (R$/B) | Execução | Dados L1 | **Total/mês** | % da fatura | 12 meses | 5 anos |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Otimista | 0,01 | 0,00001 | R$ 0,95 | R$ 0,10 | **R$ 1,05** | 0,6% | R$ 12,56 | R$ 62,81 |
-| Típico | 0,05 | 0,00004 | R$ 4,74 | R$ 0,40 | **R$ 5,14** | 3,1% | R$ 61,63 | R$ 308,13 |
-| Pessimista | 0,2 | 0,00015 | R$ 18,96 | R$ 1,48 | **R$ 20,44** | 12,3% | R$ 245,32 | R$ 1.226,58 |
-| *(L1, 2 gwei)* | 2 | — | — | — | *R$ 189,60* | *113,9%* | *R$ 2.275* | *R$ 11.376* |
+| Otimista | 0,01 | 0,00001 | R$ 0,93 | R$ 0,10 | **R$ 1,03** | 0,6% | R$ 12,37 | R$ 61,86 |
+| Típico | 0,05 | 0,00004 | R$ 4,66 | R$ 0,40 | **R$ 5,06** | 3,0% | R$ 60,67 | R$ 303,34 |
+| Pessimista | 0,2 | 0,00015 | R$ 18,64 | R$ 1,48 | **R$ 20,12** | 12,1% | R$ 241,49 | R$ 1.207,44 |
+| *(L1, 2 gwei)* | 2 | — | — | — | *R$ 186,41* | *112,0%* | *R$ 2.237* | *R$ 11.185* |
 
-Instalação: ~R$ 0,29 (L2 típica) contra ~R$ 11,74 (L1 a 2 gwei).
+Instalação: ~R$ 0,24 (L2 típica) contra ~R$ 9,50 (L1 a 2 gwei).
 
 ### 3.2 Sensibilidade ao intervalo de envio (total/mês)
 
 | Intervalo | Leituras/mês | Otimista | Típico | Pessimista |
 |---|---:|---:|---:|---:|
-| **24 h (padrão)** | **30** | **R$ 1,05** | **R$ 5,14** | **R$ 20,44** |
-| 6 h | 120 | R$ 4,00 | R$ 19,62 | R$ 78,10 |
-| 1 h | 720 | R$ 23,71 | R$ 116,20 | R$ 462,46 |
-| 15 min | 2.880 | R$ 94,64 | R$ 463,88 | R$ 1.846,17 |
+| **24 h (padrão)** | **30** | **R$ 1,03** | **R$ 5,06** | **R$ 20,12** |
+| 6 h | 120 | R$ 3,94 | R$ 19,30 | R$ 76,82 |
+| 1 h | 720 | R$ 23,32 | R$ 114,28 | R$ 454,80 |
+| 15 min | 2.880 | R$ 93,11 | R$ 456,22 | R$ 1.815,54 |
 
-Na L2, o envio de 24 h cabe na fatura em qualquer cenário. Uma curva de carga de 15 min só cabe no otimista, e ainda assim consome 57% da fatura. Resolução temporal e custo continuam em tensão, como no estudo anterior.
+Na L2, o envio de 24 h cabe na fatura em qualquer cenário. Uma curva de carga de 15 min só cabe no otimista, e ainda assim consome 56% da fatura. Resolução temporal e custo continuam em tensão, como no estudo anterior. Desde a `v0.24.0` o intervalo é fixo no firmware, então esta tabela vale para um firmware compilado com outro período.
 
 ### 3.3 O que a L2 muda além do custo
 
@@ -104,10 +104,10 @@ O custo é regressivo em escala, e ao contrário da L2 **não depende do número
 | Medidores | Tx/s médio | Gás/dia | Ocupação (blocos de 30 M a cada 2 s) |
 |---:|---:|---:|---:|
 | 1.000 | 0,01 | 0,24 bi | ~0% |
-| 100.000 | 1,16 | 24,5 bi | ~1,9% |
-| 1.000.000 | 11,6 | 244,6 bi | ~18,9% |
+| 100.000 | 1,16 | 24,0 bi | ~1,9% |
+| 1.000.000 | 11,6 | 240,2 bi | ~18,5% |
 
-Numa rede em que a distribuidora controla o limite de gás e o tempo de bloco, 1 milhão de medidores cabe com folga (no L1, o mesmo volume consumiria ~75% da capacidade diária, estudo anterior §10). Em picos (todos os medidores enviando na mesma hora) a ocupação instantânea é maior, e a janela rolante de 24 h dilui isso na prática.
+Numa rede em que a distribuidora controla o limite de gás e o tempo de bloco, 1 milhão de medidores cabe com folga (no L1, o mesmo volume consumiria ~74% da capacidade diária, estudo anterior §10). Em picos (todos os medidores enviando na mesma hora) a ocupação instantânea é maior, e a janela rolante de 24 h dilui isso na prática.
 
 ### 4.3 O que a chain própria muda além do custo
 
@@ -122,7 +122,7 @@ Numa rede em que a distribuidora controla o limite de gás e o tempo de bloco, 1
 
 | Critério | Anvil do protótipo | L2 pública | Chain própria | L1 (referência) |
 |---|---|---|---|---|
-| Custo/mês por família | R$ 0 + nó | R$ 1,05 a 20,44 | R$ 0,0065 a 0,60 (fixo, rateado) | R$ 189,60 (2 gwei) |
+| Custo/mês por família | R$ 0 + nó | R$ 1,03 a 20,12 | R$ 0,0065 a 0,60 (fixo, rateado) | R$ 186,41 (2 gwei) |
 | Escala com o nº de leituras | Não | Sim, linear | Não (só disco e CPU) | Sim, linear |
 | Quem pode reescrever o histórico | O operador | Ninguém sozinho | O operador (ou o consórcio) | Ninguém sozinho |
 | Dependência externa | Nenhuma | Sequenciador, L1, ponte | Operar os validadores | L1 |

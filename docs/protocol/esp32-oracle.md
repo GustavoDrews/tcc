@@ -88,11 +88,11 @@ O formato acima não mudou; mudou **quando** ele é enviado. Há três frequênc
 
 | Frequência | Configuração | Padrão | Efeito |
 |---|---|---|---|
-| Aquisição local | `measurementIntervalMs` | 10 s | Atualiza a última amostra e soma `P·Δt` ao contador em RAM. Não envia nada. |
+| Aquisição local | `measurementIntervalMs` | 5 s | Atualiza a última amostra e soma `P·Δt` ao contador em RAM. Não envia nada. |
 | Checkpoint NVS | `ENERGY_CHECKPOINT_INTERVAL_MS` | 5 min | Persiste o contador em mili-Wh. Perda máxima num reset inesperado = energia de um intervalo. |
 | Relatório ao Oracle | `REPORT_INTERVAL_MS` | 24 h | Um `POST /readings` → uma transação `recordReading` por medidor por período. |
 
-**Período.** É um período rolante em tempo de parede (NTP), não um dia de calendário: o relatório vence quando `agora − último relatório confirmado ≥ REPORT_INTERVAL_MS`. O instante do último relatório confirmado fica na NVS, então um reboot não reinicia a contagem. O primeiro relatório de um dispositivo novo sai assim que houver horário válido. Para demonstração: `-D REPORT_INTERVAL_MS=30000`.
+**Período.** É um período rolante em tempo de parede (NTP), não um dia de calendário: o relatório vence quando `agora − último relatório confirmado ≥ REPORT_INTERVAL_MS`. O instante do último relatório confirmado fica na NVS, então um reboot não reinicia a contagem. O primeiro relatório de um dispositivo novo sai assim que houver horário válido. O período é fixo no firmware (não há ajuste remoto). Para demonstração: `-D REPORT_INTERVAL_MS=30000`.
 
 **Exceção crítica (tamper).** Na primeira detecção local, o firmware grava `tamperPending=true` na NVS **antes** de qualquer tentativa de rede e envia na hora uma leitura extra com `tamperDetected=true`, sem esperar o período e sem alterar a cadência normal. A pendência só é apagada quando o Oracle confirma (2xx); timeout, erro de rede, 5xx, resposta ilegível, 4xx ou reboot mantêm a pendência e ela é reenviada. Depois de confirmada (`tamperConfirm=true` na NVS), toda leitura seguinte sai com `tamperDetected=true`, mesmo que o simulador local volte a `false` — o contrato nunca aceita `false` depois de `true`. Novas transições locais não geram outra leitura extra.
 
@@ -106,7 +106,7 @@ Persistência do firmware (namespace NVS `energy`): `sequence`, `energyMilliWh`,
 | `200` | Esta mesma leitura (medidor, `sequence` e `dataHash` idênticos) já é a última confirmada on-chain (`status: "already-recorded"`, `transactionHash: null`). | Confirmado. |
 | `502` / `504` | Resultado desconhecido: RPC indisponível ou confirmação sem resposta no prazo (`ORACLE_TRANSACTION_TIMEOUT_MS`). A transação pode ainda ser minerada. | Reenvia **o mesmo payload** (mesma `sequence`) a cada `measurementIntervalMs`. |
 | `409` | Conflito: `sequence` já usada por **outra** leitura, `sequence` atrás do estado confirmado, timestamp não crescente ou contador decrescente. | Descarta este payload; após 5 min monta outro (nova `sequence`, dados atuais). |
-| `422` | Rejeição definitiva: identidade, assinatura, medidor inativo ou revert do contrato (`FirmwareNotAuthorized`, `TamperAlreadyDetected`, …). | Igual ao `409`. |
+| `422` | Rejeição definitiva: identidade, assinatura, medidor inativo ou revert do contrato (`TamperAlreadyDetected`, `EnergyCounterDecreased`, …). | Igual ao `409`. |
 
 Um `409` nunca é tratado como sucesso. O Oracle só responde `200` depois de reler o estado on-chain e conferir o `dataHash`. Um timeout de confirmação também não é tratado como falha: o reenvio do mesmo payload é reconciliado contra o contrato (e, enquanto a transação ainda está no mempool do mesmo processo, o Oracle aguarda a mesma transação em vez de transmitir outra).
 
@@ -171,40 +171,19 @@ Esse hash não inclui assinatura e não substitui digest SHA-256 assinado.
 
 No contrato, `recordReading` também exige `energyWh >= meter.lastEnergyWh` (`EnergyCounterDecreased`) e emite, além de `ReadingRecorded`, o evento `EnergySummaryRecorded(meterId, sequence, previousEnergyWh, energyWh, consumptionWh, tamperDetected)`. O valor anterior vem do estado on-chain (`Meter.lastEnergyWh`, `0` para o primeiro registro), nunca do dispositivo. O evento é emitido em toda leitura aceita — periódica ou de tamper —, por isso não se chama "diário".
 
-## Configuração remota (`POST /device-config`)
+## Consulta do latch de tamper (`POST /device-config`)
 
-Mesmo listener mTLS de `/readings` (`:3001`). A identidade vem **só** do certificado (URI SAN → `meterForDeviceId`); o corpo carrega apenas o que o dispositivo declara sobre si:
+Mesmo listener mTLS de `/readings` (`:3001`). A identidade vem **só** do certificado (URI SAN → `meterForDeviceId`). O firmware envia o corpo `{}`; o Oracle **descarta o corpo** (firmwares anteriores, com OTA, ainda enviam `runningFirmwareVersion` e `runningFirmwareSha256`, e continuam aceitos). Medidor não registrado ou não provisionado: `422`.
 
-```json
-{ "runningFirmwareVersion": 10100, "runningFirmwareSha256": "195e2fd5…e17d" }
-```
-
-`runningFirmwareVersion` é `major*10000 + minor*100 + patch` de `FIRMWARE_VERSION` (inteiro positivo; senão `422`).
-
-`runningFirmwareSha256` é o SHA-256 da imagem em execução, lido da flash pelo próprio firmware: 64 hex, sem `0x`, maiúsculas aceitas e normalizadas. É opcional; quando ausente, vai on-chain como `bytes32(0)` ("não informado"), e formato inválido dá `422`.
-
-Medidor não registrado ou não provisionado: `422`.
-
-O Oracle, com o lock do dispositivo:
-
-1. responde `200` com a configuração lida do contrato (sem esperar transação: o timeout HTTP do ESP32 é curto e é esse `200` que confirma uma imagem nova);
-2. depois, se a versão ou o hash diferem de `runningFirmwareVersion`/`runningFirmwareHash(meterId)` on-chain, envia `reportRunningFirmware(meterId, versão, hash)` (best effort: falha ou versão não registrada só gera log; o dispositivo repete na próxima consulta). Se o hash divergir do registrado para a versão, o contrato passa a recusar as leituras do medidor (`RunningFirmwareMismatch`, HTTP `422` em `/readings`) até um relato que confira.
-
-Resposta:
+O Oracle só **lê** o contrato (`getMeter`) e responde `200` imediatamente; não envia transação:
 
 ```json
-{
-  "success": true,
-  "meterId": "1",
-  "targetFirmware": { "version": 10100, "sha256": "<64 hex, sem 0x>", "securityVersion": 1 },
-  "reportIntervalSeconds": 0,
-  "tamperDetected": false
-}
+{ "success": true, "meterId": "1", "tamperDetected": false }
 ```
 
-`targetFirmware` é `null` se o medidor não tem versão atribuída ou se ela está revogada. `reportIntervalSeconds = 0` mantém o `REPORT_INTERVAL_MS` do build. O ESP32 consulta 30 s após o boot e a cada 5 min. Um `200` confirma uma imagem recém-instalada (cancela o rollback); fora dos limites do contrato (60 s a 7 dias) o intervalo é ignorado. Instala `targetFirmware` só se ela for diferente da atual e `securityVersion` ≥ piso local, e só finaliza se o SHA-256 do binário baixado do OTA for igual a `sha256`. Detalhes: [`docs/ota-remoto.md`](../ota-remoto.md).
+`tamperDetected` é o latch on-chain do medidor. Se o firmware tem um tamper já confirmado (`tamperConfirm` na NVS) e recebe `false`, a distribuidora regularizou o medidor (`clearTamper`): ele zera `tamperConfirm` e volta a reportar o estado do sensor local. Uma notificação ainda pendente (`tamperPending`) nunca é apagada, e um campo ausente mantém o latch local. O ESP32 consulta 30 s após o boot e a cada 5 min.
 
-`tamperDetected` é o latch on-chain do medidor. Se o firmware tem um tamper já confirmado (`tamperConfirm` na NVS) e recebe `false`, a distribuidora regularizou o medidor (`clearTamper`): ele zera `tamperConfirm` e volta a reportar o estado do sensor local. Uma notificação ainda pendente (`tamperPending`) nunca é apagada, e um campo ausente (Oracle antigo) mantém o latch local.
+A rota mantém o nome `/device-config` para que o firmware já gravado (1.4.0) continue funcionando; ela não entrega versão de firmware, hash nem intervalo de envio (o intervalo é fixo no firmware).
 
 ## Regras
 

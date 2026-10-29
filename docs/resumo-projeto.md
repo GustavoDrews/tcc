@@ -1,6 +1,6 @@
 # Resumo do projeto — Medição de energia com ESP32, Oracle e blockchain
 
-> Material de estudo. Resume o que está implementado no repositório (`v0.20.0`; mudanças de contrato até a `v0.23.0` em [`contrato-inteligente.md`](contrato-inteligente.md)) e aponta o que ainda é etapa futura. Detalhes completos: [`README.md`](../README.md), [`firmware/esp32/README.md`](../firmware/esp32/README.md), [`services/ota/README.md`](../services/ota/README.md), [protocolo ESP32–Oracle](protocol/esp32-oracle.md) e [leitura consolidada periódica](leitura-consolidada.md).
+> Material de estudo. Resume o que está implementado no repositório (`v0.24.0`, depois da remoção da atualização remota de firmware; regras do contrato em [`contrato-inteligente.md`](contrato-inteligente.md)) e aponta o que ainda é etapa futura. Detalhes completos: [`README.md`](../README.md), [`firmware/esp32/README.md`](../firmware/esp32/README.md), [protocolo ESP32–Oracle](protocol/esp32-oracle.md) e [leitura consolidada periódica](leitura-consolidada.md).
 
 ## 1. A ideia em uma frase
 
@@ -9,8 +9,7 @@ Um medidor baseado em ESP32 mede (ou simula) o consumo de energia, **assina** ca
 ```text
 ESP32 ──(HTTPS + mTLS, leitura assinada)──▶ Oracle ──(transação)──▶ EnergyRegistry (Anvil)
   │                                                                    ▲
-  ├──(HTTPS + mTLS, configuração remota)──▶ Oracle                     │
-  └──(HTTPS, binário por versão)──▶ OTA        Client / Distributor ──┘ (JSON-RPC via RPC Gateway)
+  └──(HTTPS + mTLS, latch de tamper)──▶ Oracle     Client / Distributor ──┘ (JSON-RPC via RPC Gateway)
 ```
 
 O que a blockchain garante: as leituras gravadas não são alteradas e as regras (sequência, timestamp, tamper, autorização) são aplicadas por código público. O que ela **não** garante: que o sensor está bem instalado, calibrado ou que o dispositivo não foi adulterado fisicamente.
@@ -19,14 +18,13 @@ O que a blockchain garante: as leituras gravadas não são alteradas e as regras
 
 | Componente | Onde | Papel |
 |---|---|---|
-| **Firmware ESP32** | `firmware/esp32/` | Mede tensão e corrente, calcula potência/energia, monta a leitura, assina com Ed25519 e envia ao Oracle por mTLS. Também faz enrollment e atualização OTA. |
+| **Firmware ESP32** | `firmware/esp32/` | Mede tensão e corrente, calcula potência/energia, monta a leitura, assina com Ed25519 e envia ao Oracle por mTLS. Também faz enrollment e consulta ao Oracle o latch de tamper. Não se atualiza pela rede. |
 | **Oracle** | `services/oracle/` | "Porteiro" entre o mundo físico e a blockchain. Recebe leituras (porta `3001`, mTLS obrigatório) e pedidos de enrollment (porta `3002`). Confere certificado, identidade on-chain, assinatura e dados; depois envia a transação `recordReading` (uma por resumo periódico) e reconcilia reenvios com o estado on-chain. Não guarda cadastro próprio de dispositivos: lê tudo do contrato a cada requisição. |
-| **`EnergyRegistry`** | `contracts/src/EnergyRegistry.sol` | **Fonte da verdade.** Guarda medidores, chave pública de cada dispositivo, Oracles autorizados, firmware autorizado, leituras, estado de tamper, tarifa, faturas e pagamentos em ETH. É a autoridade final: mesmo que o Oracle erre, o contrato rejeita o que viola as regras. |
+| **`EnergyRegistry`** | `contracts/src/EnergyRegistry.sol` | **Fonte da verdade.** Guarda medidores, chave pública de cada dispositivo, Oracles autorizados, a versão informativa do firmware, leituras, estado de tamper, tarifa, faturas e pagamentos em ETH. É a autoridade final: mesmo que o Oracle erre, o contrato rejeita o que viola as regras. |
 | **Anvil** | Docker | Nó EVM local (chain ID `31337`) do Foundry. Não é uma blockchain pública; serve para desenvolvimento e demonstração. |
 | **Client** | `apps/client/` | dApp React do consumidor: vê medidores, leituras, consumo e faturas, paga com a carteira (MetaMask) e emite segunda via com QR code ou recibo. |
-| **Distributor** | `apps/distributor/` | dApp React da distribuidora (dona do contrato): cadastra medidores, associa clientes, define tarifa, gerencia firmware e emite faturas. |
+| **Distributor** | `apps/distributor/` | dApp React da distribuidora (dona do contrato): cadastra medidores, associa clientes, define tarifa e emite faturas. |
 | **RPC Gateway** | `docker/rpc-gateway/` | Proxy entre navegadores e o Anvil na VPS. Só repassa métodos JSON-RPC de uma *allowlist*, limita tamanho/batch e aplica CORS; bloqueia métodos administrativos do nó. |
-| **OTA** | `services/ota/` | Servidor HTTPS em Python que distribui os binários de firmware por versão. Não decide nada: qual versão instalar e o SHA-256 esperado vêm do contrato, via Oracle. |
 | **Pacotes compartilhados** | `packages/{abi,config,types,ui}` | ABI do contrato, configuração de rede e tipos TypeScript usados por Oracle e dApps (`@tcc/abi`, `@tcc/config`, `@tcc/types`); `@tcc/ui` é o design system dos dApps. |
 | **Infra / CI** | `compose*.yaml`, `docker/`, `.github/workflows/` | Docker Compose para o ambiente local e VPS; Cloudflare Tunnel publica Client, Distributor e RPC; GitHub Actions roda CI e faz deploy na VPS após push em `main`. |
 
@@ -94,7 +92,7 @@ Cada leitura é um `POST https://<oracle>:3001/readings` com JSON:
 
 Por que **inteiros em mili-unidades**? Solidity não tem ponto flutuante, e firmware, Oracle e contrato precisam gerar exatamente os mesmos bytes para que hash e assinatura batam. `1000` em `powerFactor` = FP 1,0.
 
-Não são enviados: potência aparente, valores brutos do ADC e a versão do firmware.
+Não são enviados: potência aparente, valores brutos do ADC e a versão do firmware (que fica no cadastro do medidor, só como informação).
 
 **Tamper.** Ainda não há sensor físico de lacre. O estado vem de um simulador (`t` no Serial alterna, `r` mostra). Mesmo assim, o campo entra na mensagem assinada; no contrato ele é *latched*: depois de um `true`, uma leitura com `false` é rejeitada. Na primeira detecção, o firmware grava a pendência na NVS e envia na hora uma leitura extra, sem esperar o período; a pendência só some quando o Oracle confirma, e depois disso toda leitura sai com `tamperDetected=true`, mesmo após reboot.
 
@@ -117,7 +115,7 @@ Não são enviados: potência aparente, valores brutos do ADC e a versão do fir
 1. ESP32 mede a cada 5 s e acumula energia; quando o período vence (ou há tamper) → reserva `sequence` → monta texto canônico → SHA-256 → assina com Ed25519 → envia por mTLS.
 2. Oracle extrai o `deviceId` do certificado, busca a identidade no contrato, confere se bate com o JSON, valida os campos e verifica a assinatura com a chave pública on-chain.
 3. Oracle calcula o `dataHash` e envia `recordReading`.
-4. O contrato exige: Oracle autorizado, medidor ativo, **firmware autorizado**, `sequence` e `timestamp` estritamente crescentes (timestamp no máximo 5 min no futuro), `powerFactor ≤ 1000`, tamper não "desfeito", `energyWh` não menor que o último confirmado (`Meter.lastEnergyWh`) e `dataHash` correto. Então grava e emite `ReadingRecorded` e `EnergySummaryRecorded` (contador anterior, atual e consumo do período).
+4. O contrato exige: Oracle autorizado, medidor ativo, `sequence` e `timestamp` estritamente crescentes (timestamp no máximo 5 min no futuro), `powerFactor ≤ 1000`, tamper não "desfeito", `energyWh` não menor que o último confirmado (`Meter.lastEnergyWh`) e `dataHash` correto. Então grava e emite `ReadingRecorded` e `EnergySummaryRecorded` (contador anterior, atual e consumo do período).
 
 **Enrollment (cadastro do dispositivo):** a distribuidora registra o medidor; o operador gera um token de uso único (256 bits, expira em 15 min) e o envia pela serial (`e:<token>`). A ESP32 manda à porta `3002` o token, a chave pública Ed25519, uma prova de posse e um CSR TLS. O Oracle grava a chave no contrato (`provisionDevice`, só uma vez). O administrador assina o CSR e o certificado volta à ESP32 pela serial (`c:<base64>`). Só então as leituras são liberadas.
 
@@ -139,27 +137,13 @@ Ambos são recursos de hardware da ESP32 para proteger o **próprio dispositivo*
 
 Secure Boot e Flash Encryption se complementam: um garante que só código confiável roda, o outro que os segredos não podem ser lidos da memória.
 
-## 7. Papel do OTA
+## 7. Atualização de firmware (fora do escopo)
 
-**OTA (*Over-The-Air*)** é a atualização de firmware pela rede, sem cabo USB.
+Este protótipo **não** atualiza o firmware pela rede. Por orientação do orientador (2026-10-28), cada ESP32 sai com um firmware gravado e certificado (Inmetro) antes da instalação. A versão gravada é registrada, só como informação, no cadastro do medidor (`registerMeter`) e pode ser corrigida pela distribuidora; o contrato não a usa para aceitar ou recusar leituras, e o intervalo de envio (24 h) é fixo no firmware.
 
-A distribuidora propõe a atualização pelo dApp, o cliente decide com a própria carteira, o contrato guarda a decisão e o ESP32 obedece ao valor vigente:
+Uma versão anterior do projeto (`v0.20.0` a `v0.23.0`) tinha OTA controlado on-chain: catálogo de firmware com SHA-256, proposta da distribuidora, aprovação do cliente, rollback do bootloader e piso anti-rollback. Isso foi removido; o histórico está no Git.
 
-1. O operador compila a versão nova (`FIRMWARE_VERSION`) e publica o binário no OTA (`publish-firmware.py`), que imprime o SHA-256.
-2. No dApp Distributor (página **Firmware**), a distribuidora registra a versão com esse SHA-256, um nível de segurança e as notas da versão (`registerFirmware`), libera (`authorizeFirmware`) e a **propõe** ao medidor (`proposeMeterFirmware`). Na mesma tela pode propor um novo **intervalo de envio**. Medidor ainda sem cliente recebe a versão diretamente.
-3. **O cliente decide** no dApp Client (página **Atualizações**), com a própria carteira: aprova ou recusa. Só uma atualização de **segurança** (nível maior) não pode ser recusada, e mesmo ela só pode ser aplicada após **7 dias de aviso** público, por qualquer conta. O contrato impõe essas regras.
-4. A cada 5 min (ou com `o` na serial) o ESP32 consulta o Oracle por mTLS (`POST /device-config`), informando a versão que está rodando. O Oracle registra essa versão on-chain quando ela muda (`reportRunningFirmware`) e devolve a versão alvo, o hash e o intervalo lidos do contrato.
-5. Se a versão vigente for diferente da que ele executa, o ESP32 baixa `/firmware/<versão>.bin` do OTA, calcula o SHA-256 durante a gravação e só finaliza (`Update.end`) se ele for **igual ao hash registrado no contrato**. Qualquer erro aborta, e a medição continua na versão antiga.
-6. **Rollback automático:** a imagem nova começa "pendente de verificação"; só é confirmada depois de falar com o Oracle. Se travar ou não conseguir em 10 min, o bootloader volta para a anterior.
-7. **Anti-rollback:** o contrato não aceita atribuir versão com nível de segurança menor, e o ESP32 guarda um piso na NVS e recusa versões abaixo dele. Voltar para uma versão anterior com o **mesmo** nível é permitido (é o rollback comandado).
-
-A versão on-chain é um número: `1.1.0` → `10100` (`major*10000 + minor*100 + patch`). Detalhes e roteiro de demonstração: [OTA remoto](ota-remoto.md).
-
-**Limites atuais:**
-
-- O binário não é assinado e o Secure Boot não está ativo. O hash chega ao ESP32 através do Oracle; um Oracle comprometido poderia indicar outro hash.
-- A versão em execução é **autodeclarada** pelo dispositivo autenticado, e não uma atestação de hardware.
-- O piso anti-rollback fica na NVS (apagável com acesso físico), não em eFuse.
+**Consequência para a segurança:** sem OTA, a integridade do software depende da certificação e da gravação física do dispositivo. Nada on-chain verifica o que o ESP32 executa. O Secure Boot (seção 6) reforçaria essa garantia e continua como etapa futura.
 
 ## 8. RPC Gateway
 
@@ -190,6 +174,6 @@ Com uma leitura por período, cada entrada do histórico on-chain é um snapshot
 | Replay básico (`sequence` persistente e crescente) | Extração física das chaves (NVS não é *secure element*) |
 | Vínculo on-chain `deviceId` ↔ `meterId` ↔ chave pública | **Secure Boot** (preparado, não ativo) |
 | Enrollment com token temporário e prova de posse | **Flash Encryption** |
-| Regras de leitura e tamper *latched* aplicadas pelo contrato | OTA com binário assinado, anti-rollback em eFuse e atestação da versão em execução (hoje: hash on-chain via Oracle, piso na NVS e versão autodeclarada) |
+| Regras de leitura e tamper *latched* aplicadas pelo contrato | Integridade do firmware instalado e atestação da versão (sem OTA: depende da certificação e da gravação física; a versão no cadastro é só informativa) |
 | Contador cumulativo persistido (NVS) e não decrescente (firmware e contrato) | Perda de até 5 min de energia num reset inesperado (checkpoint) |
 | Reenvio idempotente: timeout não gera transação duplicada | Partição NVS dedicada para o contador |

@@ -5,11 +5,11 @@ Padrões e procedimentos para alterar este repositório sem quebrar as integraç
 ## Princípios
 
 - **O contrato é a autoridade final.** Oracle e UI validam, mas não substituem as regras on-chain.
-- **Camadas separadas.** Firmware mede e assina; Oracle valida e publica; contrato registra e impõe regras; OTA distribui. Nenhum componente assume o papel de outro.
-- **Consentimento do cliente.** Com cliente associado, firmware e período de envio só mudam por proposta aprovada pela carteira do cliente (exceção: atualização de segurança após 7 dias de aviso).
+- **Camadas separadas.** Firmware mede e assina; Oracle valida e publica; contrato registra e impõe regras. Nenhum componente assume o papel de outro.
+- **Troca de titular com aviso público.** Com cliente associado, trocar a carteira exige proposta da distribuidora e aviso de 7 dias (ou o aceite do cliente atual). O intervalo de envio é fixo no firmware.
 - **Sem ponto flutuante em valores on-chain.** Inteiros em mili-unidades (mV, mA, mW, Wh; `powerFactor` × 1000); em TypeScript, `bigint`, nunca `number`.
 - **Legibilidade antes de otimização.** Contrato com NatSpec, sem `assembly` nem bit-shifting; validação só com Foundry, com teste positivo e negativo para cada regra.
-- **Escopo enxuto.** Sem token, NFT ou funcionalidade alheia ao TCC; nada de binário de firmware on-chain; histórico relevante não é apagado; mudanças importantes emitem eventos.
+- **Escopo enxuto.** Sem token, NFT ou funcionalidade alheia ao TCC; nada de firmware (binário, hash ou catálogo) on-chain; histórico relevante não é apagado; mudanças importantes emitem eventos.
 - **Honestidade acadêmica.** Limitações ficam explícitas; roadmap não é apresentado como implementado; resultados só com evidência e método.
 
 ## Idioma e estilo
@@ -29,7 +29,6 @@ Padrões e procedimentos para alterar este repositório sem quebrar as integraç
 | `services/oracle/` | `npm run typecheck && npm run build` | `npm test`; integração: `ORACLE_RPC_URL=http://127.0.0.1:18545 npm run test:integration` |
 | `apps/client/`, `apps/distributor/` | `npm run build` | `npm test`; integração com Anvil + Deploy + Seed (ver README §13) |
 | `docker/rpc-gateway/` | — | `npm test` |
-| `services/ota/` | — | `python3 test_server.py` |
 | `firmware/esp32/` | `pio run -e esp32dev` | `pio test -e native` |
 | Compose | `docker compose -f compose.yaml config -q` | — |
 
@@ -58,13 +57,13 @@ Padrões e procedimentos para alterar este repositório sem quebrar as integraç
 - Duas chaves distintas: Ed25519 (conteúdo e enrollment) e P-256 (mTLS). Nunca misture, imprima, transmita ou regenere chaves privadas.
 - A identidade precisa coincidir em três lugares: URI SAN `urn:tcc:device:<deviceId>`, `deviceId`/`meterId` do JSON e o mapeamento on-chain.
 - O listener de leituras nunca cai para TLS unilateral; nunca use `WiFiClientSecure::setInsecure()`.
-- Nunca commite `.env`, `.docker/vps.env`, certificados ou chaves, dados de token/CSR, nem `src/secrets.h`, `src/tls_ca.h` e `src/tls_ota_ca.h` do firmware.
+- Nunca commite `.env`, `.docker/vps.env`, certificados ou chaves, dados de token/CSR, nem `src/secrets.h` e `src/tls_ca.h` do firmware.
 
-### Firmware e OTA
+### Firmware
 
 - Modos são gates deliberados: `SENSOR_TEST` nunca assina/envia; `REAL` só envia com `calibrationValid = true`. Mantenha valores ADC brutos separados dos campos calibrados.
-- Não renomeie namespaces/chaves NVS (`identity`, `tlsidentity`, `energy`, `ota`): dispositivos gravados perderiam chaves e contadores.
-- Versão on-chain = `major*10000 + minor*100 + patch` em firmware, `publish-firmware.py` e dApp.
+- Não renomeie namespaces/chaves NVS (`identity`, `tlsidentity`, `energy`): dispositivos gravados perderiam chaves e contadores. O namespace `ota` de dispositivos antigos fica órfão e sem efeito.
+- Não há OTA: o firmware é gravado por USB e a versão (`FIRMWARE_VERSION`) é só informativa. Versão no contrato = `major*10000 + minor*100 + patch` (o dApp Distributor converte o texto `1.2.3`).
 - Não altere `platformio.ini`, partições, `sdkconfig.defaults` ou o env `esp32dev_secureboot` sem validação em bancada; o bootloader do Secure Boot grava eFuses (irreversível).
 
 ### Infraestrutura

@@ -20,25 +20,23 @@ Execute comandos no diretório de cada componente, salvo indicação contrária:
 | Integração Oracle | `cd contracts && forge build`, depois iniciar Anvil efêmero (ex.: `anvil --port 18545`) | `cd services/oracle && ORACLE_RPC_URL=http://127.0.0.1:18545 npm run test:integration` | `... npm run test:integration -- -t "publishes normal reading"` |
 | Firmware ESP32 | `cd firmware/esp32 && pio run -e esp32dev` | `cd firmware/esp32 && pio test -e native` | `cd firmware/esp32 && pio test -e native -f test_sensor_math` |
 | Build Secure Boot | `cd firmware/esp32 && pio run -e esp32dev_secureboot` | — | — |
-| Serviço OTA | — | `cd services/ota && python3 test_server.py` | `cd services/ota && python3 -m unittest test_server.OtaServerTest.test_download_by_version` |
 
 Testes de integração do Oracle exigem um Anvil efêmero (`ORACLE_RPC_URL`); eles fazem deploy, avançam o relógio e desligam o automine, então nunca use o Anvil da stack local. Após alterar interface do contrato, regenere ABI versionada: `npm run generate --prefix packages/abi`.
 
 ## Arquitetura
 
-`EnergyRegistry.sol` é autoridade de estado: identidade de medidor/dispositivo, chave pública Ed25519, autorização de Oracle, autorização de firmware, sequence/timestamp monotônicos, estado de tamper e leituras registradas. Oracle não mantém registry de dispositivos; lê estado do contrato em cada enrollment e leitura. `packages/abi/EnergyRegistry.json` é gerado a partir desse contrato e consumido pelo Oracle via `@tcc/abi`; `packages/types` espelha tipos TypeScript voltados ao contrato.
+`EnergyRegistry.sol` é autoridade de estado: identidade de medidor/dispositivo, chave pública Ed25519, autorização de Oracle, versão informativa do firmware, sequence/timestamp monotônicos, estado de tamper e leituras registradas. Oracle não mantém registry de dispositivos; lê estado do contrato em cada enrollment e leitura. `packages/abi/EnergyRegistry.json` é gerado a partir desse contrato e consumido pelo Oracle via `@tcc/abi`; `packages/types` espelha tipos TypeScript voltados ao contrato.
 
 ESP32 cria medições, persiste sequence, canonicaliza e assina cada leitura com Ed25519, depois envia para Oracle. Oracle expõe dois listeners HTTPS distintos: `POST /readings`, apenas mTLS, e `POST /enrollment`, bootstrap autenticado pelo servidor. Antes de submeter transação via viem, valida identidade no URI SAN do certificado cliente, identidade do payload, assinatura Ed25519 e estado on-chain. Enrollment provisiona chave Ed25519 on-chain; depois, assinador offline da Client CA emite certificado TLS para chave P-256 separada.
 
-OTA é controlado on-chain: a distribuidora define versão alvo, SHA-256 e intervalo de envio no contrato pelo dApp; o ESP32 consulta `POST /device-config` no Oracle (mTLS), baixa `/firmware/<versão>.bin` de `services/ota` e só instala se o SHA-256 coincidir com o hash on-chain. O contrato não armazena binário. Ver `docs/ota-remoto.md`.
+Não há atualização remota de firmware: cada ESP32 sai com o firmware gravado e certificado, e a versão fica como campo informativo no cadastro do medidor (`registerMeter`). O intervalo de envio é fixo no firmware. O ESP32 consulta `POST /device-config` no Oracle (mTLS) só para saber se a distribuidora liberou o latch de tamper.
 
 ### Pontos de integração
 
-- Contrato: `contracts/src/EnergyRegistry.sol` aplica autorização, identidade, firmware e invariantes finais de cada leitura; `contracts/test/EnergyRegistry.t.sol` define comportamento esperado.
+- Contrato: `contracts/src/EnergyRegistry.sol` aplica autorização, identidade e invariantes finais de cada leitura; `contracts/test/EnergyRegistry.t.sol` define comportamento esperado.
 - Oracle: `services/oracle/src/server.ts` separa bootstrap HTTPS de leituras mTLS e serializa operações por dispositivo; `validation.ts`, `authentication.ts`, `enrollment*.ts` e `blockchain.ts` validam dados, identidades e chamadas on-chain.
 - Protocolo: `firmware/esp32/src/protocol.cpp` e `services/oracle/src/canonical.ts` são implementações pareadas da representação canônica. `contracts/src/EnergyRegistry.sol` é fonte para o hash ABI usado em `recordReading`.
-- Firmware: `main.cpp` orquestra ciclo de medição; `identity.*` e `tls_identity.*` persistem identidades distintas; `sequence_store.*`, `transport.*`, `enrollment_protocol.*` e `ota.*` preservam os gates de envio, enrollment e atualização.
-- OTA: `services/ota/server.py` serve somente `/firmware/<versão>.bin`; `services/ota/scripts/publish-firmware.py` copia o build ESP32 e imprime versão on-chain e SHA-256. A versão em execução chega ao contrato via Oracle (`reportRunningFirmware`).
+- Firmware: `main.cpp` orquestra ciclo de medição; `identity.*` e `tls_identity.*` persistem identidades distintas; `sequence_store.*`, `transport.*` e `enrollment_protocol.*` preservam os gates de envio e enrollment.
 
 ## Invariantes entre componentes
 

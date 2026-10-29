@@ -1,6 +1,6 @@
 # Estudo de caso: um mês de operação para três perfis de consumo
 
-Estudo feito em 2026-10-23 sobre o código da `main` depois da `v0.23.0` (com o cancelamento de cobrança). Ele responde, para três famílias com consumo baixo, moderado e alto:
+Estudo feito em 2026-10-23 sobre o código da `main` depois da `v0.23.0` e **refeito em 2026-10-28 para a `v0.24.0`**, sem a atualização remota de firmware (OTA): o gás foi remedido com o contrato novo (leitura 1,8% mais barata, implantação 29% menor) e a consulta de configuração do medidor deixou de usar a blockchain para firmware. Ele responde, para três famílias com consumo baixo, moderado e alto:
 
 - **quando** cada coisa acontece ao longo de um mês (medição, envio, transação, cobrança, pagamento);
 - **quantas vezes** o medidor se comunica e quantas transações vão para a blockchain;
@@ -11,12 +11,12 @@ Os valores de gás foram **medidos** no `EnergyRegistry` real. Os custos em reai
 
 ## Resumo
 
-1. **O número de transações não depende do consumo.** Com o envio padrão de 24 h, cada medidor gera **30 transações `recordReading` por mês**, mais **1 `createBill`** e **1 `payBill`**, nas três famílias. O gás de cada leitura foi o mesmo nas três (244.631 ± 12 gás): o valor de `energyWh` só muda poucos bytes do calldata.
-2. **O custo de rede é fixo por medidor: ~7,83 milhões de gás por mês.** Desse total, 93,7% são as 30 leituras, 5,2% a cobrança e 1,1% o pagamento. A distribuidora (Oracle e owner) paga 98,9% do gás e o cliente só o `payBill`.
-3. **Por ser fixo, o custo é regressivo.** A 0,5 gwei (Ethereum L1 em dia calmo), a taxa de rede seria R$ 47,40 por mês: **57% da fatura** da família de baixo consumo (R$ 83,25), 28% da moderada e 10% da alta. A 2 gwei, passa da fatura das famílias baixa e moderada.
-4. **Ethereum L1 é inviável para este desenho.** Uma rede com gás perto de 0,01 gwei, ordem de grandeza de uma L2, ou uma rede permissionada como o Anvil do protótipo, deixa o custo em ~R$ 0,95 por medidor por mês (1,1% a 0,2% da fatura). O roadmap do TCC já usa uma rede controlada pelo operador.
-5. **Quase toda a comunicação do medidor é a consulta de configuração, não a leitura.** São 8.640 `POST /device-config` por mês (a cada 5 min) contra 30 `POST /readings`. Isso dá 99,7% das requisições HTTPS, a maior parte do tráfego estimado (~30 MB/mês) e ~52 mil consultas RPC do Oracle por medidor.
-6. **O intervalo de envio é o principal parâmetro de custo.** O custo cresce linearmente com o número de leituras: 1 h custaria 22,5 vezes o padrão de 24 h, e 1 min, 1.349 vezes.
+1. **O número de transações não depende do consumo.** Com o envio padrão de 24 h, cada medidor gera **30 transações `recordReading` por mês**, mais **1 `createBill`** e **1 `payBill`**, nas três famílias. O gás de cada leitura foi praticamente o mesmo nas três (240.212 a 240.236 gás): o valor de `energyWh` só muda poucos bytes do calldata.
+2. **O custo de rede é fixo por medidor: ~7,70 milhões de gás por mês.** Desse total, 93,6% são as 30 leituras, 5,3% a cobrança e 1,2% o pagamento. A distribuidora (Oracle e owner) paga 98,8% do gás e o cliente só o `payBill`.
+3. **Por ser fixo, o custo é regressivo.** A 0,5 gwei (Ethereum L1 em dia calmo), a taxa de rede seria R$ 46,60 por mês: **56% da fatura** da família de baixo consumo (R$ 83,25), 28% da moderada e 10% da alta. A 2 gwei, passa da fatura das famílias baixa e moderada.
+4. **Ethereum L1 é inviável para este desenho.** Uma rede com gás perto de 0,01 gwei, ordem de grandeza de uma L2, ou uma rede permissionada como o Anvil do protótipo, deixa o custo em ~R$ 0,93 por medidor por mês (1,1% a 0,2% da fatura). O roadmap do TCC já usa uma rede controlada pelo operador.
+5. **Quase toda a comunicação do medidor é a consulta do latch de tamper, não a leitura.** São 8.640 `POST /device-config` por mês (a cada 5 min) contra 30 `POST /readings`. Isso dá 99,7% das requisições HTTPS e a maior parte do tráfego estimado (~30 MB/mês). Sem o OTA, cada consulta custa 2 consultas RPC de leitura ao Oracle (antes eram ~6), ou ~17,6 mil por medidor por mês.
+6. **O intervalo de envio é o principal parâmetro de custo.** O custo cresce linearmente com o número de leituras: 1 h custaria 22,5 vezes o padrão de 24 h, e 1 min, 1.347 vezes.
 
 ## 1. Perfis das famílias
 
@@ -46,8 +46,8 @@ A fatura do protótipo é só `consumo × tarifa única`. Ela não modela custo 
 
 O script [`estudo-familias/simular-mes.cjs`](estudo-familias/simular-mes.cjs) faz o seguinte:
 - implanta o `EnergyRegistry` compilado em `contracts/out` num Anvil efêmero;
-- cadastra três medidores (um por família) com firmware, cliente e tarifa;
-- provisiona a chave do dispositivo e registra a versão em execução;
+- cadastra três medidores (um por família) com a versão informativa do firmware, cliente e tarifa;
+- provisiona a chave do dispositivo;
 - envia as leituras consolidadas diárias de **dois meses** pelo mesmo `recordReading` que o Oracle usa;
 - cria e paga as cobranças;
 - no primeiro mês da família moderada, cancela a cobrança e refatura o período.
@@ -67,7 +67,7 @@ RPC_URL=http://127.0.0.1:18549 node docs/estudo-familias/simular-mes.cjs docs/es
 ### 2.2 Cadência e comunicação
 
 A cadência e a comunicação vieram do código, não de medição no ESP32:
-- `firmware/esp32/src/config.h`: medição a cada 5 s (firmware `1.4.0`), checkpoint na NVS a cada 5 min, envio a cada 24 h e consulta de configuração a cada 5 min;
+- `firmware/esp32/src/config.h`: medição a cada 5 s (firmware `1.4.0`), checkpoint na NVS a cada 5 min, envio a cada 24 h e consulta do latch de tamper a cada 5 min;
 - `firmware/esp32/src/transport.cpp`: cada requisição abre uma conexão nova (`Connection: close`);
 - `services/oracle/src/server.ts` e `blockchain.ts`: as consultas RPC feitas por requisição.
 
@@ -90,7 +90,7 @@ O período de envio é **rolante**: a leitura sai 24 h depois da última confirm
 |---|---|---|---|---|
 | A cada 5 s | ESP32 | Mede V, I, P e FP (4.000 amostras/canal) e soma `P·Δt` ao contador em RAM | — | — |
 | A cada 5 min | ESP32 | Grava o contador na NVS (limita a perda num reset) | — | — |
-| 30 s após o boot e a cada 5 min | ESP32 → Oracle | `POST /device-config`: lê a versão alvo, o SHA-256 e o intervalo de envio do contrato | 1 HTTPS mTLS | Só leitura (6 `eth_call`) |
+| 30 s após o boot e a cada 5 min | ESP32 → Oracle | `POST /device-config`: o Oracle lê o latch de tamper do contrato e o devolve | 1 HTTPS mTLS | Só leitura (2 `eth_call`) |
 | Dia 1 a dia 30, a cada 24 h | ESP32 → Oracle → contrato | `POST /readings` assinado (Ed25519). O Oracle valida e envia `recordReading` | 1 HTTPS mTLS | **1 transação** (Oracle paga) |
 | Fechamento do mês | Distribuidora → contrato | `createBill` da leitura de abertura (fim do mês anterior) até a última do mês, pelo lote ou individual | — | **1 transação** (owner paga) |
 | Até o vencimento | Cliente → contrato | `payBill` com o valor exato em ETH, repassado ao owner na mesma transação | — | **1 transação** (cliente paga) |
@@ -103,24 +103,23 @@ O gás é o mesmo para as três famílias. A tabela mostra o regime (2º mês) e
 
 | Transação | Quem envia | Gás | Calldata | Frequência |
 |---|---|---:|---:|---|
-| `recordReading` | Oracle | 244.631 (1ª do medidor: 313.032) | 324 B | 30/mês |
-| `createBill` | Owner | 406.923 (1ª cobrança: 438.311) | 132 B | 1/mês |
-| `payBill` | Cliente | 88.772 | 36 B | 1/mês |
-| `cancelBill` | Owner | 69.484 | 132 B | eventual |
-| `createBill` depois de cancelar | Owner | 404.111 | 132 B | eventual |
-| `reportRunningFirmware` | Oracle | 54.174 | 68 B | quando a versão em execução muda (após OTA) |
-| `provisionDevice` (enrollment) | Oracle | 79.127 | 68 B | uma vez por dispositivo |
-| `registerMeter` + `setMeterFirmware` + `setMeterCustomer` | Owner | 175.847 + 54.595 + 52.968 | — | uma vez por medidor |
-| Implantação do contrato | Owner | 4.002.800 | — | uma vez |
+| `recordReading` | Oracle | 240.236 (1ª do medidor: 308.636) | 324 B | 30/mês |
+| `createBill` | Owner | 406.918 (1ª cobrança: 438.306) | 132 B | 1/mês |
+| `payBill` | Cliente | 88.794 | 36 B | 1/mês |
+| `cancelBill` | Owner | 69.551 | 132 B | eventual |
+| `createBill` depois de cancelar | Owner | 404.106 | 132 B | eventual |
+| `provisionDevice` (enrollment) | Oracle | 79.060 | 68 B | uma vez por dispositivo |
+| `registerMeter` (com a versão informativa do firmware) + `setMeterCustomer` | Owner | 196.310 + 48.614 | — | uma vez por medidor |
+| Implantação do contrato | Owner | 2.836.846 | — | uma vez |
 
-**Por que a leitura custa ~245 mil de gás:**
+**Por que a leitura custa ~240 mil de gás:**
 - Cada `Reading` ocupa 9 slots novos de armazenamento: 5 `uint256`, `powerFactor`, `sequence`, `tamperDetected` e `dataHash`. Um slot novo custa ~22 mil de gás.
 - O estado do medidor é atualizado (último `sequence`, `timestamp` e `energyWh`).
 - Dois eventos são emitidos (`ReadingRecorded` e `EnergySummaryRecorded`).
 
-A diferença entre as famílias foi de no máximo 12 gás por leitura, porque um `energyWh` maior troca bytes zero por bytes não zero no calldata. O custo de *execução* é idêntico.
+A diferença entre as leituras foi de no máximo 24 gás, porque um `energyWh` maior troca bytes zero por bytes não zero no calldata. O custo de *execução* é idêntico.
 
-O `createBill` do segundo mês custa o mesmo para a família moderada, que tem uma cobrança cancelada no histórico: a cobrança começa na marca d'água de cobranças ativas, então o contrato não percorre o histórico.
+Sem o catálogo de firmware, `recordReading` não lê mais o firmware autorizado nem o código em execução (menos leituras de armazenamento frio), e o contrato fica 29% menor na implantação. O `createBill` do segundo mês custa o mesmo para a família moderada, que tem uma cobrança cancelada no histórico: a cobrança começa na marca d'água de cobranças ativas, então o contrato não percorre o histórico.
 
 ## 5. Contagem mensal por medidor
 
@@ -131,11 +130,11 @@ O `createBill` do segundo mês custa o mesmo para a família moderada, que tem u
 | `POST /device-config` | 8.640 (+1 por boot) | 99,65% das requisições HTTPS do medidor |
 | `POST /readings` | 30 | +1 por tamper (imediato) e reenvios em falha (§6) |
 | Handshakes mTLS completos | 8.670 | Sem reuso de conexão |
-| Consultas `eth_call` do Oracle | ~52.200 | ~6 por `/device-config` (51.840) + ~12 por leitura, com simulação, envio e recibo (~360) |
+| Consultas `eth_call` do Oracle | ~17.640 | 2 por `/device-config` (17.280: `meterForDeviceId` e `getMeter`) + ~12 por leitura, com simulação, envio e recibo (~360) |
 | **Transações on-chain** | **32** | 30 `recordReading` + 1 `createBill` + 1 `payBill` |
-| Gás total | 7.834.625 | Distribuidora 7.745.853, cliente 88.772 |
+| Gás total | 7.702.792 | Distribuidora 7.613.998, cliente 88.794 |
 
-Os números são os mesmos para as três famílias. A contagem de `eth_call` vem da leitura do código (`getDeviceIdentityByDeviceId`, `getDeviceConfig`, `assertOracleAuthorized`, `syncRunningFirmware` e, na leitura, simulação, envio e espera do recibo) e varia com o polling do recibo.
+Os números são os mesmos para as três famílias. A contagem de `eth_call` vem da leitura do código (`getDeviceIdentityByDeviceId` e, na leitura, `assertOracleAuthorized`, simulação, envio e espera do recibo) e varia com o polling do recibo.
 
 ## 6. Custo em taxas de rede
 
@@ -144,22 +143,22 @@ Os números são os mesmos para as três famílias. A contagem de `eth_call` vem
 | Rede / preço do gás | Leituras (30×) | `createBill` | `payBill` | **Total/mês** |
 |---|---:|---:|---:|---:|
 | Anvil do protótipo (ETH de teste) | R$ 0 | R$ 0 | R$ 0 | **R$ 0** + operação do nó |
-| 0,01 gwei (ordem de L2, só execução) | R$ 0,89 | R$ 0,05 | R$ 0,01 | **R$ 0,95** |
-| 0,1 gwei | R$ 8,88 | R$ 0,49 | R$ 0,11 | **R$ 9,48** |
-| 0,5 gwei (L1, dia calmo) | R$ 44,40 | R$ 2,46 | R$ 0,54 | **R$ 47,40** |
-| 2 gwei (L1 típico em 2025) | R$ 177,60 | R$ 9,85 | R$ 2,15 | **R$ 189,60** |
-| 10 gwei | R$ 888,01 | R$ 49,24 | R$ 10,74 | **R$ 947,99** |
-| 30 gwei (L1 congestionado) | R$ 2.664,03 | R$ 147,71 | R$ 32,22 | **R$ 2.843,97** |
+| 0,01 gwei (ordem de L2, só execução) | R$ 0,87 | R$ 0,05 | R$ 0,01 | **R$ 0,93** |
+| 0,1 gwei | R$ 8,72 | R$ 0,49 | R$ 0,11 | **R$ 9,32** |
+| 0,5 gwei (L1, dia calmo) | R$ 43,60 | R$ 2,46 | R$ 0,54 | **R$ 46,60** |
+| 2 gwei (L1 típico em 2025) | R$ 174,41 | R$ 9,85 | R$ 2,15 | **R$ 186,41** |
+| 10 gwei | R$ 872,06 | R$ 49,24 | R$ 10,74 | **R$ 932,04** |
+| 30 gwei (L1 congestionado) | R$ 2.616,17 | R$ 147,71 | R$ 32,23 | **R$ 2.796,11** |
 
 ### 6.2 Taxa de rede como fração da fatura
 
 | Preço do gás | Baixo (R$ 83,25) | Moderado (R$ 166,50) | Alto (R$ 468,27) |
 |---|---:|---:|---:|
 | 0,01 gwei | 1,1% | 0,6% | 0,2% |
-| 0,1 gwei | 11,4% | 5,7% | 2,0% |
-| 0,5 gwei | 56,9% | 28,5% | 10,1% |
-| 2 gwei | 227,8% | 113,9% | 40,5% |
-| 10 gwei | 1.138,8% | 569,4% | 202,4% |
+| 0,1 gwei | 11,2% | 5,6% | 2,0% |
+| 0,5 gwei | 56,0% | 28,0% | 10,0% |
+| 2 gwei | 223,9% | 112,0% | 39,8% |
+| 10 gwei | 1.119,6% | 559,8% | 199,0% |
 
 A família de baixo consumo gera o mesmo custo de rede que a de alto consumo, com uma fatura 5,6 vezes menor. Qualquer repasse desse custo à fatura pesaria mais justamente sobre quem consome menos.
 
@@ -167,8 +166,8 @@ A família de baixo consumo gera o mesmo custo de rede que a de alto consumo, co
 
 | Parte | Transações/mês | Gás/mês | A 0,01 gwei | A 2 gwei |
 |---|---|---:|---:|---:|
-| Distribuidora: Oracle (leituras) e owner (cobrança) | 31 | 7.745.853 | R$ 0,94 | R$ 187,45 |
-| Cliente (pagamento) | 1 | 88.772 | R$ 0,01 | R$ 2,15 |
+| Distribuidora: Oracle (leituras) e owner (cobrança) | 31 | 7.613.998 | R$ 0,92 | R$ 184,26 |
+| Cliente (pagamento) | 1 | 88.794 | R$ 0,01 | R$ 2,15 |
 
 O cliente paga a fatura **mais** a taxa do `payBill`. A 2 gwei, isso acrescenta 2,6% à fatura baixa e 0,5% à alta.
 
@@ -177,10 +176,10 @@ O cliente paga a fatura **mais** a taxa do `payBill`. A 2 gwei, isso acrescenta 
 **Por requisição HTTPS (estimativa):**
 - **Handshake:** ~2,1 KB do servidor (medido: certificado P-256 + TLS 1.3) e ~0,9 a 1 KB do dispositivo (estimado: ClientHello, certificado P-256 do dispositivo de ~0,5 KB e `CertificateVerify`).
 - **`/readings`:** corpo JSON de 337 B (exemplo do protocolo com assinatura de 64 bytes) mais ~110 B de cabeçalhos, e resposta de ~0,25 KB.
-- **`/device-config`:** pedido de 32 B mais cabeçalhos e resposta de 187 B mais cabeçalhos.
+- **`/device-config`:** pedido de 2 B (`{}`) mais cabeçalhos e resposta de ~53 B (`{"success":true,"meterId":"4","tamperDetected":false}`) mais cabeçalhos.
 - **Total:** ~3,5 a 4 KB por requisição, sem contar o overhead de TCP/IP.
 
-**Por mês:** cerca de 8.670 × ~3,5 KB ≈ **30 MB**, dos quais só ~0,1 MB são as leituras. O resto é a consulta de configuração. Isso pesa para um plano de dados móvel (NB-IoT/LTE-M) e para a bateria, se o medidor algum dia não for alimentado pela rede.
+**Por mês:** cerca de 8.670 × ~3,5 KB ≈ **30 MB**, dos quais só ~0,1 MB são as leituras. O resto é a consulta do latch de tamper. Isso pesa para um plano de dados móvel (NB-IoT/LTE-M) e para a bateria, se o medidor algum dia não for alimentado pela rede.
 
 **Crescimento do estado on-chain (por medidor):**
 
@@ -196,38 +195,37 @@ Nada é apagado (decisão de auditabilidade), então o estado cresce linearmente
 
 | Evento | Comunicação extra | Transações extras | Gás extra | A 0,01 / 2 gwei |
 |---|---|---|---:|---:|
-| Tamper detectado | 1 `POST /readings` imediato | 1 `recordReading` | 244.631 | R$ 0,03 / R$ 5,92 |
-| Cobrança errada: cancelar e refaturar | — | `cancelBill` + `createBill` | 473.595 | R$ 0,06 / R$ 11,46 |
-| Atualização de firmware (OTA) | Download do binário do servidor OTA; `/device-config` confirma a imagem | `reportRunningFirmware` + proposta e aprovação no dApp | 54.174 + gás da proposta/aprovação | — |
+| Tamper detectado | 1 `POST /readings` imediato | 1 `recordReading` | 240.236 | R$ 0,03 / R$ 5,81 |
+| Cobrança errada: cancelar e refaturar | — | `cancelBill` + `createBill` | 473.657 | R$ 0,06 / R$ 11,46 |
 | Falha de rede ou RPC (502/504) | Reenvio do **mesmo** payload a cada 10 s | 0: o Oracle reconcilia pelo `dataHash` e não duplica | 0 | — |
 | Rejeição definitiva (409/422) | Novo payload após 5 min | Só se o novo for aceito | — | — |
-| Instalação do medidor | Enrollment (token + CSR) | `registerMeter`, `setMeterFirmware`, `setMeterCustomer`, `provisionDevice` e a 1ª leitura | 362.537, mais 54.174 do primeiro `reportRunningFirmware` e 68.401 a mais na 1ª leitura | uma vez |
+| Instalação do medidor | Enrollment (token + CSR) | `registerMeter` (com a versão informativa do firmware), `setMeterCustomer`, `provisionDevice` e a 1ª leitura | 323.984, mais 68.400 a mais na 1ª leitura | uma vez |
 
 ## 9. Sensibilidade ao intervalo de envio
 
-A distribuidora pode propor um intervalo entre 60 s e 7 dias (`MIN_REPORT_INTERVAL` e `MAX_REPORT_INTERVAL`), e o cliente precisa aprovar. O custo de rede é quase todo proporcional ao número de leituras:
+Desde a `v0.24.0` o intervalo de envio é fixo no firmware (`REPORT_INTERVAL_MS`, 24 h): a distribuidora não propõe mais outro período pelo dApp, e o contrato não guarda o intervalo. A tabela abaixo vale para um firmware compilado com outro período (por exemplo, para demonstração). O custo de rede é quase todo proporcional ao número de leituras:
 
 | Intervalo | Leituras/mês | Gás/mês | A 0,01 gwei | A 2 gwei | Granularidade da auditoria |
 |---|---:|---:|---:|---:|---|
-| 1 min | 43.200 | 10,57 bi | R$ 1.278,80 | R$ 255.759 | Curva de carga quase contínua |
-| 15 min | 2.880 | 705 mi | R$ 85,31 | R$ 17.061,80 | Curva de carga típica de medição inteligente |
-| 1 h | 720 | 176,6 mi | R$ 21,37 | R$ 4.274,45 | Perfil horário |
-| 6 h | 120 | 29,9 mi | R$ 3,61 | R$ 722,40 | Manhã, tarde, noite e madrugada |
-| **24 h (padrão)** | **30** | **7,83 mi** | **R$ 0,95** | **R$ 189,60** | Consumo diário |
-| 7 dias | ~4,3 | 1,54 mi | R$ 0,19 | R$ 37,37 | Só semanal; cobrança fecha na semana |
+| 1 min | 43.200 | 10,38 bi | R$ 1.255,82 | R$ 251.164 | Curva de carga quase contínua |
+| 15 min | 2.880 | 692 mi | R$ 83,78 | R$ 16.755,48 | Curva de carga típica de medição inteligente |
+| 1 h | 720 | 173,5 mi | R$ 20,99 | R$ 4.197,87 | Perfil horário |
+| 6 h | 120 | 29,3 mi | R$ 3,55 | R$ 709,64 | Manhã, tarde, noite e madrugada |
+| **24 h (padrão)** | **30** | **7,70 mi** | **R$ 0,93** | **R$ 186,41** | Consumo diário |
+| 7 dias | ~4,3 | 1,53 mi | R$ 0,18 | R$ 36,91 | Só semanal; cobrança fecha na semana |
 
 Um intervalo maior não reduz a segurança da leitura: cada envio continua assinado e o tamper continua imediato. O que se perde é **resolução temporal**. Com 7 dias, uma cobrança mensal só fecha numa leitura semanal, e a curva de consumo fica sem detalhe. O padrão de 24 h equilibra custo e auditoria diária.
 
 ## 10. Escala
 
-Cada `recordReading` consome ~245 mil de gás:
+Cada `recordReading` consome ~240 mil de gás:
 
 | Limite de gás do bloco (premissa) | Leituras por bloco | Leituras por dia (bloco de 12 s) |
 |---|---:|---:|
-| 30 M (padrão do Anvil) | 122 | 0,88 milhão |
-| 45 M (premissa para o L1) | 183 | 1,32 milhão |
+| 30 M (padrão do Anvil) | 124 | 0,89 milhão |
+| 45 M (premissa para o L1) | 187 | 1,35 milhão |
 
-Com envio diário, **1 milhão de medidores** precisariam de ~245 bilhões de gás por dia, cerca de **75% de toda a capacidade diária** de um L1 com blocos de 45 M. É mais um motivo, além do custo, para que medição em escala de distribuidora não grave cada leitura individualmente numa rede pública. As saídas usuais são:
+Com envio diário, **1 milhão de medidores** precisariam de ~240 bilhões de gás por dia, cerca de **74% de toda a capacidade diária** de um L1 com blocos de 45 M. É mais um motivo, além do custo, para que medição em escala de distribuidora não grave cada leitura individualmente numa rede pública. As saídas usuais são:
 - uma rede permissionada ou L2 dedicada;
 - agregar as leituras de vários medidores numa transação, gravando um hash e mantendo os dados num indexador;
 - intervalos maiores.
@@ -237,13 +235,12 @@ O protótipo usa uma rede permissionada (Anvil controlado pelo operador), e isso
 ## 11. Discussão
 
 - **A arquitetura cobra por medidor, não por kWh.** É uma característica do desenho (uma transação por período), não do contrato em si. Isso ajuda a justificar a escolha da rede no TCC: o modelo de custo só fecha numa rede de taxa muito baixa ou operada pela própria distribuidora.
-- **O maior custo operacional fora da cadeia é a consulta de configuração**, não a leitura. Há três melhorias simples, nenhuma implementada:
+- **O maior custo operacional fora da cadeia é a consulta do latch de tamper**, não a leitura. Há duas melhorias simples, nenhuma implementada:
   - aumentar `configSyncIntervalMs` (5 min → 1 h reduz as requisições de 8.640 para 720);
-  - reaproveitar a sessão TLS ou a conexão;
-  - enviar a versão em execução junto da leitura.
-  O custo é demorar mais para descobrir uma atualização ou um novo intervalo.
-- **A otimização de gás não mudaria a conclusão.** Guardar a leitura só como hash e eventos, sem os 9 slots, cortaria a maior parte dos ~245 mil de gás. Mas exigiria um indexador para auditar os valores e iria contra a diretriz de legibilidade do contrato. Mesmo cortando 80% do gás das leituras, o L1 a 2 gwei ainda custaria ~R$ 47,50/mês por medidor (R$ 35,52 das leituras, mais cobrança e pagamento).
-- **Cancelar uma cobrança é barato** (69 mil de gás). O que custa é refazer a cobrança (~404 mil), equivalente a ~1,7 leituras.
+  - reaproveitar a sessão TLS ou a conexão.
+  O custo é demorar mais para o medidor saber que a distribuidora regularizou um tamper.
+- **A otimização de gás não mudaria a conclusão.** Guardar a leitura só como hash e eventos, sem os 9 slots, cortaria a maior parte dos ~240 mil de gás. Mas exigiria um indexador para auditar os valores e iria contra a diretriz de legibilidade do contrato. Mesmo cortando 80% do gás das leituras, o L1 a 2 gwei ainda custaria ~R$ 46,88/mês por medidor (R$ 34,88 das leituras, mais cobrança e pagamento).
+- **Cancelar uma cobrança é barato** (70 mil de gás). O que custa é refazer a cobrança (~404 mil), equivalente a ~1,7 leituras.
 
 ## 12. Limitações deste estudo
 
@@ -253,7 +250,7 @@ O protótipo usa uma rede permissionada (Anvil controlado pelo operador), e isso
 - **Handshake mTLS parcialmente estimado:** a parte do servidor foi medida com `openssl` (TLS 1.3, com troca de chaves híbrida no lado do cliente), não com o ESP32. O tamanho real depende da versão de TLS e das cifras do mbedTLS.
 - **Sem medição de energia, latência ou bateria do ESP32.** As contagens de comunicação vêm do código.
 - **A fatura do protótipo não é a fatura regulada:** sem custo de disponibilidade, tributos e bandeiras.
-- **Mês de 30 dias.** Meses de 31 dias têm uma leitura a mais (+244.631 gás).
+- **Mês de 30 dias.** Meses de 31 dias têm uma leitura a mais (+240.236 gás).
 
 ## Referências
 
