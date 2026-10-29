@@ -10,6 +10,7 @@ O contrato implementado controla:
 
 - medidores e identidade dos dispositivos;
 - Oracles autorizados;
+- operadores autorizados (conta de serviço que executa as operações administrativas do dia a dia, revogável pelo owner);
 - versão informativa do firmware de cada medidor (informada no cadastro; não condiciona leituras);
 - leituras usando unidades inteiras;
 - hash canônico de cada leitura;
@@ -72,14 +73,23 @@ Arquivo: [src/EnergyRegistry.sol](src/EnergyRegistry.sol)
 
 ### Administração
 
-O endereço que implanta o contrato torna-se `owner`. Apenas ele pode:
+O endereço que implanta o contrato torna-se `owner` (imutável). Dois níveis de permissão:
 
-- cadastrar, ativar e desativar medidores;
-- atualizar identidade de dispositivo;
-- autorizar e revogar Oracles;
-- corrigir a versão informativa do firmware de um medidor;
-- associar carteira de cliente, definir tarifa e criar cobranças;
+**Somente o owner** (`onlyOwner`):
+
+- autorizar e revogar Oracles e **operadores**;
+- atualizar a identidade lógica de um dispositivo (`setDeviceIdentity`);
+- definir a tarifa;
 - pausar e despausar o contrato.
+
+**Owner ou operador autorizado** (`onlyOperator`; o owner é operador implícito):
+
+- cadastrar, ativar e desativar medidores e corrigir a versão informativa do firmware;
+- associar a carteira do cliente, propor e cancelar a troca (a troca tem aviso público de 7 dias);
+- regularizar um tamper (`clearTamper`, com motivo no evento);
+- criar e cancelar cobranças (cancelar só cobrança não paga).
+
+Um operador **não** autoriza operadores, não pausa, não autoriza Oracles e não altera a tarifa: `authorizeOperator`/`revokeOperator` são do owner (escalada de privilégio). O pagamento (`payBill`) continua repassando o valor ao `owner`. Razões e análise função a função: `docs/carteiras-e-relayer.md`. Custo medido: +2.181 gás por chamada de operador (uma leitura fria de armazenamento).
 
 Não existe arquitetura de upgrade, token, NFT, DAO ou governança. Cobranças usam ETH nativo diretamente no contrato, sem token ou intermediário.
 
@@ -93,6 +103,16 @@ revokeOracle(address oracle)
 ```
 
 Oracle autorizado não pode cadastrar medidores nem alterar identidades. Oracle revogado perde imediatamente a permissão de registrar leituras.
+
+### Operador
+
+```solidity
+authorizeOperator(address operator)   // só owner
+revokeOperator(address operator)      // só owner
+authorizedOperators(address) → bool   // público
+```
+
+O operador é uma conta de serviço (o relayer da API, `services/api`), sem poder de governança. Revogado, perde o acesso na chamada seguinte. Um Oracle não é operador e um operador não é Oracle.
 
 ### Medidor
 
@@ -256,7 +276,7 @@ A regularização exige violação registrada (`TamperNotDetected`) e motivo nã
 O contrato emite eventos para:
 
 - medidores: `MeterRegistered` (com a versão informativa do firmware), `MeterFirmwareVersionUpdated`, `MeterActivated`, `MeterDeactivated`, `DeviceIdentityUpdated`, `DeviceProvisioned`, `CustomerAssigned`, `CustomerChangeProposed`, `CustomerChangeCancelled`;
-- Oracles: `OracleAuthorized`, `OracleRevoked`;
+- Oracles e operadores: `OracleAuthorized`, `OracleRevoked`, `OperatorAuthorized`, `OperatorRevoked`;
 - leituras: `ReadingRecorded`, `EnergySummaryRecorded`, `TamperDetected`, `TamperCleared`;
 - cobranças: `TariffUpdated`, `BillCreated`, `BillPaid`, `BillCancelled`;
 - pausa: `Paused`, `Unpaused`.
@@ -267,13 +287,13 @@ Esses eventos são a base para indexação, monitoramento e auditoria externa.
 
 ## Testes
 
-Arquivos: [test/EnergyRegistry.t.sol](test/EnergyRegistry.t.sol) (regras do contrato, testes positivos e negativos, incluindo um fuzz) e [test/DemoScenario.t.sol](test/DemoScenario.t.sol) (valida o cenário de `Seed.s.sol`).
+Arquivos: [test/EnergyRegistry.t.sol](test/EnergyRegistry.t.sol) (regras do contrato, testes positivos e negativos, incluindo um fuzz), [test/OperatorRole.t.sol](test/OperatorRole.t.sol) (papel de operador: 20 testes, três deles fuzz) e [test/DemoScenario.t.sol](test/DemoScenario.t.sol) (valida o cenário de `Seed.s.sol`, inclusive a autorização opcional do operador). Total: 89 testes (`forge test`).
 
 `EnergyRegistry.t.sol` testa:
 
 - cadastro e consulta de medidor;
 - cadastro com a versão informativa do firmware, correção pelo owner e leitura aceita independentemente dela;
-- permissões administrativas;
+- permissões administrativas (owner × operador × estranho);
 - Oracle não autorizado e revogado;
 - leitura válida;
 - hash canônico;
@@ -328,7 +348,7 @@ Arquivo: [script/Deploy.s.sol](script/Deploy.s.sol)
 
 O script implanta `EnergyRegistry`. Para a demonstração local, `Seed.s.sol` configura dados de exemplo; não execute seed em rede pública.
 
-Para popular uma implantação local vazia, exporte `ENERGY_REGISTRY_ADDRESS` (opcionalmente `DEMO_CLIENT_A_ADDRESS`, `DEMO_CLIENT_B_ADDRESS`, `DEMO_CLIENT_C_ADDRESS`; padrão: contas Anvil 1–3) e execute:
+Para popular uma implantação local vazia, exporte `ENERGY_REGISTRY_ADDRESS` (opcionalmente `DEMO_CLIENT_A_ADDRESS`, `DEMO_CLIENT_B_ADDRESS`, `DEMO_CLIENT_C_ADDRESS`; padrão: contas Anvil 1–3, e `RELAYER_ADDRESS` para o Seed também **autorizar esse endereço como operador**; sem a variável, nada muda) e execute:
 
 ```shell
 forge script script/Seed.s.sol:SeedScript \

@@ -7,6 +7,9 @@ pragma solidity ^0.8.13;
 ///      O contrato é a autoridade final sobre o estado: sequence/timestamp monotônicos, latch de tamper, contador
 ///      de energia que nunca diminui e aviso público antes de trocar o cliente de um medidor. A versão de firmware
 ///      do medidor é só informativa (preenchida no cadastro): o contrato não a usa para aceitar ou recusar leituras.
+///      Papéis: o owner (imutável) governa; operadores autorizados pelo owner executam o dia a dia da distribuidora
+///      (cadastro, cliente, cobrança e correções); Oracles gravam leituras. Pausa, Oracles, tarifa, identidade lógica
+///      e a lista de operadores ficam só com o owner. O pagamento das cobranças sempre vai ao owner.
 ///      Os nomes públicos (funções, eventos, erros, structs) ficam em inglês porque compõem a ABI consumida pelo
 ///      Oracle, pelos dApps e por `packages/abi`.
 contract EnergyRegistry {
@@ -17,6 +20,8 @@ contract EnergyRegistry {
 
     /// @notice Chamador não é o owner (distribuidora).
     error NotOwner();
+    /// @notice Chamador não é o owner nem um operador autorizado.
+    error NotOperator();
     /// @notice Endereço zero recebido onde um endereço válido é obrigatório.
     error ZeroAddress();
     /// @notice Valor zero recebido onde um valor não nulo é obrigatório.
@@ -69,7 +74,7 @@ contract EnergyRegistry {
     error BillNotFound();
     /// @notice A cobrança já foi paga (não pode ser paga de novo nem cancelada).
     error BillAlreadyPaid();
-    /// @notice A cobrança foi cancelada pelo owner (não pode ser paga nem cancelada de novo).
+    /// @notice A cobrança foi cancelada (não pode ser paga nem cancelada de novo).
     error BillAlreadyCancelled();
     /// @notice O motivo do cancelamento está vazio.
     error EmptyCancelReason();
@@ -187,7 +192,12 @@ contract EnergyRegistry {
     ///         cliente anterior (0 para o primeiro cliente). Cobranças do cliente atual só começam nesse índice ou depois.
     mapping(uint256 => uint256) public customerSinceReadingIndex;
 
-    /// @notice Medidor registrado pelo owner.
+    // Declarado por último de propósito: os slots das variáveis anteriores não mudam (testes leem slots privados).
+    /// @notice Contas autorizadas pelo owner a executar as operações do dia a dia da distribuidora. O owner é operador
+    ///         implícito e não precisa constar aqui.
+    mapping(address => bool) public authorizedOperators;
+
+    /// @notice Medidor registrado pelo owner ou por um operador.
     event MeterRegistered(
         uint256 indexed meterId, bytes32 indexed deviceId, bytes32 deviceIdentity, uint256 firmwareVersion
     );
@@ -197,7 +207,7 @@ contract EnergyRegistry {
     event MeterDeactivated(uint256 indexed meterId);
     /// @notice Identidade lógica do dispositivo alterada.
     event DeviceIdentityUpdated(uint256 indexed meterId, bytes32 deviceIdentity);
-    /// @notice Versão de firmware informada para o medidor corrigida pelo owner.
+    /// @notice Versão de firmware informada para o medidor corrigida pelo owner ou por um operador.
     event MeterFirmwareVersionUpdated(uint256 indexed meterId, uint256 firmwareVersion);
     /// @notice Chave pública Ed25519 do dispositivo registrada pelo Oracle no enrollment.
     event DeviceProvisioned(uint256 indexed meterId, bytes32 indexed deviceId, bytes32 publicKey);
@@ -205,6 +215,10 @@ contract EnergyRegistry {
     event OracleAuthorized(address indexed oracle);
     /// @notice Oracle revogado (emitido mesmo se o endereço não estava autorizado).
     event OracleRevoked(address indexed oracle);
+    /// @notice Operador autorizado.
+    event OperatorAuthorized(address indexed operator);
+    /// @notice Operador revogado (emitido mesmo se o endereço não estava autorizado).
+    event OperatorRevoked(address indexed operator);
     /// @notice Leitura aceita e armazenada.
     event ReadingRecorded(
         uint256 indexed meterId, uint256 indexed sequence, uint256 timestamp, bytes32 dataHash, bool tamperDetected
@@ -222,14 +236,14 @@ contract EnergyRegistry {
     );
     /// @notice Latch de tamper acionado para o medidor (na primeira vez ou de novo depois de uma regularização).
     event TamperDetected(uint256 indexed meterId, uint256 timestamp);
-    /// @notice Latch de tamper liberado pelo owner após vistoria em campo.
+    /// @notice Latch de tamper liberado pelo owner ou por um operador após vistoria em campo.
     /// @dev O motivo fica só no evento (trilha de auditoria); as leituras antigas mantêm `tamperDetected = true`.
     event TamperCleared(uint256 indexed meterId, uint256 timestamp, string reason);
     /// @notice Cliente associado (ou substituído) no medidor.
     event CustomerAssigned(uint256 indexed meterId, address indexed customer);
     /// @notice Troca de cliente proposta; vale em `effectiveAt` ou antes, se o cliente atual aceitar.
     event CustomerChangeProposed(uint256 indexed meterId, address indexed customer, uint256 effectiveAt);
-    /// @notice Owner retirou a troca de cliente pendente.
+    /// @notice Owner ou operador retirou a troca de cliente pendente.
     event CustomerChangeCancelled(uint256 indexed meterId);
     /// @notice Tarifa alterada; cobranças já criadas mantêm a tarifa anterior.
     event TariffUpdated(uint256 weiPerWh);
@@ -249,7 +263,7 @@ contract EnergyRegistry {
     event BillPaid(
         uint256 indexed billId, uint256 indexed meterId, address indexed customer, uint256 amountWei, uint256 paidAt
     );
-    /// @notice Cobrança não paga cancelada pelo owner; o intervalo de leituras volta a poder ser cobrado.
+    /// @notice Cobrança não paga cancelada pelo owner ou por um operador; o intervalo de leituras volta a poder ser cobrado.
     /// @dev O motivo fica só no evento (trilha de auditoria); não há estorno, a cobrança nunca foi paga.
     event BillCancelled(
         uint256 indexed billId,
@@ -268,6 +282,13 @@ contract EnergyRegistry {
     /// @dev Restringe ao owner (distribuidora).
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
+        _;
+    }
+
+    /// @dev Restringe ao owner ou a um operador autorizado. O owner é comparado primeiro (valor imutável, sem leitura
+    ///      de armazenamento); só quem não é o owner paga a leitura de `authorizedOperators`.
+    modifier onlyOperator() {
+        if (msg.sender != owner && !authorizedOperators[msg.sender]) revert NotOperator();
         _;
     }
 
@@ -320,6 +341,24 @@ contract EnergyRegistry {
         emit OracleRevoked(oracle);
     }
 
+    /// @notice Autoriza uma conta a executar as operações do dia a dia da distribuidora.
+    /// @dev Só o owner autoriza: um operador não cria outros operadores. O operador não alcança pausa, Oracles, tarifa
+    ///      nem identidade lógica, e o pagamento das cobranças continua indo ao owner.
+    /// @param operator Conta operacional (por exemplo, a do relayer da API); não pode ser zero.
+    function authorizeOperator(address operator) external onlyOwner {
+        if (operator == address(0)) revert ZeroAddress();
+        authorizedOperators[operator] = true;
+        emit OperatorAuthorized(operator);
+    }
+
+    /// @notice Revoga um operador. A partir da chamada seguinte ele deixa de poder operar; o que já foi feito fica.
+    /// @param operator Conta do operador; não pode ser zero.
+    function revokeOperator(address operator) external onlyOwner {
+        if (operator == address(0)) revert ZeroAddress();
+        authorizedOperators[operator] = false;
+        emit OperatorRevoked(operator);
+    }
+
     /// @notice Registra um medidor ativo, ainda sem chave pública nem cliente.
     /// @param deviceId Identificador do dispositivo (o mesmo do SAN `urn:tcc:device:<deviceId>` do certificado mTLS).
     /// @param deviceIdentity Identidade lógica do dispositivo.
@@ -328,7 +367,7 @@ contract EnergyRegistry {
     /// @return meterId Identificador atribuído ao medidor.
     function registerMeter(bytes32 deviceId, bytes32 deviceIdentity, uint256 firmwareVersion)
         external
-        onlyOwner
+        onlyOperator
         returns (uint256 meterId)
     {
         if (deviceId == bytes32(0) || deviceIdentity == bytes32(0) || firmwareVersion == 0) {
@@ -376,7 +415,7 @@ contract EnergyRegistry {
 
     /// @notice Ativa um medidor.
     /// @param meterId Medidor existente.
-    function activateMeter(uint256 meterId) external onlyOwner {
+    function activateMeter(uint256 meterId) external onlyOperator {
         Meter storage meter = _meterOrRevert(meterId);
         meter.active = true;
         emit MeterActivated(meterId);
@@ -384,7 +423,7 @@ contract EnergyRegistry {
 
     /// @notice Desativa um medidor: leituras e provisionamento passam a ser rejeitados.
     /// @param meterId Medidor existente.
-    function deactivateMeter(uint256 meterId) external onlyOwner {
+    function deactivateMeter(uint256 meterId) external onlyOperator {
         Meter storage meter = _meterOrRevert(meterId);
         meter.active = false;
         emit MeterDeactivated(meterId);
@@ -397,7 +436,7 @@ contract EnergyRegistry {
     ///      enviar `tamperDetected = true`, o latch é acionado de novo.
     /// @param meterId Medidor existente com violação registrada.
     /// @param reason Motivo (não vazio), como nº da ordem de serviço ou resultado da vistoria; registrado só no evento.
-    function clearTamper(uint256 meterId, string calldata reason) external onlyOwner {
+    function clearTamper(uint256 meterId, string calldata reason) external onlyOperator {
         Meter storage meter = _meterOrRevert(meterId);
         if (!meter.tamperDetected) revert TamperNotDetected();
         if (bytes(reason).length == 0) revert EmptyTamperClearReason();
@@ -420,7 +459,7 @@ contract EnergyRegistry {
     ///      A mudança fica registrada no evento `MeterFirmwareVersionUpdated`.
     /// @param meterId Medidor existente.
     /// @param firmwareVersion Nova versão (major * 10000 + minor * 100 + patch); não pode ser zero.
-    function setMeterFirmwareVersion(uint256 meterId, uint256 firmwareVersion) external onlyOwner {
+    function setMeterFirmwareVersion(uint256 meterId, uint256 firmwareVersion) external onlyOperator {
         if (firmwareVersion == 0) revert ZeroValue();
         _meterOrRevert(meterId).firmwareVersion = firmwareVersion;
         emit MeterFirmwareVersionUpdated(meterId, firmwareVersion);
@@ -431,7 +470,7 @@ contract EnergyRegistry {
     ///      distribuidora poderia redirecionar as cobranças do medidor para outra carteira sem que o cliente soubesse.
     /// @param meterId Medidor existente.
     /// @param customer Carteira do cliente; não pode ser zero.
-    function setMeterCustomer(uint256 meterId, address customer) external onlyOwner {
+    function setMeterCustomer(uint256 meterId, address customer) external onlyOperator {
         _meterOrRevert(meterId);
         if (customer == address(0)) revert ZeroAddress();
         address current = customerForMeter[meterId];
@@ -445,7 +484,7 @@ contract EnergyRegistry {
     ///      pública, com antecedência, qualquer troca que o cliente atual não aceitou.
     /// @param meterId Medidor com cliente associado.
     /// @param customer Nova carteira; não pode ser zero nem o cliente atual.
-    function proposeMeterCustomer(uint256 meterId, address customer) external onlyOwner {
+    function proposeMeterCustomer(uint256 meterId, address customer) external onlyOperator {
         _meterOrRevert(meterId);
         if (customer == address(0)) revert ZeroAddress();
         address current = customerForMeter[meterId];
@@ -473,7 +512,7 @@ contract EnergyRegistry {
     }
 
     /// @notice Retira a troca de cliente pendente.
-    function cancelMeterCustomerChange(uint256 meterId) external onlyOwner {
+    function cancelMeterCustomerChange(uint256 meterId) external onlyOperator {
         _meterOrRevert(meterId);
         _pendingCustomerChange(meterId);
         delete customerChanges[meterId];
@@ -499,7 +538,7 @@ contract EnergyRegistry {
     /// @return billId Identificador da cobrança criada.
     function createBill(uint256 meterId, uint256 startReadingIndex, uint256 endReadingIndex, uint256 dueDate)
         external
-        onlyOwner
+        onlyOperator
         returns (uint256 billId)
     {
         // A cobrança congela a tarifa e o intervalo de leituras atuais; mudanças de tarifa posteriores não a recalculam.
@@ -624,7 +663,7 @@ contract EnergyRegistry {
     ///      A varredura aqui custa uma leitura por cobrança do medidor, num caminho administrativo raro.
     /// @param billId Cobrança existente, não paga e não cancelada.
     /// @param reason Motivo (não vazio); registrado apenas no evento `BillCancelled`.
-    function cancelBill(uint256 billId, string calldata reason) external onlyOwner {
+    function cancelBill(uint256 billId, string calldata reason) external onlyOperator {
         Bill storage bill = _billOrRevert(billId);
         if (bill.paid) revert BillAlreadyPaid();
         if (bill.cancelled) revert BillAlreadyCancelled();

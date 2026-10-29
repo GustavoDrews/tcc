@@ -117,7 +117,7 @@ contract EnergyRegistryTest is Test {
 
     function test_SetMeterFirmwareVersionRejectsInvalidCalls() public {
         vm.prank(stranger);
-        vm.expectRevert(EnergyRegistry.NotOwner.selector);
+        vm.expectRevert(EnergyRegistry.NotOperator.selector);
         registry.setMeterFirmwareVersion(meterId, 10_500);
 
         vm.expectRevert(EnergyRegistry.ZeroValue.selector);
@@ -289,7 +289,7 @@ contract EnergyRegistryTest is Test {
 
         _recordReadingWithTamper(100, block.timestamp + 1, true);
         vm.prank(oracle);
-        vm.expectRevert(EnergyRegistry.NotOwner.selector);
+        vm.expectRevert(EnergyRegistry.NotOperator.selector);
         registry.clearTamper(meterId, "vistoria ok");
 
         vm.expectRevert(EnergyRegistry.EmptyTamperClearReason.selector);
@@ -417,7 +417,7 @@ contract EnergyRegistryTest is Test {
 
     function test_BillingAdministrationRequiresOwner() public {
         vm.prank(stranger);
-        vm.expectRevert(EnergyRegistry.NotOwner.selector);
+        vm.expectRevert(EnergyRegistry.NotOperator.selector);
         registry.setMeterCustomer(meterId, customer);
 
         vm.prank(stranger);
@@ -425,7 +425,7 @@ contract EnergyRegistryTest is Test {
         registry.setTariff(TARIFF_WEI_PER_WH);
 
         vm.prank(stranger);
-        vm.expectRevert(EnergyRegistry.NotOwner.selector);
+        vm.expectRevert(EnergyRegistry.NotOperator.selector);
         registry.createBill(meterId, 0, 1, block.timestamp + 1 days);
     }
 
@@ -847,10 +847,10 @@ contract EnergyRegistryTest is Test {
         uint256 billId = registry.createBill(meterId, 0, 2, dueDate);
 
         vm.prank(stranger);
-        vm.expectRevert(EnergyRegistry.NotOwner.selector);
+        vm.expectRevert(EnergyRegistry.NotOperator.selector);
         registry.cancelBill(billId, "motivo");
         vm.prank(customer);
-        vm.expectRevert(EnergyRegistry.NotOwner.selector);
+        vm.expectRevert(EnergyRegistry.NotOperator.selector);
         registry.cancelBill(billId, "motivo");
         assertFalse(registry.getBill(billId).cancelled);
     }
@@ -1201,7 +1201,7 @@ contract EnergyRegistryTest is Test {
         vm.expectRevert(EnergyRegistry.CustomerChangeRequiresNotice.selector);
         registry.proposeMeterCustomer(meterId, customer);
         vm.prank(stranger);
-        vm.expectRevert(EnergyRegistry.NotOwner.selector);
+        vm.expectRevert(EnergyRegistry.NotOperator.selector);
         registry.proposeMeterCustomer(meterId, NEW_CUSTOMER);
 
         vm.expectRevert(EnergyRegistry.NoPendingCustomerChange.selector);
@@ -1212,7 +1212,7 @@ contract EnergyRegistryTest is Test {
 
         registry.proposeMeterCustomer(meterId, NEW_CUSTOMER);
         vm.prank(stranger);
-        vm.expectRevert(EnergyRegistry.NotOwner.selector);
+        vm.expectRevert(EnergyRegistry.NotOperator.selector);
         registry.cancelMeterCustomerChange(meterId);
         registry.cancelMeterCustomerChange(meterId);
         vm.warp(block.timestamp + registry.CUSTOMER_CHANGE_NOTICE());

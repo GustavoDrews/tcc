@@ -20,6 +20,8 @@ contract SeedScript is Script {
     address internal clientA;
     address internal clientB;
     address internal clientC;
+    // Conta operacional da API (relayer) a autorizar; zero = não autorizar ninguém.
+    address internal relayer;
 
     function run() external {
         EnergyRegistry registry = EnergyRegistry(vm.envAddress("ENERGY_REGISTRY_ADDRESS"));
@@ -27,8 +29,11 @@ contract SeedScript is Script {
         clientB = vm.envOr("DEMO_CLIENT_B_ADDRESS", DEFAULT_CLIENT_B);
         clientC = vm.envOr("DEMO_CLIENT_C_ADDRESS", DEFAULT_CLIENT_C);
 
+        relayer = vm.envOr("RELAYER_ADDRESS", address(0));
+
         vm.startBroadcast(registry.owner());
         _populate(registry);
+        _authorizeRelayer(registry, relayer);
         vm.stopBroadcast();
 
         _print(registry);
@@ -103,6 +108,12 @@ contract SeedScript is Script {
         registry.createBill(m2, 4, 5, dueDate); // Bill 15: 218 kWh x tarifa 2 = 0,018748 ETH
     }
 
+    /// @dev Só autoriza quando o endereço foi informado (ambiente local); sem `RELAYER_ADDRESS` o Seed não concede nada.
+    function _authorizeRelayer(EnergyRegistry registry, address account) internal {
+        if (account == address(0)) return;
+        registry.authorizeOperator(account);
+    }
+
     function _record(
         EnergyRegistry registry,
         uint256 meterId,
@@ -128,6 +139,7 @@ contract SeedScript is Script {
         console.log("Network: Anvil | Chain ID:", block.chainid);
         console.log("EnergyRegistry:", address(registry));
         console.log("Distributor (owner):", registry.owner());
+        if (relayer != address(0)) console.log("Relayer (operador):", relayer);
         console.log("Client A:", clientA);
         console.log("Client B:", clientB);
         console.log("Client C:", clientC);
