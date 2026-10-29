@@ -4,13 +4,11 @@
 set -euo pipefail
 
 ORACLE_DIR=/certs/oracle
-OTA_DIR=/certs/ota
 CLIENT_CA_DIR=/certs/client-ca
 SCRIPTS=/scripts
 RUNTIME_UID="${RUNTIME_UID:-1000}"
 
 SAN_ORACLE="${CERT_SAN_ORACLE:-DNS:localhost,DNS:oracle,IP:127.0.0.1}"
-SAN_OTA="${CERT_SAN_OTA:-DNS:localhost,DNS:ota,DNS:ota.local,IP:127.0.0.1}"
 
 # Confere se o certificado existente contém todos os SANs pedidos.
 cert_has_sans() {
@@ -23,8 +21,8 @@ cert_has_sans() {
     done
 }
 
-if [[ -f "$ORACLE_DIR/server.crt" && -f "$ORACLE_DIR/client-ca.crt" && -f "$OTA_DIR/server.crt" ]]; then
-    if cert_has_sans "$ORACLE_DIR/server.crt" "$SAN_ORACLE" && cert_has_sans "$OTA_DIR/server.crt" "$SAN_OTA"; then
+if [[ -f "$ORACLE_DIR/server.crt" && -f "$ORACLE_DIR/client-ca.crt" ]]; then
+    if cert_has_sans "$ORACLE_DIR/server.crt" "$SAN_ORACLE"; then
         echo "[certs-init] Certificados já existem com os SANs esperados; nada a fazer"
         exit 0
     fi
@@ -39,20 +37,15 @@ trap 'rm -rf "$work"' EXIT
 # A CA do servidor (ca.key) fica só no diretório temporário; os volumes recebem apenas o necessário.
 CERT_OUTPUT_DIR="$work/oracle" CERT_SAN="$SAN_ORACLE" \
     CERT_COMMON_NAME="TCC Oracle Development Server" "$SCRIPTS/oracle/generate-dev-certs.sh"
-CERT_OUTPUT_DIR="$work/ota" CERT_SAN="$SAN_OTA" \
-    CERT_COMMON_NAME="TCC OTA Development Server" "$SCRIPTS/oracle/generate-dev-certs.sh"
 
 # A chave privada da Client CA fica em volume próprio, nunca montado no Oracle.
 CLIENT_CA_OUTPUT_DIR="$CLIENT_CA_DIR" "$SCRIPTS/oracle/generate-client-ca.sh"
 
-mkdir -p "$ORACLE_DIR" "$OTA_DIR"
+mkdir -p "$ORACLE_DIR"
 install -m 644 "$work/oracle/ca.crt" "$ORACLE_DIR/ca.crt"
 install -m 644 "$work/oracle/server.crt" "$ORACLE_DIR/server.crt"
 install -m 600 "$work/oracle/server.key" "$ORACLE_DIR/server.key"
 install -m 644 "$CLIENT_CA_DIR/client-ca.crt" "$ORACLE_DIR/client-ca.crt"
-install -m 644 "$work/ota/ca.crt" "$OTA_DIR/ca.crt"
-install -m 644 "$work/ota/server.crt" "$OTA_DIR/server.crt"
-install -m 600 "$work/ota/server.key" "$OTA_DIR/server.key"
 
-chown -R "$RUNTIME_UID:$RUNTIME_UID" "$ORACLE_DIR" "$OTA_DIR"
+chown -R "$RUNTIME_UID:$RUNTIME_UID" "$ORACLE_DIR"
 echo "[certs-init] Certificados de desenvolvimento gerados"

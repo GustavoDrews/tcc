@@ -38,7 +38,7 @@ if grep -Eq '^BROWSER_RPC_URL=http://(127\.0\.0\.1|localhost)' .env; then
     exit 1
 fi
 
-mkdir -p .docker services/ota/firmware
+mkdir -p .docker
 export HOST_UID="$(id -u)" HOST_GID="$(id -g)"
 
 if ((FRESH)); then
@@ -76,12 +76,13 @@ fi
 export ENERGY_REGISTRY_ADDRESS
 
 echo "==> Build (VITE_ENERGY_REGISTRY_ADDRESS embutido nos frontends)"
-docker compose build client distributor oracle ota rpc-gateway
+docker compose build client distributor oracle rpc-gateway
 
 echo "==> Serviços"
 # Sem o profile, remove um cloudflared de deploys anteriores (senão ele segue rodando, unhealthy, fora do Compose).
 ((TUNNEL)) || docker compose rm -sf cloudflared
-docker compose up -d --wait
+# --remove-orphans: remove, em deploys antigos, o contêiner do serviço OTA que não existe mais.
+docker compose up -d --wait --remove-orphans
 
 # O Compose não recria o caddy quando só o Caddyfile muda; recarregar aplica a configuração sem derrubar conexões.
 echo "==> Recarregando o Caddyfile"
