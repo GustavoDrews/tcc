@@ -38,6 +38,7 @@ export type RegistryWrite =
   | { functionName: "setMeterCustomer" | "proposeMeterCustomer"; args: readonly [bigint, Address] }
   | { functionName: "applyMeterCustomerChange" | "cancelMeterCustomerChange"; args: readonly [bigint] }
   | { functionName: "setTariff"; args: readonly [bigint] }
+  | { functionName: "authorizeOperator" | "revokeOperator"; args: readonly [Address] }
   | { functionName: "cancelBill" | "clearTamper"; args: readonly [bigint, string] }
   | {
       functionName: "createBill";
@@ -45,8 +46,8 @@ export type RegistryWrite =
     };
 
 /**
- * Confere, antes de abrir o painel, que o RPC configurado está na rede esperada, que há contrato no endereço
- * configurado e devolve o `owner()` atual. Quem autoriza de fato as escritas continua sendo o contrato (`onlyOwner`).
+ * Confere, antes da primeira leitura do portal, que o RPC configurado está na rede esperada, que há contrato no endereço
+ * configurado e devolve o `owner()` atual. Quem autoriza de fato as escritas continua sendo o contrato.
  */
 export async function verifyAdminAccess(publicClient: PublicClient, config: BlockchainConfig): Promise<Address> {
   const chainId = await publicClient.getChainId();

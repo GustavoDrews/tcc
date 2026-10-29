@@ -1,37 +1,36 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getAddress, isAddress, type Address, type Hash } from "viem";
-import { ArrowLeftRight, ChartColumn, Fingerprint, Gauge, LayoutDashboard, Menu, ReceiptText, RefreshCw, X } from "lucide-react";
+import { ChartColumn, Fingerprint, Gauge, History, LayoutDashboard, LogOut, Menu, ReceiptText, RefreshCw, ScrollText, Users as UsersIcon, Wallet, X } from "lucide-react";
 import { Button, EmptyState, LumenMark, Notice, ThemeToggle, TxStatus, formatAddress, isTransactionInFlight, usePathRoute, type TransactionState } from "@tcc/ui";
-import { accessKey, ownerCheck, resolveAccess, type AccessCheck } from "./blockchain/access";
+import { PERMISSIONS, roleLabels, type Permission } from "./auth/permissions";
+import { SessionGate } from "./auth/SessionGate";
+import { SessionProvider, useSession } from "./auth/session";
 import { createRegistryPublicClient } from "./blockchain/clients";
-import { resolveBlockchainConfig, type BlockchainConfig } from "./blockchain/config";
-import { TransactionRevertedError, classifyFailure } from "./blockchain/errors";
+import { resolveBlockchainConfig } from "./blockchain/config";
+import { classifyFailure } from "./blockchain/errors";
 import {
   findReceipt,
   loadRegistrySnapshot,
   readMeterState,
-  submitRegistryWrite,
   verifyAdminAccess,
   type RegistrySnapshot,
   type RegistryWrite,
   type WritePhase,
   type WriteResult
 } from "./blockchain/registry";
-import {
-  applyAccountsChanged,
-  connectWalletWithAccountPicker,
-  detectAuthorizedWallet,
-  type ConnectedWallet
-} from "./blockchain/wallet";
-import { AccessGate } from "./components/AccessGate";
-import { SubmittedTransactions, type SubmittedTransaction } from "./components/SubmittedTransactions";
+import { recordGovernanceTransaction, signAsOwner } from "./operations/governance";
+import { isGovernanceWrite, relayWrite } from "./operations/relay";
+import { Audit } from "./pages/Audit";
 import { Bills } from "./pages/Bills";
 import { Consumption } from "./pages/Consumption";
 import { Dashboard } from "./pages/Dashboard";
 import { Devices } from "./pages/Devices";
 import { Meters } from "./pages/Meters";
+import { Operations } from "./pages/Operations";
+import { Users } from "./pages/Users";
+import { Wallets } from "./pages/Wallets";
 
-type Page = "dashboard" | "meters" | "bills" | "consumption" | "devices";
+type Page = "dashboard" | "meters" | "bills" | "consumption" | "devices" | "operations" | "wallets" | "users" | "audit";
 
 // Textos opcionais de uma escrita, por fase; sem eles o TxStatus usa os padrões.
 type TxLabels = Partial<Record<Exclude<TransactionState["phase"], "idle" | "error" | "reverted">, string>>;
@@ -42,32 +41,37 @@ const paths: Record<Page, string> = {
   meters: "/medidores",
   bills: "/cobrancas",
   consumption: "/consumo",
-  devices: "/dispositivos"
+  devices: "/dispositivos",
+  operations: "/operacoes",
+  wallets: "/carteiras",
+  users: "/usuarios",
+  audit: "/auditoria"
 };
+
+// Quem enxerga cada tela. A lista de permissões vem do servidor; isto só organiza a interface (a API autoriza).
+const pageAccess: Record<Page, readonly Permission[]> = {
+  dashboard: [PERMISSIONS.reportsRead],
+  meters: [PERMISSIONS.metersRead],
+  bills: [PERMISSIONS.billsRead],
+  consumption: [PERMISSIONS.reportsRead],
+  devices: [PERMISSIONS.reportsRead],
+  operations: [PERMISSIONS.operationsReadAll, PERMISSIONS.operationsReadOwn],
+  wallets: [PERMISSIONS.walletsManage],
+  users: [PERMISSIONS.usersManage],
+  audit: [PERMISSIONS.auditRead]
+};
+
 const navigation = [
   { id: "dashboard", label: "Visão geral", icon: LayoutDashboard },
   { id: "meters", label: "Medidores", icon: Gauge },
   { id: "bills", label: "Cobranças", icon: ReceiptText },
   { id: "consumption", label: "Consumo", icon: ChartColumn },
-  { id: "devices", label: "Dispositivos", icon: Fingerprint }
+  { id: "devices", label: "Dispositivos", icon: Fingerprint },
+  { id: "operations", label: "Operações", icon: History },
+  { id: "wallets", label: "Carteiras", icon: Wallet },
+  { id: "users", label: "Usuários", icon: UsersIcon },
+  { id: "audit", label: "Auditoria", icon: ScrollText }
 ] as const satisfies ReadonlyArray<{ id: Page; label: string; icon: unknown }>;
-
-const writeLabels: Record<RegistryWrite["functionName"], string> = {
-  registerMeter: "Cadastro de medidor",
-  activateMeter: "Ativação de medidor",
-  deactivateMeter: "Desativação de medidor",
-  setMeterCustomer: "Associação de cliente",
-  proposeMeterCustomer: "Proposta de troca de cliente",
-  applyMeterCustomerChange: "Troca de cliente",
-  cancelMeterCustomerChange: "Cancelamento de troca de cliente",
-  setMeterFirmwareVersion: "Versão do firmware informada",
-  setTariff: "Tarifa",
-  createBill: "Cobrança",
-  cancelBill: "Cancelamento de cobrança",
-  clearTamper: "Regularização de violação"
-};
-
-const INTERRUPTED = "Operação interrompida pela troca de conta ou de rede; nada foi enviado. Se a carteira ainda exibir a solicitação, recuse-a.";
 
 export interface AdminActions {
   // Envia uma escrita administrativa já validada; lança erro (classificável) em qualquer falha.
@@ -78,221 +82,91 @@ export interface AdminActions {
   setOperationRunning: (running: boolean) => void;
 }
 
-const sameWallet = (a: ConnectedWallet | null, b: ConnectedWallet | null) => accessKey(a) === accessKey(b);
-
 export default function App() {
+  return (
+    <SessionProvider>
+      <SessionGate>
+        <Portal />
+      </SessionGate>
+    </SessionProvider>
+  );
+}
+
+function Portal() {
+  const { state, api, can, canAny, logout } = useSession();
   const { page, navigate, link } = usePathRoute(paths);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [config, setConfig] = useState<BlockchainConfig | null>(null);
-  const [configError, setConfigError] = useState("");
-  const [publicClient, setPublicClient] = useState<ReturnType<typeof createRegistryPublicClient> | null>(null);
-  const [wallet, setWallet] = useState<ConnectedWallet | null>(null);
-  const [connecting, setConnecting] = useState(false);
-  const [walletError, setWalletError] = useState("");
-  const [check, setCheck] = useState<AccessCheck | null>(null);
-  const [checkAttempt, setCheckAttempt] = useState(0);
-  // Dados sempre amarrados à conta + rede que os carregou: nunca exibidos para outra.
-  const [loaded, setLoaded] = useState<{ key: string; data: RegistrySnapshot } | null>(null);
+  // Os dados do contrato são públicos: o portal os lê direto do RPC, sem carteira e sem passar pela API.
+  const setup = useMemo(() => {
+    try {
+      const config = resolveBlockchainConfig(
+        import.meta.env.VITE_ANVIL_RPC_URL,
+        import.meta.env.VITE_ENERGY_REGISTRY_ADDRESS
+      );
+      return { config, publicClient: createRegistryPublicClient(config), error: "" };
+    } catch (error) {
+      return { config: null, publicClient: null, error: classifyFailure(error).message };
+    }
+  }, []);
+  const { config, publicClient } = setup;
+  const [snapshot, setSnapshot] = useState<RegistrySnapshot | null>(null);
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(false);
   const [transaction, setTransaction] = useState<TransactionState>({ phase: "idle" });
   const [transactionLabels, setTransactionLabels] = useState<TxLabels | undefined>(undefined);
   const [operationRunning, setOperationRunning] = useState(false);
-  const [submitted, setSubmitted] = useState<Array<SubmittedTransaction & { generation: number }>>([]);
+  // Transações do owner já minerada(s) cujo registro no portal falhou: o hash fica aqui até ser registrado.
+  const [unrecorded, setUnrecorded] = useState<Hash[]>([]);
+  const [recordError, setRecordError] = useState("");
 
-  // `generation` muda (de forma síncrona, no próprio evento) a cada troca de conta/rede: respostas
-  // assíncronas iniciadas antes são descartadas. `operation` identifica a escrita dona do `transaction`.
-  const generation = useRef(0);
   const loadSequence = useRef(0);
+  const verified = useRef(false);
+  // Chaves de idempotência das escritas pela API: repetir o mesmo pedido após uma falha de rede não envia outra transação.
+  const idempotencyKeys = useRef(new Map<string, string>());
   const operation = useRef(0);
-  const walletRef = useRef<ConnectedWallet | null>(null);
-  walletRef.current = wallet;
 
-  const key = accessKey(wallet);
-  const access = resolveAccess({
-    configError,
-    hasProvider: typeof window !== "undefined" && Boolean(window.ethereum),
-    connecting,
-    wallet,
-    expectedChainId: CHAIN_ID,
-    check
-  });
-  const authorized = access.kind === "authorized";
-  const authorizedRef = useRef(false);
-  authorizedRef.current = authorized;
-  const snapshot = authorized && loaded && loaded.key === key ? loaded.data : null;
-
-  const invalidate = useCallback(() => {
-    generation.current += 1;
-    loadSequence.current += 1;
-    operation.current += 1;
-    setCheck(null);
-    setLoaded(null);
-    setLoadError("");
-    setLoading(false);
-    // Só o que ainda não foi enviado é interrompido; transação com hash continua acompanhada até o receipt.
-    setTransaction((current) => current.phase === "preparing" || current.phase === "awaiting-wallet"
-      ? { phase: "error", message: INTERRUPTED }
-      : current);
-  }, []);
-
-  useEffect(() => {
-    try {
-      const resolved = resolveBlockchainConfig(
-        import.meta.env.VITE_ANVIL_RPC_URL,
-        import.meta.env.VITE_ENERGY_REGISTRY_ADDRESS
-      );
-      setConfig(resolved);
-      setPublicClient(createRegistryPublicClient(resolved));
-    } catch (error) {
-      setConfigError(classifyFailure(error).message);
-    }
-  }, []);
-
-  useEffect(() => {
-    const provider = window.ethereum;
-    if (!provider) return;
-
-    const handleChainChanged = (chainId: string) => {
-      const current = walletRef.current;
-      if (!current || current.chainId === Number(chainId)) return;
-      invalidate();
-      setWallet({ ...current, chainId: Number(chainId) });
-    };
-    const handleAccountsChanged = (accounts: string[]) => {
-      try {
-        setWalletError("");
-        const next = applyAccountsChanged(walletRef.current, accounts);
-        if (sameWallet(next, walletRef.current)) return;
-        invalidate();
-        setWallet(next);
-      } catch (error) {
-        setWalletError(classifyFailure(error).message);
-      }
-    };
-
-    void detectAuthorizedWallet(provider)
-      .then((detected) => {
-        if (walletRef.current || !detected) return;
-        invalidate();
-        setWallet(detected);
-      })
-      .catch(() => undefined);
-
-    provider.on("chainChanged", handleChainChanged);
-    provider.on("accountsChanged", handleAccountsChanged);
-    return () => {
-      provider.removeListener("chainChanged", handleChainChanged);
-      provider.removeListener("accountsChanged", handleAccountsChanged);
-    };
-  }, [invalidate]);
-
-  // Verificação de acesso: rede do RPC, contrato no endereço configurado e owner() == conta conectada.
-  useEffect(() => {
-    if (!config || !publicClient || !wallet || wallet.chainId !== CHAIN_ID) return;
-    const checkedKey = accessKey(wallet)!;
-    const started = generation.current;
-    setCheck({ key: checkedKey, status: "checking" });
-    verifyAdminAccess(publicClient, config)
-      .then((owner) => {
-        if (started === generation.current) setCheck(ownerCheck(checkedKey, owner, wallet));
-      })
-      .catch((error) => {
-        if (started === generation.current) setCheck({ key: checkedKey, status: "error", message: classifyFailure(error).message });
-      });
-  }, [config, publicClient, wallet, checkAttempt]);
-
-  // Lê sempre a conta atual (refs): um `refresh` guardado por um componente antigo nunca carrega para outra conta.
+  // Uma resposta antiga nunca sobrescreve uma carga mais nova; o portal desmontado (sessão encerrada) ignora o resto.
   const refresh = useCallback(async (): Promise<RegistrySnapshot | null> => {
-    const current = walletRef.current;
-    const currentKey = accessKey(current);
-    if (!config || !publicClient || !current || !currentKey || !authorizedRef.current) return null;
-    const started = generation.current;
+    if (!config || !publicClient) return null;
     const sequence = ++loadSequence.current;
-    const isCurrent = () => started === generation.current && sequence === loadSequence.current;
     setLoading(true);
     setLoadError("");
     try {
-      const data = await loadRegistrySnapshot(publicClient, config);
-      if (!isCurrent()) return null;
-      if (data.owner.toLowerCase() !== current.address.toLowerCase()) {
-        setLoaded(null);
-        setCheck({ key: currentKey, status: "unauthorized" });
-        return null;
+      if (!verified.current) {
+        await verifyAdminAccess(publicClient, config);
+        verified.current = true;
       }
-      setLoaded({ key: currentKey, data });
+      const data = await loadRegistrySnapshot(publicClient, config);
+      if (sequence !== loadSequence.current) return null;
+      setSnapshot(data);
       return data;
     } catch (error) {
-      if (isCurrent()) setLoadError(classifyFailure(error).message);
+      if (sequence === loadSequence.current) setLoadError(classifyFailure(error).message);
       return null;
     } finally {
-      if (isCurrent()) setLoading(false);
+      if (sequence === loadSequence.current) setLoading(false);
     }
   }, [config, publicClient]);
 
   useEffect(() => {
-    if (authorized) void refresh();
-  }, [authorized, key, refresh]);
+    void refresh();
+  }, [refresh]);
 
   // Bloqueia qualquer nova escrita enquanto uma transação (simples, wizard ou lote) está em andamento.
   const busy = isTransactionInFlight(transaction) || operationRunning;
 
-  async function connectWallet() {
-    const provider = window.ethereum;
-    if (!provider) {
-      setWalletError("Nenhuma carteira digital encontrada no navegador. Instale ou habilite uma extensão de carteira.");
-      return;
-    }
-    setConnecting(true);
-    setWalletError("");
-    try {
-      const next = await connectWalletWithAccountPicker(provider);
-      if (!sameWallet(next, walletRef.current)) {
-        invalidate();
-        setWallet(next);
-      }
-    } catch (error) {
-      setWalletError(classifyFailure(error).message);
-    } finally {
-      setConnecting(false);
-    }
-  }
-
-  const settle = useCallback((hash: Hash, status: SubmittedTransaction["status"]) => {
-    setSubmitted((list) => list.flatMap((tx) => {
-      if (tx.hash !== hash) return [tx];
-      // Enviada e concluída na mesma sessão: a própria tela que a enviou mostra o resultado.
-      if (tx.generation === generation.current) return [];
-      return [{ ...tx, status }];
-    }));
-  }, []);
-
   const submit = useCallback(async (action: RegistryWrite, onPhase: (phase: WritePhase) => void): Promise<WriteResult> => {
-    const current = walletRef.current;
     if (!config || !publicClient) throw new Error("Dados do sistema não carregados. Atualize e tente novamente.");
-    if (!current) throw new Error("Conecte sua carteira para continuar.");
-    if (current.chainId !== CHAIN_ID) throw new Error("Conecte sua carteira à rede do sistema.");
-    if (!authorizedRef.current) throw new Error("A carteira conectada não tem permissão de administrador.");
-    const provider = window.ethereum;
-    if (!provider) throw new Error("A carteira digital foi desconectada do navegador.");
-    const sentIn = generation.current;
-    let hash: Hash | undefined;
-    try {
-      const result = await submitRegistryWrite(publicClient, config, current.address, provider, action, (phase) => {
-        if (phase.phase === "submitted") {
-          const sent = phase.hash;
-          hash = sent;
-          setSubmitted((list) => [...list, { hash: sent, label: writeLabels[action.functionName], account: current.address, status: "pending", generation: sentIn }]);
-        }
-        onPhase(phase);
-      });
-      settle(result.hash, "confirmed");
-      return result;
-    } catch (error) {
-      if (hash) settle(hash, error instanceof TransactionRevertedError ? "reverted" : "unknown");
-      throw error;
+    // Tarifa e lista de operadores só valem assinadas pelo owner, na carteira dele; o resto é executado pela API.
+    if (isGovernanceWrite(action)) {
+      return signAsOwner(
+        { api, publicClient, config, onUnrecorded: (hash) => setUnrecorded((list) => (list.includes(hash) ? list : [...list, hash])) },
+        action,
+        onPhase
+      );
     }
-  }, [config, publicClient, settle]);
+    return relayWrite({ api, publicClient, keys: idempotencyKeys.current }, action, onPhase);
+  }, [api, config, publicClient]);
 
   const actions: AdminActions = useMemo(() => ({
     submit,
@@ -305,11 +179,11 @@ export default function App() {
     }
   }), [submit, refresh, publicClient, config]);
 
-  async function runAdminWrite(action: RegistryWrite, labels?: TxLabels) {
-    if (busy) return;
+  // `true` quando a transação foi confirmada (as páginas que dependem do resultado recarregam a própria lista).
+  async function runAdminWrite(action: RegistryWrite, labels?: TxLabels): Promise<boolean> {
+    if (busy) return false;
     const own = ++operation.current;
     let sentHash: Hash | undefined;
-    // Escrita substituída (troca de conta) só volta a atualizar o aviso se já tinha hash exibido.
     const apply = (next: TransactionState) => setTransaction((current) =>
       own === operation.current || (sentHash !== undefined && "hash" in current && current.hash === sentHash) ? next : current);
     setTransactionLabels(labels);
@@ -320,11 +194,13 @@ export default function App() {
       });
       apply({ phase: "confirmed", hash });
       void refresh();
+      return true;
     } catch (error) {
       const failure = classifyFailure(error);
       apply(failure.kind === "reverted" && failure.hash
         ? { phase: "reverted", hash: failure.hash, message: failure.message }
         : { phase: "error", message: failure.message, ...(failure.hash ? { hash: failure.hash } : {}) });
+      return false;
     }
   }
 
@@ -340,40 +216,27 @@ export default function App() {
     void runAdminWrite({ functionName, args: [meterId, customer] });
   }
 
-  const shownHash = "hash" in transaction ? transaction.hash : undefined;
-  // Transações enviadas por uma conta/rede anterior: acompanhadas aqui, já que a tela que as enviou foi fechada.
-  const earlier = submitted.filter((tx) => tx.generation !== generation.current && tx.hash !== shownHash);
-  const sharedNotices = (
-    <>
-      {walletError && <Notice tone="danger">{walletError}</Notice>}
-      <TxStatus
-        labels={transactionLabels}
-        onDismiss={() => {
-          setTransaction({ phase: "idle" });
-          if (shownHash) setSubmitted((list) => list.filter((tx) => tx.hash !== shownHash));
-        }}
-        state={transaction}
-      />
-      <SubmittedTransactions onDismiss={(hash) => setSubmitted((list) => list.filter((tx) => tx.hash !== hash))} transactions={earlier} />
-    </>
-  );
-
-  if (access.kind !== "authorized") {
-    return (
-      <AccessGate
-        access={access}
-        expectedChainId={CHAIN_ID}
-        notices={walletError || transaction.phase !== "idle" || earlier.length ? sharedNotices : undefined}
-        onConnect={() => void connectWallet()}
-        onRetry={() => setCheckAttempt((attempt) => attempt + 1)}
-      />
-    );
+  async function recordPending(hash: Hash) {
+    setRecordError("");
+    try {
+      await recordGovernanceTransaction(api, hash);
+      setUnrecorded((list) => list.filter((item) => item !== hash));
+    } catch (error) {
+      setRecordError(classifyFailure(error).message);
+    }
   }
+
+  const allowed = (id: Page) => canAny(...pageAccess[id]);
+  const visibleNavigation = navigation.filter(({ id }) => allowed(id));
+  // Perfil sem acesso à visão geral (funcionário) abre na primeira tela que pode usar.
+  const home = visibleNavigation[0]?.id ?? null;
+  const shown: Page | null = page === "dashboard" && !allowed("dashboard") ? home : page;
 
   const meters = snapshot?.meters ?? [];
   const bills = snapshot?.bills ?? [];
   const writesDisabled = loading || busy || !snapshot;
   const initialLoading = loading && !snapshot;
+  const user = state.status === "authenticated" ? state.user : null;
 
   return (
     <div className="shell">
@@ -397,8 +260,8 @@ export default function App() {
         </div>
         <div className={`sidebar-body${menuOpen ? " sidebar-open" : ""}`}>
           <nav aria-label="Navegação principal" id="main-navigation" onClick={() => setMenuOpen(false)}>
-            {navigation.map(({ id, label, icon: Icon }) => (
-              <a {...link(id)} aria-current={page === id ? "page" : undefined} className="nav-item" key={id}>
+            {visibleNavigation.map(({ id, label, icon: Icon }) => (
+              <a {...link(id)} aria-current={shown === id ? "page" : undefined} className="nav-item" key={id}>
                 <Icon aria-hidden size={18} strokeWidth={1.75} />
                 <span>{label}</span>
               </a>
@@ -406,13 +269,13 @@ export default function App() {
           </nav>
           <div className="sidebar-foot">
             <div className="account">
-              <span className="account-label">Administrador</span>
-              <code title={access.address}>{formatAddress(access.address)}</code>
+              <span className="account-label">{user ? roleLabels[user.role] : ""}</span>
+              {user && <code title={user.displayName}>{user.username}</code>}
               <span className="account-meta">Rede #{CHAIN_ID}{config ? <> · registro <code title={config.registryAddress}>{formatAddress(config.registryAddress)}</code></> : null}</span>
             </div>
             <div className="account-actions">
               <Button
-                disabled={loading}
+                disabled={loading || !config}
                 icon={<RefreshCw aria-hidden className={loading ? "ui-spin" : undefined} size={15} />}
                 onClick={() => void refresh()}
                 size="sm"
@@ -420,7 +283,7 @@ export default function App() {
               >
                 {loading ? "Atualizando…" : "Atualizar dados"}
               </Button>
-              <Button icon={<ArrowLeftRight aria-hidden size={15} />} onClick={() => void connectWallet()} size="sm" variant="ghost">Trocar conta</Button>
+              <Button icon={<LogOut aria-hidden size={15} />} onClick={() => void logout()} size="sm" variant="ghost">Sair</Button>
             </div>
           </div>
         </div>
@@ -428,6 +291,7 @@ export default function App() {
 
       <main className="content">
         <div className="notices">
+          {setup.error && <Notice title="Configuração incompleta" tone="danger">{setup.error}</Notice>}
           {loadError && (
             <Notice
               action={<Button onClick={() => void refresh()} size="sm">Tentar novamente</Button>}
@@ -437,18 +301,43 @@ export default function App() {
               {loadError}
             </Notice>
           )}
-          {sharedNotices}
+          {unrecorded.map((hash) => (
+            <Notice
+              action={<Button onClick={() => void recordPending(hash)} size="sm">Registrar agora</Button>}
+              key={hash}
+              title="Transação confirmada, mas ainda não registrada no portal"
+              tone="warning"
+            >
+              A transação <code title={hash}>{formatAddress(hash)}</code> foi assinada pelo owner e aceita pela rede, mas o portal
+              não conseguiu guardá-la na trilha de auditoria. A mudança já vale no contrato.
+            </Notice>
+          ))}
+          {recordError && <Notice tone="danger">{recordError}</Notice>}
+          <TxStatus
+            labels={transactionLabels}
+            onDismiss={() => setTransaction({ phase: "idle" })}
+            state={transaction}
+          />
         </div>
 
-        {page === null && (
-          <EmptyState action={<a className="ui-link-button" {...link("dashboard")}>Ir para a visão geral</a>} title="Página não encontrada">
+        {shown === null && page === null && (
+          <EmptyState action={home ? <a className="ui-link-button" {...link(home)}>Ir para o início</a> : undefined} title="Página não encontrada">
             O endereço acessado não corresponde a nenhuma tela do portal.
           </EmptyState>
         )}
-        {page === "dashboard" && <Dashboard bills={bills} loading={initialLoading} meters={meters} snapshot={snapshot} onNavigate={navigate} />}
-        {page === "meters" && (
+        {shown === null && page !== null && (
+          <EmptyState title="Sem acesso">Seu perfil não inclui nenhuma tela do portal. Peça a um administrador para revisar o seu acesso.</EmptyState>
+        )}
+        {shown !== null && !allowed(shown) && (
+          <EmptyState action={home ? <a className="ui-link-button" {...link(home)}>Ir para o início</a> : undefined} title="Sem permissão para esta tela">
+            O seu perfil não inclui acesso a esta página. Peça a um administrador se precisar dela.
+          </EmptyState>
+        )}
+        {shown === "dashboard" && allowed("dashboard") && <Dashboard bills={bills} loading={initialLoading} meters={meters} snapshot={snapshot} onNavigate={navigate} />}
+        {shown === "meters" && allowed("meters") && (
           <Meters
             actions={actions}
+            can={can}
             disabled={writesDisabled}
             loading={initialLoading}
             meters={meters}
@@ -460,10 +349,11 @@ export default function App() {
             snapshot={snapshot}
           />
         )}
-        {page === "bills" && (
+        {shown === "bills" && allowed("bills") && (
           <Bills
             actions={actions}
             bills={bills}
+            can={can}
             disabled={writesDisabled}
             meters={meters}
             onCreateBill={(meterId, start, end, due) => void runAdminWrite({ functionName: "createBill", args: [meterId, start, end, due] })}
@@ -473,8 +363,14 @@ export default function App() {
             tariffWeiPerWh={snapshot?.tariffWeiPerWh ?? 0n}
           />
         )}
-        {page === "consumption" && <Consumption meters={meters} />}
-        {page === "devices" && <Devices meters={meters} />}
+        {shown === "consumption" && allowed("consumption") && <Consumption meters={meters} />}
+        {shown === "devices" && allowed("devices") && <Devices meters={meters} />}
+        {shown === "operations" && allowed("operations") && <Operations />}
+        {shown === "wallets" && allowed("wallets") && (
+          <Wallets disabled={writesDisabled} onGovernance={(action) => runAdminWrite(action)} />
+        )}
+        {shown === "users" && allowed("users") && <Users />}
+        {shown === "audit" && allowed("audit") && <Audit />}
       </main>
     </div>
   );

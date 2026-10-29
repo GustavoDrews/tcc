@@ -226,3 +226,13 @@
 @media (max-width: 560px) {
   .metric-strip > .ui-metric { border-bottom: 1px solid var(--line); border-right: 0; }
 }
+
+/* Telas de entrada (login e troca da senha provisória) */
+.login-form { max-width: 420px; }
+.login-form .gate-action { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
+.login-form input { width: 100%; }
+
+/* Telas administrativas (usuários, carteiras, operações, auditoria) */
+.filter-row { align-items: flex-end; display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.filter-row .ui-field { min-width: 200px; }
+.audit-details { background: var(--surface-muted); border: 1px solid var(--line); border-radius: var(--radius-lg); font-size: 13px; margin: 0; max-height: 320px; overflow: auto; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; }

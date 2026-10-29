@@ -1,12 +1,13 @@
 # dApp da distribuidora — Portal da Distribuidora
 
-SPA React + TypeScript + Vite + viem e CSS puro para consultar e administrar `EnergyRegistry`. O app não tem backend nem banco de dados; lê e envia transações por JSON-RPC na chain ID `31337`. Desenvolvimento local usa Anvil; o build de demonstração pode usar o RPC Gateway da VPS.
+SPA React + TypeScript + Vite + viem e CSS puro para consultar e administrar `EnergyRegistry`. O funcionário **entra com usuário e senha** (API `services/api`, ver `docs/autenticacao-rbac.md`); os dados do contrato são lidos direto por JSON-RPC (chain ID `31337`), sem carteira. As operações do dia a dia (cadastro de medidor, associação de cliente, cobranças, correções) são pedidas à API, que as executa com uma conta de **operador** autorizada no contrato; só a governança (tarifa e lista de operadores) é assinada na carteira do **owner**, no navegador. Desenvolvimento local usa Anvil; o build de demonstração pode usar o RPC Gateway da VPS.
 
 ## Dependências
 
 - Node.js e npm;
 - Foundry (`forge` e `anvil`);
-- MetaMask ou outra carteira injetada no navegador.
+- a API rodando (`docs/desenvolvimento.md`): o Vite repassa `/api` para ela;
+- MetaMask ou outra carteira injetada **apenas** para a governança do Administrador (tarifa e operadores), com a conta do owner.
 
 Instale as dependências da aplicação:
 
@@ -27,9 +28,10 @@ Configure:
 ```dotenv
 VITE_ANVIL_RPC_URL=http://127.0.0.1:8545
 VITE_ENERGY_REGISTRY_ADDRESS=0x...
+VITE_API_BASE_URL=/api
 ```
 
-`VITE_ENERGY_REGISTRY_ADDRESS` é o endereço retornado pelo deploy local. Não configure private keys ou seed phrases no Vite, no código ou em arquivos `.env`.
+`VITE_ENERGY_REGISTRY_ADDRESS` é o endereço retornado pelo deploy local. `VITE_API_BASE_URL` é a base da API na **mesma origem** (padrão `/api`); em desenvolvimento o Vite faz proxy para `http://127.0.0.1:8000` (`API_PROXY_TARGET` muda o destino). Não configure private keys ou seed phrases no Vite, no código ou em arquivos `.env`.
 
 ## Anvil, deploy e dados locais
 
@@ -63,42 +65,39 @@ ENERGY_REGISTRY_ADDRESS=0x... forge script script/Seed.s.sol:SeedScript \
 O seed cria 3 medidores (clientes A, B, C), leituras mensais com consumo residencial (medidor 1: … 1702 → 1880 → 2038 → 2222 kWh; medidor 2: … 5259 → 5470 → 5688 kWh; medidor 3: … 2078 → 2215 → 2356 kWh), 12 cobranças históricas na tarifa 81×10⁹ wei/Wh (~R$ 0,98/kWh) já pagas pelos clientes (#1–#4 medidor 1, #5–#8 medidor 2, #9–#12 medidor 3) e três cobranças pendentes: #13 = 158 kWh × 81×10⁹ = 0,012798 ETH; com a tarifa reajustada para 86×10⁹ wei/Wh (~R$ 1,04/kWh), #14 = 184 kWh = 0,015824 ETH e #15 = 218 kWh = 0,018748 ETH. O último período do medidor 3 (141 kWh) fica sem cobrança, para demonstrar o lote. A referência em R$ usa o ETH a ~R$ 12.100 (out/2026). Nas pagas, `createdAt`/`paidAt`/`dueDate` são do momento do seed (o contrato usa `block.timestamp`); só o período é histórico. Endereços de cliente podem ser trocados com `DEMO_CLIENT_A_ADDRESS`, `DEMO_CLIENT_B_ADDRESS` e `DEMO_CLIENT_C_ADDRESS`. O seed autoriza o owner como Oracle apenas no contrato local. Não executar em rede pública.
 
 4. Copiar o endereço do EnergyRegistry: `cp .env.example .env` em `apps/distributor` e preencher `VITE_ENERGY_REGISTRY_ADDRESS`.
-5. Iniciar o Vite: `npm run dev` em `apps/distributor`.
-6. Configurar MetaMask: rede "Anvil local", RPC `http://127.0.0.1:8545`, Chain ID `31337`, moeda `ETH`.
-7. Importar conta de teste: na MetaMask, importe a conta 0 pela private key pública de desenvolvimento exibida pelo próprio Anvil na inicialização (nunca em arquivos do repositório). Para o teste de cliente, importe a conta 1 (Cliente A).
-8. Abrir `http://localhost:5173` ao executar Vite diretamente; no Compose local, usar `http://127.0.0.1:5174`. No ambiente de demonstração, usar a URL configurada para a aplicação.
-9. Navegar: Dashboard (3 medidores ativos, cobranças pendentes, total pendente 80500 wei), Medidores, Consumo (130/270/180/250 Wh), Cobranças e Dispositivos. Com a conta de Cliente A, o app mostra a tela de acesso não autorizado e não abre o painel; o contrato também rejeitaria as escritas.
+5. Subir e migrar a API e criar o primeiro administrador (`docs/desenvolvimento.md` §3). Com o Docker, `./docker/scripts/up.sh` faz tudo (inclusive autorizar o operador de desenvolvimento no Seed).
+6. Iniciar o Vite: `npm run dev` em `apps/distributor` e abrir `http://127.0.0.1:5173` (no Compose local, `http://127.0.0.1:5174`).
+7. Entrar com o administrador, criar um Gerente e um Funcionário na tela **Usuários** e entrar como cada um para ver a diferença de telas e ações.
+8. Para a governança (tarifa, autorizar/revogar operador), configure a MetaMask na rede "Anvil local" (RPC `http://127.0.0.1:8545`, Chain ID `31337`, moeda `ETH`) e importe a conta 0 pela private key pública de desenvolvimento exibida pelo próprio Anvil na inicialização (nunca em arquivos do repositório). Para o teste do dApp do Cliente, importe a conta 1 (Cliente A).
+9. Navegar: Visão geral (3 medidores ativos, cobranças pendentes, total pendente 80500 wei), Medidores, Consumo (130/270/180/250 Wh), Cobranças, Dispositivos, Operações e, para o Administrador, Carteiras, Usuários e Auditoria.
 
-## Iniciar e conectar carteira
+## Entrar no portal
 
-Na pasta `apps/distributor`:
+Na pasta `apps/distributor`: `npm run dev` (com a API no ar). **Nada do portal é montado nem carregado antes de haver sessão** (`src/auth/SessionGate.tsx`):
 
-```sh
-npm run dev
-```
+1. Sem sessão: só a tela de login (`src/pages/Login.tsx`). Sem carteira, sem MetaMask, sem endereço de owner na tela.
+2. Com senha provisória (`mustChangePassword`): só a tela "Defina a sua senha" (`ChangePassword.tsx`); o resto do portal fica bloqueado também na API (`403 password_change_required`).
+3. Com sessão: o portal lê o contrato pelo RPC (`verifyAdminAccess` confere a rede e o contrato na primeira carga) e mostra as telas e ações **do perfil**. A lista de permissões vem de `GET /api/v1/auth/me`; a interface só a consome. Sessão encerrada ou revogada no servidor (401) volta ao login com aviso.
 
-Adicione a rede à carteira:
+| Perfil | Vê e faz |
+|---|---|
+| Funcionário | Medidores (cadastrar, associar o primeiro cliente), Cobranças (individual e em lote), Operações (só as próprias). Abre direto em Medidores |
+| Gerente | Tudo do Funcionário mais Visão geral, Consumo, Dispositivos, todas as Operações e as ações corretivas (cancelar cobrança, ativar/desativar, regularizar violação, trocar cliente, corrigir a versão informativa) |
+| Administrador | Tudo do Gerente mais tarifa, **Carteiras**, **Usuários** e **Auditoria** |
 
-- Nome: Anvil local
-- RPC: `http://127.0.0.1:8545`
-- Chain ID: `31337`
-- Moeda: `ETH`
+O controle é de interface: quem autoriza é a API (HTTP) e, por baixo, o contrato. Os dados on-chain continuam públicos pelo RPC. "Desativar medidor" só bloqueia leituras; não corta energia.
 
-Conecte a conta que implantou o contrato. **Nada do painel administrativo é exibido nem carregado antes da verificação de acesso** (`src/blockchain/access.ts`, `src/components/AccessGate.tsx`):
+### Governança com a carteira do owner
 
-1. Sem carteira: só a identificação do portal e "Conectar carteira".
-2. Com carteira: confere a rede da carteira (`31337`), a rede do RPC configurado, se há contrato no endereço configurado e se `owner()` é a conta conectada (`verifyAdminAccess` em `src/blockchain/registry.ts`).
-3. Só então o snapshot é carregado e o painel aparece. Conta sem permissão vê "Esta carteira não é a administradora do registro", com "Trocar conta", e o endereço do owner não é exibido.
-
-Trocar de conta ou de rede, ou desconectar, fecha o painel na hora e descarta verificações e snapshots em andamento: cada resposta é amarrada à conta + rede que a pediu, e respostas atrasadas são ignoradas. Uma operação ainda não enviada é marcada como interrompida; uma transação já enviada (com hash) continua acompanhada até o recibo, inclusive fora do painel.
-
-O controle é de interface: os dados on-chain continuam públicos pelo RPC, e quem autoriza cada escrita é o contrato (`onlyOwner`). O app não troca a rede automaticamente.
+Tarifa e autorização de operadores abrem a carteira (MetaMask) **na hora de assinar**: o portal detecta a conta, confere a rede e o `owner()` e **avisa se a conta conectada não é o owner**; envia (simulando antes); e informa o hash à API, que confere a evidência na cadeia e registra (`src/operations/governance.ts`). Se a transação minerou mas o registro falhou, aparece "Registrar agora". Detalhes: `docs/carteiras-e-relayer.md`.
 
 ## Funcionalidades
 
 - **Visão geral**: medidores operacionais, pendências, cobranças em aberto/vencidas e tarifa, tudo lido do contrato.
 - **Status operacional** (`src/meters/meterStatus.ts`): um medidor só é "Operacional" quando está ativo e tem a chave pública provisionada (enrollment). Espelha `recordReading` (`MeterInactive`) e a exigência do Oracle. A versão do firmware é só informativa e não entra nessa decisão. Os estados são Operacional, Aguardando ativação, Inativo e Violação detectada.
 - **Regularizar violação** (detalhe do medidor): medidor com violação mostra o aviso e, depois da vistoria em campo, "Regularizar após vistoria" com motivo obrigatório (ex.: nº da ordem de serviço) e confirmação; só então envia `clearTamper(meterId, motivo)`. O motivo fica no evento `TamperCleared`; as leituras e cobranças já marcadas continuam marcadas. O medidor limpa o próprio latch na próxima consulta de `/device-config` (até 5 min; reiniciar antecipa).
+- **Operações, Carteiras, Usuários e Auditoria** (novas): *Operações* lista quem pediu cada operação, o estado e a transação (e permite "Conferir na rede" quando o resultado é desconhecido); *Carteiras* mostra a conta operacional da API, o estado de cada carteira **lido do contrato** e as ações Autorizar/Revogar (assinadas pelo owner); *Usuários* cria (senha provisória mostrada uma vez), edita, desativa, redefine senha e revoga sessões; *Auditoria* mostra a trilha com filtros e paginação.
+- **Escritas pela API** (`src/operations/relay.ts`): o wizard, o lote e as páginas continuam chamando `submit(action, onPhase)`; o adaptador traduz cada ação para a rota da API com `Idempotency-Key` (reaproveitada enquanto a falha for de rede), espera a operação ficar `confirmed`, confere o receipt no RPC público e devolve o mesmo resultado de antes. `202` (resultado desconhecido) vira "Operação enviada, mas a confirmação não pôde ser verificada. Confira antes de repetir.". Os erros do contrato devolvidos pela API usam as mesmas mensagens da simulação na carteira.
 - **Cadastro de medidor** (wizard: Identificação → Cliente → Revisão). Device ID e identidade são validados em bytes UTF-8 (≤ 32, igual ao `bytes32` do contrato) e contra IDs já registrados, e a **versão do firmware gravado no dispositivo** (`1.2.3`) é informada na mesma etapa. É só informativa: vai como terceiro argumento de `registerMeter` e pode ser corrigida depois nos detalhes do medidor (`setMeterFirmwareVersion`, "Corrigir versão"). A execução envia `registerMeter` → `setMeterCustomer` (opcional), uma transação por etapa, **não atômicas**. O `meterId` vem do evento `MeterRegistered`. Se a associação do cliente falhar, o medidor continua registrado, e "Tentar novamente" (ou "Associar" nos detalhes) retoma sem repetir `registerMeter` (`src/meters/registration.ts`). Não há catálogo, hash nem atualização remota de firmware (removidos na `v0.24.0`).
 - **Mês de referência** (`Ref. MM/AAAA`): é o mês, no fuso `America/Sao_Paulo`, da leitura atual (final) da cobrança. Tabelas, lote e cobrança individual mostram a referência no lugar do intervalo de datas (as datas ficam no `title`). Lote e cobrança individual pedem o mês: cada medidor é cobrado do `endReadingIndex` da última cobrança (ou da leitura 0) até a **última leitura dentro do mês**; sem leitura no mês, "Sem leitura no mês". O lote sugere o mês mais recente com algum período elegível. A cobrança individual mostra o resumo no formato de fatura: leitura anterior, leitura atual, nº de dias, consumo e valor estimado. Não há "próxima leitura", porque a emissão é manual.
 - **Cobranças em lote** (`src/billing/batch.ts`): para cada medidor, o próximo período não faturado vai do `endReadingIndex` da última cobrança (ou da leitura 0) até a última leitura do mês de referência. Medidores inelegíveis (sem cliente, sem tarifa, sem leitura nova, consumo zero, período já cobrado) não podem ser selecionados. Inativo e "Violação registrada" (leitura final do período com `tamperDetected = true`, regra de `billTampered`) geram aviso, porque o contrato aceita; o mesmo aviso aparece na cobrança individual, e a lista de cobranças marca com "Violação" as cobranças cujo período termina numa leitura com tamper. Uma `createBill` por medidor, em série, com resultado individual. Falhas recuperáveis (carteira recusou, rede, resultado desconhecido após conferir o hash) podem ser repetidas, e a repetição reavalia a elegibilidade com dados novos. `BillAlreadyExists` vira "já faturado". O valor da prévia é uma estimativa; o oficial é o gravado pelo contrato.
@@ -112,15 +111,16 @@ O controle é de interface: os dados on-chain continuam públicos pelo RPC, e qu
 
 ## Rotas
 
-| Caminho | Tela |
-|---|---|
-| `/` | Visão geral |
-| `/medidores` | Medidores |
-| `/cobrancas` | Cobranças |
-| `/consumo` | Consumo |
-| `/dispositivos` | Dispositivos |
+| Caminho | Tela | Quem vê |
+|---|---|---|
+| `/` | Visão geral | Gerente, Administrador (o Funcionário cai na primeira tela permitida) |
+| `/medidores` | Medidores | todos |
+| `/cobrancas` | Cobranças | todos |
+| `/consumo`, `/dispositivos` | Consumo, Dispositivos | Gerente, Administrador |
+| `/operacoes` | Operações | todos (o Funcionário vê só as próprias) |
+| `/carteiras`, `/usuarios`, `/auditoria` | Carteiras, Usuários, Auditoria | Administrador |
 
-Cada tela tem um caminho próprio (`usePathRoute` de `@tcc/ui`, History API, sem roteador): o link pode ser aberto direto, atualizado (F5) e navegado com voltar/avançar. O caminho só escolhe a tela **depois** do bloqueio de acesso (carteira = `owner()`); não autoriza nada (as regras são do contrato) e não carrega IDs ou endereços. Caminho desconhecido mostra "Página não encontrada". Em produção, `docker/nginx/default.conf` devolve o `index.html` para qualquer caminho fora de `/assets/` (que responde 404 real); o Caddy só repassa o subdomínio e não precisou mudar.
+Cada tela tem um caminho próprio (`usePathRoute` de `@tcc/ui`, History API, sem roteador): o link pode ser aberto direto, atualizado (F5) e navegado com voltar/avançar. O caminho só escolhe a tela **depois** do login; não autoriza nada e não carrega IDs ou endereços. Tela fora do perfil mostra "Sem permissão para esta tela" (e **não** chama a API dela); caminho desconhecido mostra "Página não encontrada". Em produção, `docker/nginx/default.conf` devolve o `index.html` para qualquer caminho fora de `/assets/` (que responde 404 real); no compose local, `docker/nginx/distributor.conf` acrescenta o proxy `/api/`.
 
 ## Testar
 
@@ -132,7 +132,7 @@ npm run build
 `npm test` roda só os unitários: lógica de domínio (`src/**/*.test.ts`), componentes com Testing Library + jsdom (`*.test.tsx`) e os testes de `packages/ui`.
 
 A integração (`*.integration.test.ts`) precisa de um Anvil próprio (não o da stack) com Deploy + Seed e de `forge build` em `contracts/`:
-- `src/App.test.tsx` (unitário, carteira e registro simulados) cobre o acesso: sem carteira, rede errada, conta sem permissão, erro de verificação, troca e desconexão, respostas atrasadas de `owner()` e do snapshot, e transações enviadas ou interrompidas durante a troca de conta. `src/blockchain/access.test.ts` cobre a máquina de estados e `verifyAdminAccess`.
+- `src/App.test.tsx` (unitário, API simulada em `src/test/fakeApi.ts` e contrato simulado) cobre o acesso por sessão (login, senha provisória, logout, sessão revogada, telas por perfil), as cargas do contrato (erro e nova tentativa, respostas atrasadas, logout durante a carga), as escritas pela API (CSRF, idempotência, erro de contrato, conta operacional sem autorização, resultado desconhecido) e a governança pela carteira do owner. `src/pages/{Users,Wallets,Operations,Audit,permissions}.test.tsx`, `src/operations/relay.test.ts` e `src/auth/*.test.ts` cobrem as telas novas, o adaptador e o cliente HTTP. `src/blockchain/registry.test.ts` cobre `verifyAdminAccess`. A cópia das permissões por perfil (`src/test/rolePermissions.json`) é conferida contra a API.
 - `src/blockchain/anvil.integration.test.ts` usa o cenário do Seed (consulta, criação de cobrança, rejeição de carteira sem permissão). Ela cria uma cobrança, então refaça o seed depois.
 - `src/meters/registration.integration.test.ts` e `src/billing/batch.integration.test.ts` implantam **o próprio** `EnergyRegistry` (`src/test/anvil.ts`, a partir de `contracts/out`) e cobrem o cadastro com a versão informativa, a falha parcial e a retomada, a correção da versão, lote com falha isolada, repetição sem duplicar e transação revertida com hash.
 - `src/billing/cancel.integration.test.tsx` implanta o próprio contrato e cobre o cancelamento: intervalo reservado, conta sem permissão rejeitada, evento com motivo, pagamento da cancelada rejeitado, refaturamento do mesmo intervalo (pelo planejador do lote), paga não cancelável e o fluxo pela tela.
@@ -146,4 +146,4 @@ VITE_ENERGY_REGISTRY_ADDRESS=0x... \
 npm run test:integration
 ```
 
-Validação manual: iniciar Anvil, implantar o contrato, executar o seed, iniciar o app e conferir visão geral, cadastro (com a versão informativa do firmware), lote, tarifa e cobranças. As transações exibem hash e estado de confirmação. O pagamento é feito no dApp do Cliente. Registrar/autorizar/revogar firmware (`registerFirmware`, `authorizeFirmware`, `revokeFirmware`) não está nesta interface.
+Validação manual: iniciar Anvil, implantar o contrato, executar o seed, iniciar o app e conferir visão geral, cadastro (com a versão informativa do firmware), lote, tarifa e cobranças. As transações exibem hash e estado de confirmação. O pagamento é feito no dApp do Cliente. Registrar/autorizar/revogar firmware (`registerFirmware`, `authorizeFirmware`, `revokeFirmware`) não está nesta interface (OTA removido na `v0.24.0`).

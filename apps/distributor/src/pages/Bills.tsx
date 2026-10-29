@@ -38,6 +38,7 @@ import {
   type TableFilter
 } from "@tcc/ui";
 import type { AdminActions } from "../App";
+import { PERMISSIONS, type Permission } from "../auth/permissions";
 import type { MeterView, RegistrySnapshot } from "../blockchain/registry";
 import { BatchBilling, defaultDueDate, parseDueDate } from "../components/BatchBilling";
 import { billTampered, defaultReferenceMonth, ineligibilityLabels, planNextBill, referenceMonthOptions, warningLabels, type BillPlan } from "../billing/batch";
@@ -52,9 +53,13 @@ interface BillsProps {
   onSetTariff: (weiPerWh: bigint) => void;
   onCreateBill: (meterId: bigint, startIndex: bigint, endIndex: bigint, dueDate: bigint) => void;
   onCancelBill: (billId: bigint, reason: string) => void;
+  // Esconde o que o perfil não pode fazer (só organiza a tela: a API é quem autoriza). Sem a prop, tudo aparece.
+  can?: (permission: Permission) => boolean;
 }
 
-export function Bills({ meters, bills, snapshot, tariffWeiPerWh, disabled, actions, onSetTariff, onCreateBill, onCancelBill }: BillsProps) {
+const allowAll = () => true;
+
+export function Bills({ meters, bills, snapshot, tariffWeiPerWh, disabled, actions, onSetTariff, onCreateBill, onCancelBill, can = allowAll }: BillsProps) {
   const [batchOpen, setBatchOpen] = useState(false);
   const [cancelTarget, setCancelTarget] = useState<Bill | null>(null);
   const [singleOpen, setSingleOpen] = useState(false);
@@ -87,7 +92,7 @@ export function Bills({ meters, bills, snapshot, tariffWeiPerWh, disabled, actio
       key: "actions",
       header: "",
       // Só cobrança em aberto pode ser cancelada; o contrato rejeita paga ou já cancelada de qualquer forma.
-      render: (bill) => isBillOpen(bill) && (
+      render: (bill) => isBillOpen(bill) && can(PERMISSIONS.billsCancel) && (
         <Button
           aria-label={`Cancelar cobrança #${bill.id}`}
           disabled={disabled}
@@ -107,11 +112,13 @@ export function Bills({ meters, bills, snapshot, tariffWeiPerWh, disabled, actio
       <PageHeader
         actions={
           <>
-            <Button disabled={!snapshot} icon={<SlidersHorizontal aria-hidden size={16} />} onClick={() => setTariffOpen(true)}>Alterar tarifa</Button>
-            <Button disabled={disabled || !snapshot} onClick={() => setSingleOpen(true)}>Cobrança individual</Button>
-            <Button disabled={disabled || !snapshot} icon={<Layers aria-hidden size={16} />} onClick={() => setBatchOpen(true)} variant="primary">
-              Gerar em lote
-            </Button>
+            {can(PERMISSIONS.tariffSet) && <Button disabled={!snapshot} icon={<SlidersHorizontal aria-hidden size={16} />} onClick={() => setTariffOpen(true)}>Alterar tarifa</Button>}
+            {can(PERMISSIONS.billsCreate) && <Button disabled={disabled || !snapshot} onClick={() => setSingleOpen(true)}>Cobrança individual</Button>}
+            {can(PERMISSIONS.billsCreate) && (
+              <Button disabled={disabled || !snapshot} icon={<Layers aria-hidden size={16} />} onClick={() => setBatchOpen(true)} variant="primary">
+                Gerar em lote
+              </Button>
+            )}
           </>
         }
         description="Consumo e valor são calculados a partir de duas leituras do medidor; o mesmo período não pode ser cobrado duas vezes."

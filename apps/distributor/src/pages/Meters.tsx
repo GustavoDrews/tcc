@@ -22,6 +22,7 @@ import {
   type CsvExport
 } from "@tcc/ui";
 import type { AdminActions } from "../App";
+import { PERMISSIONS, type Permission } from "../auth/permissions";
 import type { MeterView, RegistrySnapshot } from "../blockchain/registry";
 import { MeterWizard } from "../components/MeterWizard";
 import { formatFirmwareVersion, parseFirmwareVersion } from "../meters/firmware";
@@ -40,7 +41,11 @@ interface MetersProps {
   onClearTamper: (meterId: bigint, reason: string) => void;
   // Correção da versão de firmware informada no cadastro (campo informativo).
   onSetFirmwareVersion: (meterId: bigint, version: bigint) => void;
+  // Esconde o que o perfil não pode fazer (só organiza a tela: a API é quem autoriza). Sem a prop, tudo aparece.
+  can?: (permission: Permission) => boolean;
 }
+
+const allowAll = () => true;
 
 export function deviceLabel(view: MeterView): string {
   return bytes32ToText(view.meter.deviceId) ?? formatBytes32(view.meter.deviceId);
@@ -66,7 +71,7 @@ const metersExport: CsvExport<MeterView> = {
   ]
 };
 
-export function Meters({ meters, snapshot, actions, disabled, loading, onAssociate, onSetActive, onCustomerChange, onClearTamper, onSetFirmwareVersion }: MetersProps) {
+export function Meters({ meters, snapshot, actions, disabled, loading, onAssociate, onSetActive, onCustomerChange, onClearTamper, onSetFirmwareVersion, can = allowAll }: MetersProps) {
   const [wizardOpen, setWizardOpen] = useState(false);
   const [detailId, setDetailId] = useState<bigint | null>(null);
   const detail = meters.find((view) => view.meter.id === detailId) ?? null;
@@ -98,11 +103,13 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
   return (
     <>
       <PageHeader
-        actions={
-          <Button disabled={disabled || !snapshot} icon={<Plus aria-hidden size={16} />} onClick={() => setWizardOpen(true)} variant="primary">
-            Cadastrar medidor
-          </Button>
-        }
+        actions={can(PERMISSIONS.metersRegister)
+          ? (
+            <Button disabled={disabled || !snapshot} icon={<Plus aria-hidden size={16} />} onClick={() => setWizardOpen(true)} variant="primary">
+              Cadastrar medidor
+            </Button>
+          )
+          : undefined}
         description="Medidores cadastrados, com identidade, versão do firmware informada e cliente associado."
         title="Medidores"
       />
@@ -135,7 +142,7 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
         />
       </Section>
 
-      {snapshot && (
+      {snapshot && can(PERMISSIONS.metersRegister) && (
         <MeterWizard
           actions={actions}
           disabled={disabled}
@@ -147,6 +154,7 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
 
       {detail && (
         <MeterDetail
+          can={can}
           disabled={disabled}
           onAssociate={onAssociate}
           onClose={() => setDetailId(null)}
@@ -171,8 +179,10 @@ function MeterDetail({
   onSetFirmwareVersion,
   onCustomerChange,
   onClearTamper,
+  can,
   now
 }: {
+  can: (permission: Permission) => boolean;
   view: MeterView;
   disabled: boolean;
   now: bigint;
@@ -195,6 +205,10 @@ function MeterDetail({
   const summary = statusSummary(status);
   const { meter, customerChange } = view;
   const changePending = !/^0x0+$/.test(customerChange.customer);
+  // Primeiro cliente e troca de cliente são permissões distintas (como nas rotas da API).
+  const canAssign = can(view.customer ? PERMISSIONS.customerChange : PERMISSIONS.customerAssign);
+  const canSetVersion = can(PERMISSIONS.metersSetFirmwareVersion);
+  const canSetActive = can(PERMISSIONS.metersSetActive);
 
   return (
     <Dialog
@@ -235,7 +249,8 @@ function MeterDetail({
             aqui: leituras sem violação voltam a ser aceitas e o medidor limpa o próprio registro na próxima consulta ao Oracle
             (até 5 min; reiniciá-lo antecipa). O histórico continua marcado e o motivo fica gravado on-chain.
           </p>
-          <form
+          {!can(PERMISSIONS.tamperClear) && <p>A regularização é feita por gerente ou administrador.</p>}
+          {can(PERMISSIONS.tamperClear) && <form
             className="inline-form"
             onSubmit={(event: FormEvent<HTMLFormElement>) => {
               event.preventDefault();
@@ -264,18 +279,20 @@ function MeterDetail({
             ) : (
               <Button disabled={disabled || !tamperReason.trim()} type="submit">Regularizar após vistoria</Button>
             )}
-          </form>
+          </form>}
         </Notice>
       )}
 
       {changePending && (
         <Notice
-          action={
-            <div className="row-actions">
-              <Button disabled={disabled || now < customerChange.effectiveAt} onClick={() => onCustomerChange(meter.id, "apply")} size="sm">Aplicar troca</Button>
-              <Button disabled={disabled} onClick={() => onCustomerChange(meter.id, "cancel")} size="sm" variant="ghost">Cancelar troca</Button>
-            </div>
-          }
+          action={can(PERMISSIONS.customerChange)
+            ? (
+              <div className="row-actions">
+                <Button disabled={disabled || now < customerChange.effectiveAt} onClick={() => onCustomerChange(meter.id, "apply")} size="sm">Aplicar troca</Button>
+                <Button disabled={disabled} onClick={() => onCustomerChange(meter.id, "cancel")} size="sm" variant="ghost">Cancelar troca</Button>
+              </div>
+            )
+            : undefined}
           title="Troca de cliente em aviso"
         >
           Nova carteira <code title={customerChange.customer}>{formatAddress(customerChange.customer)}</code>. Vale a partir de{" "}
@@ -283,8 +300,8 @@ function MeterDetail({
         </Notice>
       )}
 
-      <div className="detail-actions">
-        <form
+      {(canAssign || canSetVersion || canSetActive) && <div className="detail-actions">
+        {canAssign && <form
           className="inline-form"
           onSubmit={(event: FormEvent<HTMLFormElement>) => {
             event.preventDefault();
@@ -320,8 +337,8 @@ function MeterDetail({
           ) : (
             <Button disabled={disabled || !customer.trim()} type="submit">{view.customer ? "Propor troca" : "Associar"}</Button>
           )}
-        </form>
-        <form
+        </form>}
+        {canSetVersion && <form
           className="inline-form"
           onSubmit={(event: FormEvent<HTMLFormElement>) => {
             event.preventDefault();
@@ -344,8 +361,8 @@ function MeterDetail({
             <input autoComplete="off" onChange={(event) => { setVersionText(event.target.value); setVersionError(""); }} placeholder="1.5.0" value={versionText} />
           </Field>
           <Button disabled={disabled || !versionText.trim() || parseFirmwareVersion(versionText) === meter.firmwareVersion} type="submit">Corrigir versão</Button>
-        </form>
-        <div>
+        </form>}
+        {canSetActive && <div>
           {confirmToggle ? (
             <div className="confirm-inline">
               <span>{meter.active ? "Desativar? O medidor deixará de aceitar novas leituras." : "Ativar o medidor?"}</span>
@@ -367,8 +384,9 @@ function MeterDetail({
               {meter.active ? "Desativar medidor" : "Ativar medidor"}
             </Button>
           )}
-        </div>
-      </div>
+          <small className="ui-field-hint">Desativar só bloqueia o registro de novas leituras; não corta o fornecimento de energia.</small>
+        </div>}
+      </div>}
 
       <h3 className="subheading">Leituras ({view.readings.length})</h3>
       {view.readings.length === 0 ? (

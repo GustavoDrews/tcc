@@ -1,4 +1,5 @@
 import { BaseError, ContractFunctionRevertedError, type Hash } from "viem";
+import { ApiError } from "../auth/api";
 
 // Receipt com status "reverted": a transação entrou em bloco, mas o contrato rejeitou.
 export class TransactionRevertedError extends Error {
@@ -33,7 +34,8 @@ export interface ClassifiedFailure {
 }
 
 const contractMessages: Record<string, string> = {
-  NotOwner: "A carteira conectada não tem permissão de administrador.",
+  NotOwner: "Só a carteira do owner do registro pode assinar esta operação.",
+  NotOperator: "Esta conta não está autorizada a operar o registro.",
   ZeroValue: "Informe um valor maior que zero (inclusive a versão do firmware).",
   ZeroAddress: "Informe um endereço de carteira válido.",
   InvalidMeter: "Medidor não encontrado.",
@@ -85,7 +87,31 @@ export function contractErrorName(error: unknown): string | undefined {
  * Erros do contrato e receipts revertidos são definitivos; recusa na carteira, falha de rede e resultado
  * desconhecido (enviada sem receipt) são recuperáveis, este último só depois de conferir o hash.
  */
+/** Erros da API da distribuidora (operações pelo relayer) no mesmo vocabulário das falhas de carteira e de contrato. */
+function classifyApiError(error: ApiError): ClassifiedFailure {
+  if (error.status === 0 || error.code === "chain_unavailable" || error.code === "operation_pending") {
+    return {
+      kind: "network",
+      recoverable: true,
+      message: error.code === "operation_pending" ? error.message : "Falha de comunicação com o servidor ou com a rede. Tente novamente."
+    };
+  }
+  if (error.code === "relayer_not_authorized") {
+    return { kind: "contract", recoverable: false, errorName: "NotOperator", message: "A conta operacional da API não está autorizada no contrato. Avise um administrador." };
+  }
+  if (error.code === "relayer_without_funds" || error.code === "relayer_not_configured") {
+    return { kind: "other", recoverable: false, message: error.message };
+  }
+  if (error.contractError) {
+    return { kind: "contract", recoverable: false, errorName: error.contractError, message: contractMessages[error.contractError] ?? "A operação não foi aceita." };
+  }
+  if (error.status === 403) return { kind: "other", recoverable: false, message: "Seu perfil não tem permissão para esta operação." };
+  if (error.code === "validation_error") return { kind: "other", recoverable: false, message: "Os dados informados não foram aceitos pelo servidor." };
+  return { kind: "other", recoverable: false, message: error.message };
+}
+
 export function classifyFailure(error: unknown): ClassifiedFailure {
+  if (error instanceof ApiError) return classifyApiError(error);
   if (error instanceof TransactionRevertedError) {
     return { kind: "reverted", recoverable: false, message: error.message, hash: error.hash };
   }
