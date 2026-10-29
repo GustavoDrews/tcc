@@ -30,7 +30,6 @@ interface FakeState {
         deviceId: Hex;
         publicKey: Hex;
         active: boolean;
-        firmwareVersion: bigint;
         tamperDetected: boolean;
         lastSequence: bigint;
         lastTimestamp: bigint;
@@ -71,7 +70,6 @@ function fakeBlockchain() {
             deviceId: stringToHex("ESP-001", { size: 32 }),
             publicKey: `0x${"22".repeat(32)}`,
             active: true,
-            firmwareVersion: 1n,
             tamperDetected: false,
             lastSequence: 4n,
             lastTimestamp: 1_700_000_000n,
@@ -262,8 +260,8 @@ describe("recordReading reconciliation", () => {
 
     it("maps a contract revert to a definitive 422 and an RPC failure to a transient 502", async () => {
         const { blockchain, state, calls } = fakeBlockchain();
-        state.simulateError = revertError("FirmwareNotAuthorized");
-        await expectStatus(recordReading(blockchain, reading()), 422, /FirmwareNotAuthorized/);
+        state.simulateError = revertError("TamperAlreadyDetected");
+        await expectStatus(recordReading(blockchain, reading()), 422, /TamperAlreadyDetected/);
 
         state.simulateError = new Error("connection refused");
         await expectStatus(recordReading(blockchain, reading()), 502);

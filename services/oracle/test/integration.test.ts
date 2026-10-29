@@ -35,6 +35,8 @@ const ownerClient = createWalletClient({ account: owner, chain: anvil, transport
 const testClient = createTestClient({ chain: anvil, mode: "anvil", transport: http(rpcUrl) });
 const periodicKeys = generateKeyPairSync("ed25519");
 const periodicPublicKey = `0x${periodicKeys.publicKey.export({ format: "der", type: "spki" }).subarray(-32).toString("hex")}` as Hex;
+// Versão informativa do firmware no cadastro dos medidores de teste (1.0.0).
+const firmwareVersion = 10_000n;
 const periodicDeviceId = "ESP-004";
 const customerAddress = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
 
@@ -258,10 +260,7 @@ describe("Oracle Anvil integration", () => {
         const abi = artifact.abi;
         const meterId = 1n;
         await writeAndWait({ address: registryAddress, abi, functionName: "authorizeOracle", args: [oracle.address] });
-        await writeAndWait({ address: registryAddress, abi, functionName: "registerMeter", args: [stringToHex("ESP-001", { size: 32 }), stringToHex("identity-001", { size: 32 })] });
-        await writeAndWait({ address: registryAddress, abi, functionName: "registerFirmware", args: [1n, stringToHex("firmware-1", { size: 32 }), 1n, "Notas de teste"] });
-        await writeAndWait({ address: registryAddress, abi, functionName: "authorizeFirmware", args: [1n] });
-        await writeAndWait({ address: registryAddress, abi, functionName: "setMeterFirmware", args: [meterId, 1n] });
+        await writeAndWait({ address: registryAddress, abi, functionName: "registerMeter", args: [stringToHex("ESP-001", { size: 32 }), stringToHex("identity-001", { size: 32 }), firmwareVersion] });
         const provisionHash = await oracleClient.writeContract({
             address: registryAddress,
             abi,
@@ -269,19 +268,16 @@ describe("Oracle Anvil integration", () => {
             args: [meterId, devicePublicKey as Hex],
         });
         await publicClient.waitForTransactionReceipt({ hash: provisionHash });
-        await writeAndWait({ address: registryAddress, abi, functionName: "registerMeter", args: [stringToHex("ESP-002", { size: 32 }), stringToHex("identity-002", { size: 32 })] });
-        await writeAndWait({ address: registryAddress, abi, functionName: "setMeterFirmware", args: [2n, 1n] });
+        await writeAndWait({ address: registryAddress, abi, functionName: "registerMeter", args: [stringToHex("ESP-002", { size: 32 }), stringToHex("identity-002", { size: 32 }), firmwareVersion] });
         await writeAndWait({ address: registryAddress, abi, functionName: "deactivateMeter", args: [2n] });
-        await writeAndWait({ address: registryAddress, abi, functionName: "registerMeter", args: [stringToHex("ESP-003", { size: 32 }), stringToHex("identity-003", { size: 32 })] });
-        await writeAndWait({ address: registryAddress, abi, functionName: "setMeterFirmware", args: [3n, 1n] });
-        await writeAndWait({ address: registryAddress, abi, functionName: "registerMeter", args: [stringToHex(periodicDeviceId, { size: 32 }), stringToHex("identity-004", { size: 32 })] });
+        await writeAndWait({ address: registryAddress, abi, functionName: "registerMeter", args: [stringToHex("ESP-003", { size: 32 }), stringToHex("identity-003", { size: 32 }), firmwareVersion] });
+        await writeAndWait({ address: registryAddress, abi, functionName: "registerMeter", args: [stringToHex(periodicDeviceId, { size: 32 }), stringToHex("identity-004", { size: 32 }), firmwareVersion] });
         periodicMeterId = await publicClient.readContract({
             address: registryAddress,
             abi,
             functionName: "meterForDeviceId",
             args: [stringToHex(periodicDeviceId, { size: 32 })],
         }) as bigint;
-        await writeAndWait({ address: registryAddress, abi, functionName: "setMeterFirmware", args: [periodicMeterId, 1n] });
         const periodicProvisionHash = await oracleClient.writeContract({
             address: registryAddress,
             abi,
@@ -433,7 +429,7 @@ describe("Oracle Anvil integration", () => {
     it("rejects enrollment of a deviceId the reading listener could never authenticate (B6)", async () => {
         // "-ESP-001" cabe em bytes32 e gera um CSR válido, mas o URI SAN não passaria no listener de leituras.
         const deviceId = "-ESP-001";
-        await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "registerMeter", args: [stringToHex(deviceId, { size: 32 }), stringToHex("identity-b6", { size: 32 })] });
+        await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "registerMeter", args: [stringToHex(deviceId, { size: 32 }), stringToHex("identity-b6", { size: 32 }), firmwareVersion] });
         const meterId = await readContract<bigint>("meterForDeviceId", [stringToHex(deviceId, { size: 32 })]);
         const tokenStore = new EnrollmentTokenStore(tokenStorePath);
         const token = tokenStore.create(meterId, 60);
@@ -824,70 +820,32 @@ describe("Oracle Anvil integration", () => {
         expect(total).toBe(2300n);
     });
 
-    it("rejects readings while the meter firmware is revoked and accepts them after re-authorization", async () => {
-        await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "revokeFirmware", args: [1n] });
+    it("accepts readings whatever the informational firmware version is", async () => {
+        // A versão do firmware é só informativa: nem o contrato nem o Oracle a usam para recusar leituras.
+        await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "setMeterFirmwareVersion", args: [periodicMeterId, 99_999n] });
         const payload = periodicPayload(9, await chainTimestamp() + 1, 2400, true);
-        const nonceBefore = await oracleNonce();
-        try {
-            const rejected = await postReading(`${serverUrl}/readings`, payload, periodicDeviceId);
-            expect(rejected.status).toBe(422);
-            expect((await rejected.json<ReadingBody>()).error).toContain("FirmwareNotAuthorized");
-            expect(await oracleNonce()).toBe(nonceBefore);
-        } finally {
-            await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "authorizeFirmware", args: [1n] });
-        }
         expect((await postReading(`${serverUrl}/readings`, payload, periodicDeviceId)).status).toBe(201);
     });
 
-    it("serves the on-chain device configuration and records the running firmware only when it changes", async () => {
-        type ConfigBody = { success: boolean; targetFirmware: { version: number; sha256: string; securityVersion: number } | null; reportIntervalSeconds: number; error?: string };
-        const first = await postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 1 });
+    it("serves only the tamper latch on /device-config and ignores the request body", async () => {
+        type ConfigBody = { success: boolean; meterId: string; tamperDetected: boolean };
+        const first = await postReading(`${serverUrl}/device-config`, {});
         expect(first.status).toBe(200);
-        expect(await first.json<ConfigBody>()).toMatchObject({
+        expect(await first.json<ConfigBody>()).toEqual({
             success: true,
-            targetFirmware: { version: 1, sha256: stringToHex("firmware-1", { size: 32 }).slice(2), securityVersion: 1 },
-            reportIntervalSeconds: 0,
+            meterId: "1",
             tamperDetected: true, // latch acionado no teste de tamper acima
         });
-        // A transação do relato é enviada depois da resposta (o dispositivo tem timeout HTTP curto).
-        await expect.poll(() => readContract<bigint>("runningFirmwareVersion", [1n]), { timeout: 5000 }).toBe(1n);
 
-        // Mesma versão de novo: a configuração é servida sem nova transação.
+        // Firmwares anteriores ainda enviam a versão em execução: o corpo é descartado e nada é gravado on-chain.
         const nonceBefore = await oracleNonce();
-        await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "setMeterReportInterval", args: [1n, 300n] });
-        const second = await postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 1 });
-        expect((await second.json<ConfigBody>()).reportIntervalSeconds).toBe(300);
+        const legacy = await postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 10_400, runningFirmwareSha256: "ab".repeat(32) });
+        expect(legacy.status).toBe(200);
+        expect(await legacy.json<ConfigBody>()).toEqual({ success: true, meterId: "1", tamperDetected: true });
         expect(await oracleNonce()).toBe(nonceBefore);
 
-        // Um build não registrado não é gravado, mas o dispositivo ainda recebe a configuração.
-        const unknownBuild = await postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 42 });
-        expect(unknownBuild.status).toBe(200);
-        expect(await readContract<bigint>("runningFirmwareVersion", [1n])).toBe(1n);
-
-        // Um alvo revogado nunca é oferecido para instalação.
-        await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "revokeFirmware", args: [1n] });
-        try {
-            const revoked = await postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 1 });
-            expect((await revoked.json<ConfigBody>()).targetFirmware).toBeNull();
-        } finally {
-            await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "authorizeFirmware", args: [1n] });
-        }
-
-        // Uma versão que o dispositivo não consegue representar (32 bits) nunca é oferecida.
-        const huge = 2n ** 32n;
-        await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "registerFirmware", args: [huge, stringToHex("firmware-huge", { size: 32 }), 1n, "Notas de teste"] });
-        await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "authorizeFirmware", args: [huge] });
-        await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "setMeterFirmware", args: [1n, huge] });
-        try {
-            const oversized = await postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 1 });
-            expect((await oversized.json<ConfigBody>()).targetFirmware).toBeNull();
-        } finally {
-            await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "setMeterFirmware", args: [1n, 1n] });
-        }
-
-        expect((await postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 0 })).status).toBe(422);
-        expect((await postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 1 }, "ESP-999")).status).toBe(422);
-        await expect(postJson(`${serverUrl}/device-config`, { runningFirmwareVersion: 1 })).rejects.toThrow();
+        expect((await postReading(`${serverUrl}/device-config`, {}, "ESP-999")).status).toBe(422);
+        await expect(postJson(`${serverUrl}/device-config`, {})).rejects.toThrow();
     });
 
     it("accepts a reading after the chain was idle longer than the timestamp skew (no block mined meanwhile)", async () => {
@@ -898,53 +856,6 @@ describe("Oracle Anvil integration", () => {
         const payload = periodicPayload(10, latest + 3_600, 2600, true);
         const response = await postReading(`${serverUrl}/readings`, payload, periodicDeviceId);
         expect(response.status).toBe(201);
-    });
-
-    it("records the measured image hash and the contract refuses readings while it diverges", async () => {
-        const firmware1 = stringToHex("firmware-1", { size: 32 }).slice(2);
-        const unpublished = "ab".repeat(32);
-        const report = (sha256?: string) =>
-            postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 1, ...(sha256 ? { runningFirmwareSha256: sha256 } : {}) }, periodicDeviceId);
-
-        expect((await report(unpublished.toUpperCase())).status).toBe(200);
-        await expect.poll(() => readContract<`0x${string}`>("runningFirmwareHash", [periodicMeterId]), { timeout: 5000 }).toBe(`0x${unpublished}`);
-        expect(await readContract<boolean>("isRunningFirmwareDivergent", [periodicMeterId])).toBe(true);
-
-        const latest = Number((await publicClient.getBlock()).timestamp);
-        const blocked = await postReading(`${serverUrl}/readings`, periodicPayload(11, latest + 10, 2700, true), periodicDeviceId);
-        expect(blocked.status).toBe(422);
-
-        // Mesmo hash de novo: sem nova transação. O relato que confere libera o medidor.
-        const nonceBefore = await oracleNonce();
-        expect((await report(unpublished)).status).toBe(200);
-        expect(await oracleNonce()).toBe(nonceBefore);
-        expect((await report(firmware1)).status).toBe(200);
-        await expect.poll(() => readContract<boolean>("isRunningFirmwareDivergent", [periodicMeterId]), { timeout: 5000 }).toBe(false);
-        expect((await postReading(`${serverUrl}/readings`, periodicPayload(12, latest + 20, 2700, true), periodicDeviceId)).status).toBe(201);
-
-        // Firmware antigo (sem o campo): "não informado", não bloqueia; formato inválido é recusado.
-        expect((await report()).status).toBe(200);
-        await expect.poll(() => readContract<`0x${string}`>("runningFirmwareHash", [periodicMeterId]), { timeout: 5000 }).toBe(`0x${"00".repeat(32)}`);
-        expect(await readContract<boolean>("isRunningFirmwareDivergent", [periodicMeterId])).toBe(false);
-        expect((await report("xyz")).status).toBe(422);
-    });
-
-    it("answers the device configuration before the running-firmware transaction is mined", async () => {
-        await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "registerFirmware", args: [2n, stringToHex("firmware-2", { size: 32 }), 1n, "Notas de teste"] });
-        await testClient.setAutomine(false);
-        try {
-            const started = Date.now();
-            const response = await postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 2 });
-            expect(response.status).toBe(200);
-            // Com automine desligado o recibo nunca chega: um 200 aqui prova que a resposta não espera por ele.
-            expect(Date.now() - started).toBeLessThan(3000);
-            expect(await readContract<bigint>("runningFirmwareVersion", [1n])).toBe(1n);
-            await expect.poll(async () => (await publicClient.getBlock({ blockTag: "pending", includeTransactions: false })).transactions.length, { timeout: 5000 }).toBeGreaterThan(0);
-            await testClient.mine({ blocks: 1 });
-        } finally {
-            await testClient.setAutomine(true);
-        }
-        await expect.poll(() => readContract<bigint>("runningFirmwareVersion", [1n]), { timeout: 5000 }).toBe(2n);
     });
 
     it("bills the period between two daily snapshots with the exact consumption", async () => {
@@ -963,27 +874,11 @@ describe("Oracle Anvil integration", () => {
         await expect(writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "createBill", args: [periodicMeterId, 0n, 4n, dueDate] })).rejects.toThrow(/BillAlreadyExists/);
     });
 
-    it("delivers a proposed firmware only after the customer approves it", async () => {
-        type ConfigBody = { targetFirmware: { version: number } | null };
-        // O ESP-004 tem cliente desde o teste de cobrança (conta #1, que aqui também é a chave do Oracle).
-        await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "registerFirmware", args: [3n, stringToHex("firmware-3", { size: 32 }), 1n, "Notas de teste"] });
-        await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "authorizeFirmware", args: [3n] });
-        await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "proposeMeterFirmware", args: [periodicMeterId, 3n] });
-
-        const pending = await postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 1 }, periodicDeviceId);
-        expect((await pending.json<ConfigBody>()).targetFirmware?.version).toBe(1);
-
-        const approval = await oracleClient.writeContract({ address: registryAddress, abi: artifact.abi, functionName: "approveMeterFirmware", args: [periodicMeterId, 3n] });
-        await publicClient.waitForTransactionReceipt({ hash: approval });
-        const approved = await postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 1 }, periodicDeviceId);
-        expect((await approved.json<ConfigBody>()).targetFirmware?.version).toBe(3);
-    });
-
     it("reports the cleared tamper latch to the device and accepts tamper=false after the distributor clears it", async () => {
         type ConfigBody = { tamperDetected: boolean };
-        expect((await (await postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 1 })).json<ConfigBody>()).tamperDetected).toBe(true);
+        expect((await (await postReading(`${serverUrl}/device-config`, {})).json<ConfigBody>()).tamperDetected).toBe(true);
         await writeAndWait({ address: registryAddress, abi: artifact.abi, functionName: "clearTamper", args: [1n, "OS 123: lacre conferido"] });
-        expect((await (await postReading(`${serverUrl}/device-config`, { runningFirmwareVersion: 1 })).json<ConfigBody>()).tamperDetected).toBe(false);
+        expect((await (await postReading(`${serverUrl}/device-config`, {})).json<ConfigBody>()).tamperDetected).toBe(false);
 
         const meter = await readContract<{ lastSequence: bigint; lastTimestamp: bigint; lastEnergyWh: bigint }>("getMeter", [1n]);
         const timestamp = Math.max(Number(meter.lastTimestamp), await chainTimestamp()) + 1;

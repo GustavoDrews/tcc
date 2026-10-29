@@ -68,14 +68,10 @@ export interface ReadingResponse {
     sequence: string;
 }
 
-/** Resposta de `POST /device-config`: firmware alvo e período de envio vigentes on-chain. */
+/** Resposta de `POST /device-config`: estado do latch de tamper on-chain. */
 export interface DeviceConfigResponse {
     success: true;
     meterId: string;
-    // Versão atribuída on-chain pela distribuidora; sha256 é o firmwareHash registrado, sem o prefixo 0x.
-    targetFirmware: { version: number; sha256: string; securityVersion: number } | null;
-    // 0 = manter o período de envio compilado no firmware.
-    reportIntervalSeconds: number;
     // Latch on-chain; false depois de uma violação = a distribuidora regularizou e o dispositivo pode limpar o seu.
     tamperDetected: boolean;
 }

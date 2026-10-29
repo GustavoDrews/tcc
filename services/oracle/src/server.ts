@@ -9,13 +9,11 @@ import {
     assertRegistryAvailable,
     BlockchainError,
     createBlockchain,
-    getDeviceConfig,
     getDeviceIdentity,
     getDeviceIdentityByDeviceId,
     loadConfig,
     provisionDevice,
     recordReading,
-    syncRunningFirmware,
 } from "./blockchain.js";
 import { storeEnrollmentCsr, verifyEnrollmentCsr } from "./enrollment-csr.js";
 import { EnrollmentTokenStore } from "./enrollment-tokens.js";
@@ -23,7 +21,6 @@ import { verifyEnrollmentProof } from "./enrollment.js";
 import type { DeviceConfigResponse, ErrorResponse, OracleConfig, ReadingResponse, ValidatedEnrollment } from "./types.js";
 import {
     DEVICE_ID_PATTERN,
-    validateDeviceConfigPayload,
     validateEnrollmentPayload,
     validateReadingPayload,
     ValidationError,
@@ -82,7 +79,7 @@ export function createOracleHandler(config: OracleConfig, route: "readings" | "e
 
             const certificateDeviceId = getAuthenticatedDeviceId(request);
             if (request.url === "/device-config") {
-                await serveDeviceConfig(blockchain, certificateDeviceId, await readJson(request), response);
+                await serveDeviceConfig(blockchain, certificateDeviceId, request, response);
                 return;
             }
             await assertOracleAuthorized(blockchain);
@@ -156,51 +153,26 @@ export function publicErrorMessage(error: unknown, status: number): string {
 }
 
 /**
- * Consulta de configuração remota pelo listener mTLS: devolve o firmware e o período de envio definidos on-chain
- * pela distribuidora e registra a versão de firmware que o dispositivo declara executar. O certificado é a identidade.
- *
- * O lock do dispositivo continua retido enquanto `syncRunningFirmware` aguarda o recibo, o que pode atrasar uma
- * leitura do mesmo dispositivo (ver `docs/seguranca.md`).
+ * Consulta de configuração pelo listener mTLS: devolve o latch de tamper on-chain, para o dispositivo limpar o dele
+ * quando a distribuidora regulariza o medidor. O certificado é a identidade; o corpo da requisição é descartado
+ * (firmwares anteriores ainda enviam a versão em execução) e a consulta só lê o contrato.
  */
 async function serveDeviceConfig(
     blockchain: ReturnType<typeof createBlockchain>,
     deviceId: string,
-    payload: unknown,
+    request: IncomingMessage,
     response: ServerResponse,
 ): Promise<void> {
-    const { runningFirmwareVersion, runningFirmwareSha256 } = validateDeviceConfigPayload(payload);
+    await readBody(request);
     const meter = await getDeviceIdentityByDeviceId(blockchain, deviceId);
     if (meter.publicKey === `0x${"00".repeat(32)}`) throw new ValidationError("device is not provisioned");
 
-    await withDeviceLock(deviceId, async () => {
-        const config = await getDeviceConfig(blockchain, meter);
-        const target = config.targetFirmware;
-        // O dispositivo armazena versões em 32 bits; qualquer valor maior não pode ser um firmware que ele consiga instalar.
-        const fits = (value: bigint) => value <= 0xffffffffn;
-        const body: DeviceConfigResponse = {
-            success: true,
-            meterId: meter.id.toString(),
-            targetFirmware: target && fits(target.version) && fits(target.securityVersion)
-                ? { version: Number(target.version), sha256: target.firmwareHash.slice(2).toLowerCase(), securityVersion: Number(target.securityVersion) }
-                : null,
-            reportIntervalSeconds: fits(config.reportIntervalSeconds) ? Number(config.reportIntervalSeconds) : 0,
-            tamperDetected: meter.tamperDetected,
-        };
-        // Responde antes de esperar o recibo: o dispositivo tem timeout HTTP curto e uma imagem nova só é
-        // confirmada (rollback cancelado) depois desta resposta.
-        sendJson(response, 200, body);
-
-        try {
-            await assertOracleAuthorized(blockchain);
-            const result = await syncRunningFirmware(blockchain, meter.id, runningFirmwareVersion, runningFirmwareSha256);
-            if (result === "recorded") {
-                console.log(`[Oracle] Running firmware recorded: meter=${meter.id} version=${runningFirmwareVersion} sha256=${runningFirmwareSha256}`);
-            }
-        } catch (error) {
-            // Melhor esforço: o dispositivo relata a versão de novo na próxima consulta.
-            console.error(`[Oracle] Running firmware report failed: ${error instanceof Error ? error.message : String(error)}`);
-        }
-    });
+    const body: DeviceConfigResponse = {
+        success: true,
+        meterId: meter.id.toString(),
+        tamperDetected: meter.tamperDetected,
+    };
+    sendJson(response, 200, body);
 }
 
 /**
@@ -283,7 +255,7 @@ async function withDeviceLock(deviceId: string, operation: () => Promise<void>):
 }
 
 /** Lê e decodifica o corpo JSON respeitando `maxBodyBytes`. @throws ValidationError */
-async function readJson(request: IncomingMessage): Promise<unknown> {
+async function readBody(request: IncomingMessage): Promise<Buffer> {
     const chunks: Buffer[] = [];
     let size = 0;
 
@@ -293,10 +265,14 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
         if (size > maxBodyBytes) throw new ValidationError("request body is too large");
         chunks.push(buffer);
     }
+    return Buffer.concat(chunks);
+}
 
+async function readJson(request: IncomingMessage): Promise<unknown> {
     try {
-        return JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    } catch {
+        return JSON.parse((await readBody(request)).toString("utf8"));
+    } catch (error) {
+        if (error instanceof ValidationError) throw error;
         throw new ValidationError("request body must contain valid JSON");
     }
 }
