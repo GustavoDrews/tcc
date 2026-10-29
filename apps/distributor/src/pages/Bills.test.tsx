@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Address } from "viem";
 import type { AdminActions } from "../App";
 import type { RegistrySnapshot } from "../blockchain/registry";
-import { CUSTOMER, bill, firmware } from "../test/fixtures";
+import { CUSTOMER, bill } from "../test/fixtures";
 import { Bills } from "./Bills";
 
 const OTHER: Address = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC";
@@ -43,7 +43,7 @@ function renderBills(rows = bills, onCancelBill = vi.fn()) {
   const onSetTariff = vi.fn();
   const snapshot: RegistrySnapshot = {
     owner: CUSTOMER, tariffWeiPerWh: 100n, meters: [], bills: rows,
-    firmwareCatalog: { all: [firmware(1n)], authorized: [firmware(1n)] }, chainTimestamp: now
+    chainTimestamp: now
   };
   render(<Bills actions={actions} bills={rows} disabled={false} meters={[]} onCreateBill={onCreateBill} onCancelBill={onCancelBill} onSetTariff={onSetTariff} snapshot={snapshot} tariffWeiPerWh={100n} />);
   // Filtrar e exportar nunca escrevem nem consultam o contrato.

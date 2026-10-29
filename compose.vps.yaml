@@ -43,19 +43,14 @@ services:
   certs-init:
     environment:
       CERT_SAN_ORACLE: DNS:oracle.${PUBLIC_DOMAIN:-gustavodrews.dev},DNS:oracle
-      CERT_SAN_OTA: DNS:ota.${PUBLIC_DOMAIN:-gustavodrews.dev},DNS:ota
 
-  # Oracle/OTA são acessados diretamente pelos ESP32 (DNS-only, sem proxy Cloudflare).
+  # O Oracle é acessado diretamente pelos ESP32 (DNS-only, sem proxy Cloudflare).
   oracle:
     environment:
       ORACLE_PRIVATE_KEY: ${ORACLE_PRIVATE_KEY:?Defina ORACLE_PRIVATE_KEY no .env da VPS}
     ports: !override
       - "${PUBLISH_HOST:-0.0.0.0}:3001:3001"
       - "${PUBLISH_HOST:-0.0.0.0}:3002:3002"
-
-  ota:
-    ports: !override
-      - "${PUBLISH_HOST:-0.0.0.0}:3443:3443"
 
   client:
     ports: !reset []

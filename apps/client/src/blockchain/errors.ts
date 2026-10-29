@@ -10,14 +10,8 @@ export class TransactionRevertedError extends Error {
 
 const contractMessages: Record<string, string> = {
   NotMeterCustomer: "Esta carteira não é a cliente deste medidor.",
-  NoPendingProposal: "Não há mais proposta pendente. Atualize os dados.",
   NoPendingCustomerChange: "Não há mais transferência pendente. Atualize os dados.",
-  ProposalChanged: "A distribuidora alterou a proposta depois que você a abriu. Confira a nova proposta antes de decidir.",
-  SecurityUpdateMandatory: "Atualizações de segurança não podem ser recusadas.",
-  NoticePeriodNotElapsed: "O aviso desta atualização de segurança ainda não terminou.",
-  FirmwareNotAuthorized: "A distribuidora suspendeu esta versão. Aguarde uma nova proposta.",
-  FirmwareAlreadyActive: "O medidor já está nesta versão.",
-  SecurityVersionRegression: "Esta versão tem nível de segurança menor que o atual do medidor.",
+  ProposalChanged: "A distribuidora alterou a transferência depois que você a abriu. Confira a nova carteira antes de aceitar.",
   BillAlreadyCancelled: "A distribuidora cancelou esta cobrança; ela não pode ser paga.",
   BillAlreadyPaid: "Esta cobrança já está paga.",
   ContractPaused: "O sistema está temporariamente suspenso."

@@ -1,6 +1,6 @@
 # Firmware seguro ESP32
 
-Firmware de medição, identidade e autenticação de leituras do TCC. TLS protege o canal ESP32 → Oracle. Secure Boot V2 está preparado, mas não ativado em hardware. O OTA é controlado on-chain (versão alvo e SHA-256 definidos pela distribuidora no dApp, entregues pelo Oracle via mTLS), com rollback automático pelo bootloader e piso anti-rollback na NVS; o binário não é assinado e Flash Encryption não está implementado. Ver [`docs/ota-remoto.md`](../../docs/ota-remoto.md).
+Firmware de medição, identidade e autenticação de leituras do TCC. TLS protege o canal ESP32 → Oracle. Secure Boot V2 está preparado, mas não ativado em hardware, e Flash Encryption não está implementado. **Não há atualização remota (OTA):** cada ESP32 recebe um firmware gravado por USB e certificado; a versão (`FIRMWARE_VERSION`, hoje `1.5.0`) é só informativa e é registrada no cadastro do medidor. O intervalo de envio é fixo (`REPORT_INTERVAL_MS`, 24 h).
 
 ## Secure Boot V2 (preparação)
 
@@ -30,7 +30,7 @@ Saídas em `.pio/build/esp32dev_secureboot/`: `bootloader-signed.bin` e `firmwar
 
 | Módulo | Responsabilidade |
 |---|---|
-| `config.h` | Constantes do protótipo e valores sobrescrevíveis por `secrets.h` ou `-D` (versão, hosts, portas, períodos, modo) |
+| `config.h` | Constantes do protótipo e valores sobrescrevíveis por `secrets.h` ou `-D` (versão informativa, hosts, portas, períodos, modo) |
 | `calibration.h` | `CalibrationConfig` e o gate `calibrationValid` que libera o modo `REAL` |
 | `identity.*` | Device ID fixo, identidade Ed25519 e estado de provisionamento na NVS (namespace `identity`) |
 | `provisioning_state.*` | Máquina de estados `UNPROVISIONED` → `PROVISIONED` → `TLS_PROVISIONED` |
@@ -44,8 +44,7 @@ Saídas em `.pio/build/esp32dev_secureboot/`: `bootloader-signed.bin` e `firmwar
 | `sensor_math.*` | Offset, RMS, potência, fator de potência e energia |
 | `sensors.*` | Aquisição ADC e relatório serial, isolados do protocolo e do Oracle |
 | `tamper.h`, `tamper_simulator.*` | Fonte de tamper (hoje só o simulador por serial) |
-| `transport.*` | Wi-Fi, gate de NTP, HTTPS de bootstrap e mTLS obrigatório em `POST /readings` e `POST /device-config` |
-| `ota.*`, `ota_version.*` | Download, verificação de SHA-256, instalação, rollback, piso anti-rollback e espera crescente após falha de download (namespace `ota`) |
+| `transport.*` | Wi-Fi, gate de NTP, HTTPS de bootstrap e mTLS obrigatório em `POST /readings` e `POST /device-config` (consulta do latch de tamper) |
 
 Hardware alvo: ESP32-WROOM-32 / DOIT ESP32 DEVKIT V1. Placa configurada no PlatformIO: `esp32dev` (compatível com a DOIT DevKit V1).
 
@@ -57,7 +56,7 @@ Instale o PlatformIO CLI (o CI usa `platformio==6.2.0`) ou a extensão PlatformI
 cp src/secrets.example.h.template src/secrets.h
 ```
 
-Edite `src/secrets.h` com SSID, senha do Wi-Fi e endereços/nomes TLS do Oracle e do OTA. `secrets.h` é ignorado pelo Git; o template versionado contém somente placeholders. Nunca coloque chave privada nesse arquivo. `METER_ID` (padrão 1) também pode ser definido ali; na VPS, o ESP32-001 usa o medidor 4, porque o Seed ocupa 1 a 3.
+Edite `src/secrets.h` com SSID, senha do Wi-Fi e endereços/nomes TLS do Oracle. `secrets.h` é ignorado pelo Git; o template versionado contém somente placeholders. Nunca coloque chave privada nesse arquivo. `METER_ID` (padrão 1) também pode ser definido ali; na VPS, o ESP32-001 usa o medidor 4, porque o Seed ocupa 1 a 3.
 
 Gere o certificado do servidor no Oracle e copie somente a Server CA pública para a trust anchor local:
 
@@ -66,7 +65,7 @@ cd services/oracle
 CERT_SAN='IP:192.168.0.110,DNS:oracle.local' ./scripts/generate-dev-certs.sh
 ```
 
-Copie `services/oracle/certs/ca.crt` para `src/tls_ca.h` conforme `src/tls_ca.example.h`, e a CA do OTA (`services/ota/certs/ca.crt`) para `src/tls_ota_ca.h` conforme `src/tls_ota_ca.example.h` (comando em [`services/ota/README.md`](../../services/ota/README.md)). Os dois arquivos são ignorados pelo Git. Sem eles, o build usa os exemplos vazios e a conexão TLS falha (nunca cai para modo inseguro). O firmware nunca recebe a chave privada da Server CA, do servidor ou da Client CA. O certificado de servidor precisa conter SAN para `ORACLE_HOST`; mudar o IP exige gerar o certificado novamente.
+Copie `services/oracle/certs/ca.crt` para `src/tls_ca.h` conforme `src/tls_ca.example.h`. O arquivo é ignorado pelo Git. Sem ele, o build usa o exemplo vazio e a conexão TLS falha (nunca cai para modo inseguro). O firmware nunca recebe a chave privada da Server CA, do servidor ou da Client CA. O certificado de servidor precisa conter SAN para `ORACLE_HOST`; mudar o IP exige gerar o certificado novamente.
 
 ## Modos de firmware
 
@@ -109,7 +108,7 @@ Modo atual do protótipo (calibração de bancada). Coleta os sensores em `RawMe
 [MEASUREMENT] Real measurement transmission disabled
 ```
 
-Nesse estado não cria nem envia `Measurement` oficial ao Oracle nem à blockchain. A consulta de configuração remota continua ativa, para que um dispositivo em modo `REAL` ainda possa receber um firmware corrigido.
+Nesse estado não cria nem envia `Measurement` oficial ao Oracle nem à blockchain. A consulta do latch de tamper continua ativa, para que o dispositivo limpe o latch local quando a distribuidora regulariza o medidor.
 
 ## Comandos seriais
 
@@ -179,7 +178,7 @@ Calibração de bancada, **não metrológica**: multímetro classe hobby (Exbom 
    - **Nominal da lâmpada (±8 %):** `I_ref = 40·(V_ref/220)^1,6 / V_ref` (`--lamp-watts 40`).
 4. **Fatores:** `scripts/calibrate.py --off calib-off.log --on calib-on1.log --vref <V> --iref <A>` (ou `--lamp-watts 40`; `--turns N` para o log `onN`). Imprime `voltageCalibrationFactor` (`V_ref / V_adc`), `currentCalibrationFactor` (`I_ref / √(I_on² − I_off²)`, para 1 volta), o erro da potência contra `V_ref·I_ref` e a potência sem carga. `--self-test` confere as contas.
 5. **Validação:** gravar os fatores em `src/config.h`, regravar em `SENSOR_TEST` e repetir `on1`/`onN`. Aceite: tensão ±2 %, corrente ±5 %, potência ±5 % nos dois pontos, potência sem carga < 1 W.
-6. **Liberar `REAL`:** `firmwareMode = FirmwareMode::REAL`, `calibrationValid = true`. A imagem muda, então publique uma versão nova (`docs/ota-remoto.md`); sem isso o contrato marca o código como divergente e bloqueia as leituras. O contador `energyWh` da NVS já traz energia simulada e não pode diminuir on-chain: a primeira leitura `REAL` é o marco de corte do faturamento.
+6. **Liberar `REAL`:** `firmwareMode = FirmwareMode::REAL`, `calibrationValid = true`. Grave a imagem por USB (`pio run -e esp32dev -t upload`) e confira se a versão informada no cadastro do medidor (dApp Distributor) é a gravada (`FIRMWARE_VERSION`). O contador `energyWh` da NVS já traz energia simulada e não pode diminuir on-chain: a primeira leitura `REAL` é o marco de corte do faturamento.
 
 Limitações: referência sem rastreabilidade metrológica; um só tipo de carga (resistiva), estendido por voltas no TC; FP ≈ 0,97 numa carga resistiva indica ~3 % de defasagem entre os canais, sem correção de fase; ruído de corrente ≈ 20 mA sem carga (a potência ativa não é afetada, porque o ruído não se correlaciona com a tensão).
 
@@ -317,9 +316,9 @@ pio device monitor --port /dev/ttyUSB0 --baud 115200
 
 Use somente a porta retornada por `pio device list`. `pio run` sem `-e` compila todos os envs, inclusive `esp32dev_secureboot`, que exige a chave de assinatura local.
 
-**Código em execução.** No boot, o firmware calcula o SHA-256 da própria imagem lida da flash e o imprime (`[OTA] Running image SHA-256: …`). O valor bate com o `sha256sum .pio/build/esp32dev/firmware.bin` e com a saída do `publish-firmware.py`, e segue no `/device-config`. Se ele não for o registrado para a versão, o contrato recusa as leituras do medidor. Por isso, uma build gravada por USB precisa ser publicada, registrada, liberada e atribuída ao medidor antes de enviar leituras ([`docs/ota-remoto.md` §2.2](../../docs/ota-remoto.md#22-código-do-firmware-em-execução)).
+**Versão do firmware.** `FIRMWARE_VERSION` (padrão `1.5.0`) é impressa no boot (`[BOOT] Firmware version: …`) e informada pela distribuidora no cadastro do medidor (`registerMeter`); o contrato não a usa para aceitar ou recusar leituras. A cópia do binário `1.4.0`, que roda no ESP32-001 da VPS, fica em `firmware/esp32/releases/1.4.0.bin` (pasta ignorada pelo Git).
 
-Os testes nativos (`test/`) cobrem agendamento e cadência (`test_scheduler`), cálculo RMS/potência/energia (`test_sensor_math`), protocolo de enrollment (`test_enrollment`), decisão de instalação OTA e anti-rollback (`test_ota_version`) e tamper (`test_tamper`). TLS, NVS, Wi-Fi e o download OTA dependem do hardware e não são exercitados por eles.
+Os testes nativos (`test/`) cobrem agendamento e cadência (`test_scheduler`), cálculo RMS/potência/energia (`test_sensor_math`), protocolo de enrollment (`test_enrollment`), e tamper (`test_tamper`). TLS, NVS e Wi-Fi dependem do hardware e não são exercitados por eles.
 
 ## Limitações
 
@@ -331,8 +330,6 @@ Os testes nativos (`test/`) cobrem agendamento e cadência (`test_scheduler`), c
 - replay básico através de sequence persistente;
 - associação on-chain entre deviceId, meterId e chave pública;
 - bootstrap controlado por token expirável e prova de posse;
-- instalação OTA apenas de binário com SHA-256 igual ao hash on-chain, com rollback automático;
-- leituras recusadas on-chain quando o código em execução informado (SHA-256 da imagem) diverge do publicado. É automedição, não atestação.
 
 ### Ainda não protege
 
@@ -342,9 +339,8 @@ Os testes nativos (`test/`) cobrem agendamento e cadência (`test_scheduler`), c
 - comprometimento do canal sem a CA correta;
 - Secure Boot (preparado, não ativo);
 - Flash Encryption;
-- OTA com binário assinado, anti-rollback em eFuse, secure element e rotação automatizada de certificados.
-
-Comportamentos conhecidos do OTA: falha de rede ou de `Update.end` não marca a versão como falha (nova tentativa a cada consulta de 5 min), e só uma versão com falha é lembrada. Detalhes em [`docs/seguranca.md`](../../docs/seguranca.md).
+- integridade do firmware instalado: sem OTA, depende da certificação e da gravação física (Secure Boot ativo reforçaria);
+- secure element e rotação automatizada de certificados.
 
 ## Roadmap de segurança do firmware
 
@@ -353,6 +349,5 @@ Comportamentos conhecidos do OTA: falha de rede ou de `Update.end` não marca a 
 3. Proteção avançada da chave
 4. Secure Boot
 5. Flash Encryption
-6. OTA com binário assinado (hoje: hash on-chain via Oracle)
-7. Anti-rollback em eFuse (hoje: piso de `securityVersion` na NVS e no contrato)
-8. Atestação da versão e do código em execução (hoje: o próprio firmware mede o SHA-256 da imagem e o informa; registrado on-chain, sem atestação)
+6. Atestação da versão do firmware (hoje: só informada no cadastro do medidor)
+7. Cadastro em duas etapas: a distribuidora registra o medidor e o cliente informa carteira e Wi-Fi no dApp Client

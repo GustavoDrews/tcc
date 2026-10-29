@@ -3,7 +3,7 @@
 # Let's Encrypt sozinho (desafio HTTP-01 na porta 80, depois redireciona para HTTPS). Só TLS 1.2 e 1.3.
 
 # Cabeçalhos comuns. `defer` aplica depois da resposta do upstream, substituindo em vez de duplicar.
-# HSTS sem includeSubDomains: oracle/ota usam a CA própria do projeto, não um certificado público.
+# HSTS sem includeSubDomains: oracle usa a CA própria do projeto, não um certificado público.
 (seguranca) {
 	header {
 		Strict-Transport-Security "max-age=31536000"

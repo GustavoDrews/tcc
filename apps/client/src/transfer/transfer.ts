@@ -1,20 +1,14 @@
 import type { CustomerMeterView } from "../blockchain/registry";
 
-type PendingView = Pick<CustomerMeterView, "firmwareProposal" | "intervalProposal" | "customerChange">;
-
 export function hasCustomerChange(view: Pick<CustomerMeterView, "customerChange">): boolean {
   return !/^0x0+$/.test(view.customerChange.customer);
 }
 
-export function hasPendingDecision(view: PendingView): boolean {
-  return view.firmwareProposal.version !== 0n || view.intervalProposal.exists || hasCustomerChange(view);
+export function pendingTransferCount(meters: readonly Pick<CustomerMeterView, "customerChange">[]): number {
+  return meters.filter(hasCustomerChange).length;
 }
 
-export function pendingDecisionCount(meters: readonly PendingView[]): number {
-  return meters.reduce((count, view) => count + (view.firmwareProposal.version !== 0n ? 1 : 0) + (view.intervalProposal.exists ? 1 : 0) + (hasCustomerChange(view) ? 1 : 0), 0);
-}
-
-// Tempo restante até uma atualização de segurança poder ser aplicada, pelo relógio do registro.
+// Tempo restante até o fim do aviso de uma transferência, pelo relógio do registro.
 export function timeUntil(target: bigint, now: bigint): string {
   if (target <= now) return "prazo encerrado";
   const remaining = target - now;

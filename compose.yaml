@@ -30,12 +30,10 @@ services:
     environment:
       RUNTIME_UID: "1000"
       CERT_SAN_ORACLE: ${CERT_SAN_ORACLE:-DNS:localhost,DNS:oracle,IP:127.0.0.1}
-      CERT_SAN_OTA: ${CERT_SAN_OTA:-DNS:localhost,DNS:ota,DNS:ota.local,IP:127.0.0.1}
     volumes:
       - ./docker/scripts/gen-certs.sh:/gen/gen-certs.sh:ro
       - ./services/oracle/scripts:/scripts/oracle:ro
       - oracle-certs:/certs/oracle
-      - ota-certs:/certs/ota
       - client-ca:/certs/client-ca
     networks: [tcc]
     restart: "no"
@@ -100,34 +98,6 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
-  ota:
-    build:
-      context: .
-      dockerfile: services/ota/Dockerfile
-    environment:
-      OTA_PORT: "3443"
-      OTA_BIND_HOST: 0.0.0.0
-      OTA_FIRMWARE_DIR: /data/firmware
-      OTA_CERT_DIR: /certs
-    volumes:
-      - ota-certs:/certs:ro
-      - ./services/ota/firmware:/data/firmware:ro
-    ports:
-      - "${PUBLISH_HOST:-127.0.0.1}:3443:3443"
-    depends_on:
-      certs-init:
-        condition: service_completed_successfully
-    healthcheck:
-      test: ["CMD", "python3", "-c", "import socket,ssl,sys; c=ssl.create_default_context(); c.check_hostname=False; c.verify_mode=ssl.CERT_NONE; c.wrap_socket(socket.create_connection(('127.0.0.1',3443),3)).close()"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-    restart: unless-stopped
-    networks: [tcc]
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-
   client:
     build:
       context: .
@@ -171,6 +141,5 @@ networks:
 
 volumes:
   oracle-certs:
-  ota-certs:
   client-ca:
   oracle-data:

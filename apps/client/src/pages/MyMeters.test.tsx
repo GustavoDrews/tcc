@@ -1,67 +1,61 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
-import { stringToHex, type Hex } from "viem";
-import type { Firmware, Meter } from "@tcc/types/src/index";
+import { stringToHex } from "viem";
+import type { Meter } from "@tcc/types/src/index";
 import type { CustomerMeterView } from "../blockchain/registry";
-import { MyMeters, runningCodeStatus } from "./MyMeters";
+import { pendingTransferCount, timeUntil } from "../transfer/transfer";
+import { MyMeters } from "./MyMeters";
 
 afterEach(cleanup);
 
-const PUBLISHED = `0x${"a1".repeat(32)}` as Hex;
-const MEASURED = `0x${"b2".repeat(32)}` as Hex;
-const ZERO = `0x${"00".repeat(32)}` as Hex;
-const firmware: Firmware = { version: 10000n, firmwareHash: PUBLISHED, securityVersion: 1n, registeredAt: 1n, authorized: true, description: "" };
+const NOW = 1_800_000_000n;
+const NEW_WALLET = "0x00000000000000000000000000000000000000Ab";
 
 function view(id: bigint, overrides: Partial<CustomerMeterView> = {}): CustomerMeterView {
   return {
-    meter: { id, deviceId: stringToHex(`DEMO-00${id}`, { size: 32 }), active: true, lastSequence: 0n, tamperDetected: false, firmwareVersion: 10000n } as Meter,
+    meter: { id, deviceId: stringToHex(`DEMO-00${id}`, { size: 32 }), active: true, lastSequence: 0n, tamperDetected: false, firmwareVersion: 10400n } as Meter,
     readings: [],
-    firmware,
-    runningFirmwareVersion: 10000n,
-    runningFirmwareHash: PUBLISHED,
-    runningFirmwareDivergent: false,
-    runningFirmware: firmware,
-    reportIntervalSeconds: 0n,
-    firmwareProposal: { version: 0n, proposedAt: 0n, enforceableAt: 0n },
-    proposedFirmware: null,
-    intervalProposal: { intervalSeconds: 0n, proposedAt: 0n, exists: false },
     customerChange: { customer: "0x0000000000000000000000000000000000000000", proposedAt: 0n, effectiveAt: 0n },
     ...overrides
   };
 }
 
-const section = (id: bigint) => screen.getByRole("heading", { name: new RegExp(`Medidor #${id}`) }).closest("section")!;
+function renderPage(meters: CustomerMeterView[], now = NOW) {
+  const accepted: Array<[bigint, string]> = [];
+  render(<MyMeters busy={false} meters={meters} now={now} onAcceptTransfer={(meterId, newCustomer) => accepted.push([meterId, newCustomer])} />);
+  return accepted;
+}
 
-describe("código do software em execução", () => {
-  it("classifica pelo resultado do contrato", () => {
-    expect(runningCodeStatus(view(1n))).toBe("match");
-    expect(runningCodeStatus(view(1n, { runningFirmwareHash: MEASURED, runningFirmwareDivergent: true }))).toBe("divergent");
-    expect(runningCodeStatus(view(1n, { runningFirmwareHash: ZERO }))).toBe("not-informed");
-    expect(runningCodeStatus(view(1n, { runningFirmwareVersion: 0n, runningFirmwareHash: ZERO, runningFirmware: null }))).toBe("not-reported");
+describe("Medidor (cliente)", () => {
+  it("mostra a versão do software informada no cadastro, sem estado de atualização", () => {
+    renderPage([view(1n)]);
+    expect(screen.getByText("Versão do software (informada no cadastro)")).toBeTruthy();
+    expect(screen.getByText("v1.4.0")).toBeTruthy();
+    expect(screen.queryByText(/Código do software/)).toBeNull();
+    expect(screen.queryByText(/Envio de leituras/)).toBeNull();
+    expect(screen.queryByText("Transferência do medidor para outra carteira")).toBeNull();
   });
 
-  it("mostra confere, diferente (com aviso de leituras recusadas) e não informado", () => {
-    render(<MyMeters meters={[
-      view(1n),
-      view(2n, { runningFirmwareHash: MEASURED, runningFirmwareDivergent: true }),
-      view(3n, { runningFirmwareHash: ZERO })
-    ]} />);
+  it("conta transferências pendentes e formata o prazo", () => {
+    const transfer = view(4n, { customerChange: { customer: NEW_WALLET, proposedAt: NOW - 60n, effectiveAt: NOW + 2n * 86_400n } });
+    expect(pendingTransferCount([transfer, view(1n)])).toBe(1);
+    expect(timeUntil(NOW + 3n * 86_400n + 7_200n, NOW)).toBe("3 dia(s) e 2 h");
+    expect(timeUntil(NOW + 90n * 60n, NOW)).toBe("1 h e 30 min");
+    expect(timeUntil(NOW, NOW)).toBe("prazo encerrado");
+  });
 
-    const match = within(section(1n));
-    expect(match.getByText("Confere com o publicado")).toBeTruthy();
-    expect(match.getAllByTitle(PUBLISHED)).toHaveLength(2); // medido e publicado são o mesmo código
-    expect(match.queryByText("Software do medidor diferente do publicado")).toBeNull();
-
-    const divergent = within(section(2n));
-    expect(divergent.getByText("Diferente do publicado")).toBeTruthy();
-    expect(divergent.getByText("Software do medidor diferente do publicado")).toBeTruthy();
-    expect(divergent.getByText(/recusa as leituras/)).toBeTruthy();
-    expect(divergent.getByTitle(MEASURED)).toBeTruthy();
-    expect(divergent.getByTitle(PUBLISHED)).toBeTruthy();
-
-    const notInformed = within(section(3n));
-    expect(notInformed.getByText("Não informado pelo medidor")).toBeTruthy();
-    expect(notInformed.queryByTitle(ZERO)).toBeNull();
+  it("transferência do medidor: mostra a nova carteira e o prazo e pede confirmação antes de aceitar", async () => {
+    const user = userEvent.setup();
+    const accepted = renderPage([view(4n, { customerChange: { customer: NEW_WALLET, proposedAt: NOW - 60n, effectiveAt: NOW + 2n * 86_400n } })]);
+    const card = screen.getByText("Transferência do medidor para outra carteira").closest(".update-card") as HTMLElement;
+    expect(within(card).getByText(NEW_WALLET)).toBeTruthy();
+    expect(within(card).getByText(/faltam 2 dia\(s\)/)).toBeTruthy();
+    expect(within(card).queryByRole("button", { name: "Recusar" })).toBeNull();
+    await user.click(within(card).getByRole("button", { name: "Aceitar transferência agora" }));
+    expect(accepted).toEqual([]);
+    await user.click(within(card).getByRole("button", { name: "Confirmar aprovação" }));
+    expect(accepted).toEqual([[4n, NEW_WALLET]]);
   });
 });

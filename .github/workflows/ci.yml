@@ -168,14 +168,14 @@ jobs:
           path: ~/.platformio
           key: platformio-${{ hashFiles('firmware/esp32/platformio.ini') }}
       - run: pip install platformio==6.2.0
-      - name: Testes nativos (scheduler, energia, tamper, enrollment, OTA)
+      - name: Testes nativos (scheduler, energia, tamper, enrollment)
         run: pio test -e native
       # Sem secrets.h/tls_ca.h: config.h usa os placeholders e os *.example.h.
       - name: Build esp32dev
         run: pio run -e esp32dev
 
   services:
-    name: Services (oracle, ota)
+    name: Services (oracle)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -212,12 +212,6 @@ jobs:
         env:
           ORACLE_RPC_URL: http://127.0.0.1:8545
         run: npm run test:integration
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.x"
-      - name: OTA
-        working-directory: services/ota
-        run: python3 test_server.py
 
   docker:
     name: Docker
@@ -249,7 +243,7 @@ jobs:
             grep -qF "sha256-$hash" docker/caddy/Caddyfile || { echo "Atualize o hash da CSP em docker/caddy/Caddyfile: sha256-$hash ($app)"; exit 1; }
           done
       - name: Build images
-        run: docker compose -f compose.yaml -f compose.vps.yaml build client distributor oracle ota rpc-gateway
+        run: docker compose -f compose.yaml -f compose.vps.yaml build client distributor oracle rpc-gateway
 
   security:
     name: Security

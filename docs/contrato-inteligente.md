@@ -1,26 +1,26 @@
 # Contrato inteligente `EnergyRegistry`: o que faz, o que armazena e como flui
 
-Revisão do estado **implementado** de `contracts/src/EnergyRegistry.sol` (`v0.23.0`, 1115 linhas, 17.186 bytes de runtime, abaixo do limite de 24.576 do EIP-170). Para a concepção original veja `docs/tcc/arquitetura_foundry.md`; para comandos e deploy, `contracts/README.md`. Em caso de divergência, vale o código.
+Revisão do estado **implementado** de `contracts/src/EnergyRegistry.sol` (`v0.24.0`, 853 linhas, 12.687 bytes de runtime, abaixo do limite de 24.576 do EIP-170). Para a concepção original veja `docs/tcc/arquitetura_foundry.md`; para comandos e deploy, `contracts/README.md`. Em caso de divergência, vale o código.
 
 ## 1. Papel no sistema
 
-O contrato é a **autoridade final de estado**: registra medidores, identidades, firmware, leituras, cobranças e pagamentos, e impõe as regras que o Oracle e os dApps só pré-validam. Ele **não** verifica a assinatura Ed25519 nem o mTLS do dispositivo (o Oracle faz isso fora da cadeia) e não prova nada sobre a medição física.
+O contrato é a **autoridade final de estado**: registra medidores (com a versão informativa do firmware), identidades, leituras, cobranças e pagamentos, e impõe as regras que o Oracle e os dApps só pré-validam. Ele **não** verifica a assinatura Ed25519 nem o mTLS do dispositivo (o Oracle faz isso fora da cadeia) e não prova nada sobre a medição física.
 
 ```text
-ESP32 ─(mTLS + Ed25519)─▶ Oracle ─(recordReading / provisionDevice / reportRunningFirmware)─▶ EnergyRegistry
-                                                                       ▲              ▲
-                          Distributor (owner) ─ cadastro, firmware, tarifa, cobranças ┘              │
-                          Client (carteira do cliente) ─ aprova/recusa propostas, paga cobranças ────┘
+ESP32 ─(mTLS + Ed25519)─▶ Oracle ─(recordReading / provisionDevice)─▶ EnergyRegistry
+                                                         ▲                   ▲
+                          Distributor (owner) ─ cadastro, tarifa, cobranças ┘                   │
+                          Client (carteira do cliente) ─ aceita transferência, paga cobranças ──┘
 ```
 
 ## 2. Papéis e quem pode chamar o quê
 
 | Papel | Quem é | Como é definido | Pode |
 |---|---|---|---|
-| **Owner** | Carteira da distribuidora | `immutable`, implantador do contrato (sem transferência) | Administrar tudo: pausa, Oracles, medidores, clientes, firmware, intervalo, tarifa, cobranças. Recebe os pagamentos |
-| **Oracle** | Conta(s) do serviço `services/oracle` | `authorizeOracle` / `revokeOracle` | `provisionDevice`, `recordReading`, `reportRunningFirmware` |
-| **Cliente** | Carteira em `customerForMeter[meterId]` | `setMeterCustomer` ou troca com aviso | Aprovar/recusar propostas do seu medidor, aceitar troca de titular, pagar as próprias cobranças |
-| **Qualquer conta** | — | — | Ler tudo; `enforceMeterFirmware` e `applyMeterCustomerChange` depois do aviso de 7 dias |
+| **Owner** | Carteira da distribuidora | `immutable`, implantador do contrato (sem transferência) | Administrar tudo: pausa, Oracles, medidores (e a versão informativa do firmware), clientes, tarifa, cobranças. Recebe os pagamentos |
+| **Oracle** | Conta(s) do serviço `services/oracle` | `authorizeOracle` / `revokeOracle` | `provisionDevice`, `recordReading` |
+| **Cliente** | Carteira em `customerForMeter[meterId]` | `setMeterCustomer` ou troca com aviso | Aceitar a troca de titular do seu medidor, pagar as próprias cobranças |
+| **Qualquer conta** | — | — | Ler tudo; `applyMeterCustomerChange` depois do aviso de 7 dias |
 
 Não há outros papéis, upgrade (proxy) nem `selfdestruct`. Perder a chave do owner congela a administração para sempre.
 
@@ -31,23 +31,17 @@ Não há outros papéis, upgrade (proxy) nem `selfdestruct`. Perder a chave do o
 | Item | Tipo | Significado |
 |---|---|---|
 | `owner` | `address immutable` | Distribuidora |
-| `paused` | `bool` | Bloqueia só `provisionDevice`, `recordReading` e `reportRunningFirmware` |
+| `paused` | `bool` | Bloqueia só `provisionDevice` e `recordReading` |
 | `nextMeterId`, `nextBillId` | `uint256` | Contadores; começam em 1 (0 = inexistente) |
 | `tariffWeiPerWh` | `uint256` | Tarifa vigente; copiada (congelada) em cada cobrança |
 | `MAX_FUTURE_TIMESTAMP_SKEW` | 5 min | Tolerância de relógio do dispositivo à frente do bloco |
-| `MIN_REPORT_INTERVAL` / `MAX_REPORT_INTERVAL` | 60 s / 7 dias | Faixa do período de envio (0 = padrão do firmware) |
-| `SECURITY_UPDATE_NOTICE` | 7 dias | Aviso antes de aplicar atualização obrigatória sem o cliente |
 | `CUSTOMER_CHANGE_NOTICE` | 7 dias | Aviso antes de trocar o titular sem a anuência dele |
-| `MAX_DESCRIPTION_LENGTH` | 160 bytes | Notas de versão do firmware |
 
 ### 3.2 Estruturas
 
 | Struct | Campos | Observações |
 |---|---|---|
-| `Meter` | `id`, `deviceId`, `deviceIdentity`, `publicKey`, `active`, `registeredAt`, `firmwareVersion` (alvo), `tamperDetected`, `lastSequence`, `lastTimestamp`, `lastEnergyWh` | `publicKey == 0` = não provisionado. Os três `last*` sustentam a monotonicidade |
-| `Firmware` | `version`, `firmwareHash` (SHA-256), `securityVersion`, `registeredAt`, `authorized`, `description` | Só o hash; o binário fica no servidor OTA |
-| `FirmwareProposal` | `version`, `proposedAt`, `enforceableAt` | `enforceableAt = 0` = comum (precisa de aprovação); `> 0` = obrigatória |
-| `IntervalProposal` | `intervalSeconds`, `proposedAt`, `exists` | `exists` distingue "propor 0" de "sem proposta" |
+| `Meter` | `id`, `deviceId`, `deviceIdentity`, `publicKey`, `active`, `registeredAt`, `firmwareVersion` (informativa), `tamperDetected`, `lastSequence`, `lastTimestamp`, `lastEnergyWh` | `publicKey == 0` = não provisionado. Os três `last*` sustentam a monotonicidade |
 | `CustomerChange` | `customer`, `proposedAt`, `effectiveAt` | `customer == 0` = sem troca pendente |
 | `Reading` | `timestamp`, `voltageMv`, `currentMa`, `activePowerMw`, `energyWh`, `powerFactor` (×1000, `uint16`), `sequence`, `tamperDetected`, `dataHash` | Leitura consolidada; inteiros em mili-unidades, sem ponto flutuante |
 | `Bill` | `id`, `meterId`, `customer`, `periodStart`, `periodEnd`, `startReadingIndex`, `endReadingIndex`, `consumptionWh`, `tariffWeiPerWh`, `amountWei`, `dueDate`, `paid`, `createdAt`, `paidAt`, `cancelled` | Tarifa e cliente congelados na criação; `cancelled` só muda por `cancelBill` |
@@ -63,19 +57,13 @@ Não há outros papéis, upgrade (proxy) nem `selfdestruct`. Perder a chave do o
 | `customerForMeter` | meterId → carteira | pública |
 | `customerSinceReadingIndex` | meterId → índice da leitura de entrada do titular atual | pública |
 | `customerChanges` | meterId → `CustomerChange` | privada (`getCustomerChange`) |
-| `firmwares` / `firmwareVersions` | versão → `Firmware` / lista em ordem de registro | privada (`getFirmware`, `getFirmwareVersions`) |
-| `firmwareProposals` | meterId → `FirmwareProposal` | privada (`getFirmwareProposal`) |
-| `runningFirmwareVersion` | meterId → versão autodeclarada | pública |
-| `runningFirmwareHash` | meterId → SHA-256 da imagem medido pelo dispositivo (0 = não informado) | pública; `isRunningFirmwareDivergent(meterId)` compara com o registro da versão |
-| `reportIntervalSeconds` | meterId → período vigente | pública |
-| `intervalProposals` | meterId → `IntervalProposal` | privada (`getIntervalProposal`) |
 | `readings` | meterId → `Reading[]` (só cresce) | privada (`getReading`, `getLatestReading`, `getReadingCount`) |
 | `bills` | billId → `Bill` | privada (`getBill`) |
 | `billIdsForMeter` / `billIdsForCustomer` | meterId / carteira → billIds | privada (getters) |
 | `billedReadingPeriods` | `keccak256(meterId, início, fim)` → bool (só cobranças ativas; o cancelamento limpa a chave) | privada |
 | `billedUntilReadingIndex` | meterId → maior índice final entre as cobranças ativas (recalculado no cancelamento) | privada (otimiza a checagem de sobreposição) |
 
-**Não é armazenado:** binário de firmware, dados pessoais (nome, endereço físico, CPF), certificados mTLS, tokens de enrollment, leituras brutas de 10 s (só a consolidada por período). Nada é apagado: leituras, cobranças (inclusive as canceladas) e versões de firmware ficam para sempre; só propostas pendentes são removidas ao serem decididas/canceladas.
+**Não é armazenado:** firmware (nem binário, nem hash, nem catálogo de versões), dados pessoais (nome, endereço físico, CPF), certificados mTLS, tokens de enrollment, leituras brutas de 10 s (só a consolidada por período). Nada é apagado: leituras e cobranças (inclusive as canceladas) ficam para sempre; só a troca de titular pendente é removida ao ser aplicada/cancelada.
 
 ## 4. Ciclo de vida e fluxos
 
@@ -83,10 +71,9 @@ Não há outros papéis, upgrade (proxy) nem `selfdestruct`. Perder a chave do o
 
 1. `constructor` → `owner = msg.sender`.
 2. `authorizeOracle(oracle)`.
-3. `registerFirmware(version, sha256, securityVersion, notas)` → `authorizeFirmware(version)`.
-4. `setTariff(weiPerWh)`.
+3. `setTariff(weiPerWh)`.
 
-Versão = `major*10000 + minor*100 + patch` (mesma codificação no firmware, em `scripts/publish-firmware.py` e no dApp). `Seed.s.sol` monta esse cenário na demonstração.
+`Seed.s.sol` monta esse cenário na demonstração.
 
 ### 4.2 Medidor: cadastro, provisionamento e instalação
 
@@ -94,19 +81,19 @@ Versão = `major*10000 + minor*100 + patch` (mesma codificação no firmware, em
 stateDiagram-v2
     [*] --> Registrado: registerMeter (owner)
     Registrado --> Provisionado: provisionDevice (Oracle, chave Ed25519 única, uma vez)
-    Registrado --> Registrado: setMeterFirmware / setMeterReportInterval (owner, sem cliente)
+    Registrado --> Registrado: setMeterFirmwareVersion (owner, corrige a versão informativa)
     Provisionado --> ComCliente: setMeterCustomer (owner, primeiro cliente)
-    ComCliente --> ComCliente: mudanças só por proposta + decisão do cliente
+    ComCliente --> ComCliente: troca de titular só por proposta + aviso de 7 dias
     Registrado --> Inativo: deactivateMeter
     Provisionado --> Inativo: deactivateMeter
     ComCliente --> Inativo: deactivateMeter
     Inativo --> Registrado: activateMeter
 ```
 
-- `registerMeter(deviceId, deviceIdentity)`: `deviceId` único (é o mesmo do SAN `urn:tcc:device:<deviceId>`); nasce ativo, sem chave, firmware ou cliente.
+- `registerMeter(deviceId, deviceIdentity, firmwareVersion)`: `deviceId` único (é o mesmo do SAN `urn:tcc:device:<deviceId>`); `firmwareVersion` ≠ 0 (versão gravada no dispositivo, `major*10000 + minor*100 + patch`, só informativa); nasce ativo, sem chave nem cliente.
 - `provisionDevice(meterId, publicKey)` (Oracle, não pausado): medidor ativo, chave não nula, ainda não provisionado e não usada por outro medidor. **Não existe troca de chave**: reset = contrato novo + limpar a NVS do ESP32.
-- Para enviar leituras, o medidor precisa de firmware alvo autorizado (`setMeterFirmware` antes de ter cliente).
-- `activateMeter`/`deactivateMeter` alternam `active` (aparece como "Inativo" no diagrama, mas é só um flag: chave, firmware e cliente são mantidos). `setDeviceIdentity` altera só a identidade lógica.
+- `setMeterFirmwareVersion(meterId, versão)` (owner, versão ≠ 0) corrige a versão informada, com ou sem cliente, e emite `MeterFirmwareVersionUpdated`. Não há catálogo, hash nem consentimento: a versão nunca condiciona leituras.
+- `activateMeter`/`deactivateMeter` alternam `active` (aparece como "Inativo" no diagrama, mas é só um flag: chave, versão e cliente são mantidos). `setDeviceIdentity` altera só a identidade lógica.
 - `clearTamper(meterId, reason)` (owner): regulariza um medidor com violação registrada depois da vistoria em campo. Exige `tamperDetected = true` (`TamperNotDetected`) e motivo não vazio (`EmptyTamperClearReason`), zera o latch e emite `TamperCleared(meterId, timestamp, reason)`. As leituras já gravadas mantêm `tamperDetected = true`; uma nova leitura com `true` aciona o latch de novo.
 
 ### 4.3 Leitura consolidada (`recordReading`)
@@ -117,46 +104,22 @@ Uma transação por medidor por período (24 h por padrão) mais uma extra imedi
 |---|---|---|
 | 1 | Chamador é Oracle autorizado e contrato não pausado | `OracleNotAuthorized` / `ContractPaused` |
 | 2 | Medidor existe e está ativo | `InvalidMeter` / `MeterInactive` |
-| 3 | Firmware **alvo** definido e autorizado | `FirmwareNotAuthorized` |
-| 4 | Código em execução sem divergência (`isRunningFirmwareDivergent` falso; ver abaixo) | `RunningFirmwareMismatch` |
-| 5 | `sequence > lastSequence` (anti-replay) | `SequenceNotIncreasing` |
-| 6 | `0 < timestamp ≤ bloco + 5 min` e `timestamp > lastTimestamp` | `TimestampInvalid` |
-| 7 | `powerFactor ≤ 1000` | `PowerFactorInvalid` |
-| 8 | Latch de tamper: depois de `true`, `false` é rejeitado até o owner regularizar (`clearTamper`) | `TamperAlreadyDetected` |
-| 9 | `energyWh ≥ lastEnergyWh` (contador cumulativo) | `EnergyCounterDecreased` |
-| 10 | `dataHash == keccak256(abi.encode(meterId, timestamp, voltageMv, currentMa, activePowerMw, energyWh, powerFactor, sequence, tamperDetected))` | `DataHashMismatch` |
+| 3 | `sequence > lastSequence` (anti-replay) | `SequenceNotIncreasing` |
+| 4 | `0 < timestamp ≤ bloco + 5 min` e `timestamp > lastTimestamp` | `TimestampInvalid` |
+| 5 | `powerFactor ≤ 1000` | `PowerFactorInvalid` |
+| 6 | Latch de tamper: depois de `true`, `false` é rejeitado até o owner regularizar (`clearTamper`) | `TamperAlreadyDetected` |
+| 7 | `energyWh ≥ lastEnergyWh` (contador cumulativo) | `EnergyCounterDecreased` |
+| 8 | `dataHash == keccak256(abi.encode(meterId, timestamp, voltageMv, currentMa, activePowerMw, energyWh, powerFactor, sequence, tamperDetected))` | `DataHashMismatch` |
 
 Se tudo passar: atualiza os `last*`, aciona o latch (emitindo `TamperDetected` quando ele passa de `false` para `true`), adiciona a `Reading` e emite `ReadingRecorded` + `EnergySummaryRecorded` (com o delta de consumo desde a leitura anterior).
 
 O `dataHash` (keccak256 ABI) é **diferente** do SHA-256 do texto canônico que o ESP32 assina (`docs/protocol/esp32-oracle.md`). O segundo prova a origem para o Oracle; o primeiro só garante que os campos gravados são os que o Oracle enviou.
 
-`reportRunningFirmware(meterId, version, imageHash)` (Oracle, quando a versão ou o hash mudam no `/device-config`) grava a versão e o SHA-256 da imagem que o dispositivo **diz** executar. Ele exige só versão registrada (pode ser revogada ou diferente do alvo: o registro do fato é o objetivo) e emite `RunningFirmwareReported(meterId, version, imageHash, matchesRegistered)`.
+### 4.4 Versão do firmware (informativa)
 
-Enquanto o último `imageHash` for diferente de zero e diferente do `firmwareHash` da versão informada, `recordReading` reverte com `RunningFirmwareMismatch`, inclusive a leitura de tamper. Um relato que confere libera o medidor. `imageHash` zero ("não informado", firmware antigo) não bloqueia.
+O firmware de cada ESP32 é gravado e certificado antes da instalação, e o contrato não controla atualização: não há catálogo, hash, proposta, aprovação, anti-rollback nem relato de código em execução. A versão do cadastro é uma declaração da distribuidora, usada só para consulta e filtros nos dApps; nada garante que o dispositivo realmente a execute (sem Secure Boot ativo e sem atestação, isso fica fora do que o contrato consegue provar).
 
-**Não é atestação:** sem Secure Boot ativo, um firmware adulterado pode informar o hash legítimo. Detalhes em [`ota-remoto.md` §2.2](ota-remoto.md#22-código-do-firmware-em-execução).
-
-### 4.4 Firmware e período de envio com consentimento do cliente
-
-```mermaid
-flowchart TD
-    A[owner: proposeMeterFirmware] --> B{securityVersion maior que a ativa<br/>ou ativa foi revogada?}
-    B -- não --> C[proposta comum<br/>enforceableAt = 0]
-    B -- sim --> D[proposta obrigatória<br/>enforceableAt = agora + 7 dias]
-    C --> E[cliente: approveMeterFirmware] --> G[firmwareVersion = nova]
-    C --> F[cliente: rejectMeterFirmware] --> H[nada muda]
-    D --> E
-    D -- após 7 dias --> I[qualquer conta: enforceMeterFirmware] --> G
-    D -. recusa .-> X[SecurityUpdateMandatory]
-```
-
-- **Sem cliente:** `setMeterFirmware` e `setMeterReportInterval` aplicam direto (instalação).
-- **Com cliente:** os diretos revertem com `CustomerConsentRequired`; vale só `propose*` → `approve*`/`reject*` do cliente.
-- Toda mudança de firmware (direta, aprovada ou forçada) revalida no momento da aplicação (`_applyFirmware`): versão registrada, autorizada, diferente da ativa e com `securityVersion` **≥** a ativa (`SecurityVersionRegression`, anti-rollback on-chain).
-- Aprovar/recusar exige informar a versão (ou intervalo) que o cliente viu: se a distribuidora substituiu a proposta nesse meio-tempo, reverte com `ProposalChanged`.
-- Período de envio: 0 (padrão do firmware) ou 60 s a 7 dias; não tem caminho obrigatório (o cliente sempre pode recusar).
-- `cancelMeterProposals` (owner) retira ambas as propostas.
-- O Oracle só **lê** o vigente (`getMeter().firmwareVersion` + `getFirmware().firmwareHash`, `reportIntervalSeconds`) e entrega ao ESP32 em `/device-config`; o ESP32 baixa o binário do OTA e aborta se o SHA-256 não bater.
+O intervalo de envio da leitura consolidada também não está no contrato: é fixo no firmware (`REPORT_INTERVAL_MS`, 24 h).
 
 ### 4.5 Titularidade (cliente do medidor)
 
@@ -169,8 +132,8 @@ flowchart LR
     P -- owner: cancelMeterCustomerChange --> C1
 ```
 
-- `setMeterCustomer` só define o **primeiro** cliente (ou reafirma o mesmo). Trocar exige aviso: sem isso, a distribuidora poderia pôr uma carteira própria, aprovar a própria proposta e devolver o medidor no mesmo bloco.
-- Ao trocar de titular: propostas pendentes são canceladas (`MeterProposalsCancelled`), firmware e período vigentes se mantêm, e `customerSinceReadingIndex` passa a apontar para a última leitura aceita (a "leitura de entrada"). Cobranças do novo titular não podem começar antes dela (`ReadingsBeforeCustomerPeriod`).
+- `setMeterCustomer` só define o **primeiro** cliente (ou reafirma o mesmo). Trocar exige aviso público: sem ele, a distribuidora poderia redirecionar as cobranças do medidor para outra carteira sem que o cliente soubesse.
+- Ao trocar de titular, `customerSinceReadingIndex` passa a apontar para a última leitura aceita (a "leitura de entrada"). Cobranças do novo titular não podem começar antes dela (`ReadingsBeforeCustomerPeriod`).
 - Cobranças antigas continuam com o `customer` original: o titular anterior ainda é quem pode pagá-las.
 
 ### 4.6 Tarifa, cobrança e pagamento
@@ -212,11 +175,11 @@ Depois, o owner cria uma cobrança nova para o mesmo intervalo (novo `billId`, t
 
 ### 4.7 Pausa e Oracles
 
-`pause`/`unpause` são idempotentes. A pausa congela só a entrada de dados vindos do campo (provisionamento, leituras, firmware em execução). Administração, decisões do cliente, cobrança e pagamento **continuam funcionando**. `revokeOracle` emite evento mesmo para conta que não era Oracle.
+`pause`/`unpause` são idempotentes. A pausa congela só a entrada de dados vindos do campo (provisionamento e leituras). Administração, aceite de transferência, cobrança e pagamento **continuam funcionando**. `revokeOracle` emite evento mesmo para conta que não era Oracle.
 
 ## 5. Funções de leitura (views)
 
-`getMeter`, `getFirmware`, `getFirmwareVersions`, `getFirmwareProposal`, `getIntervalProposal`, `getCustomerChange`, `getReadingCount`, `getReading` (índice fora do intervalo → panic `0x32`), `getLatestReading` (sem leituras → `InvalidMeter`), `getLastSequence`, `getBill`, `getBillIdsForMeter`, `getBillIdsForCustomer`, `computeDataHash` (pure), mais os getters automáticos dos itens públicos da §3.
+`getMeter`, `getCustomerChange`, `getReadingCount`, `getReading` (índice fora do intervalo → panic `0x32`), `getLatestReading` (sem leituras → `InvalidMeter`), `getLastSequence`, `getBill`, `getBillIdsForMeter`, `getBillIdsForCustomer`, `computeDataHash` (pure), mais os getters automáticos dos itens públicos da §3.
 
 Os dApps não têm backend: montam todas as telas a partir dessas views e dos eventos.
 
@@ -225,22 +188,20 @@ Os dApps não têm backend: montam todas as telas a partir dessas views e dos ev
 | Domínio | Eventos |
 |---|---|
 | Administração | `Paused`, `Unpaused`, `OracleAuthorized`, `OracleRevoked`, `TariffUpdated` |
-| Medidor e identidade | `MeterRegistered`, `MeterActivated`, `MeterDeactivated`, `DeviceIdentityUpdated`, `DeviceProvisioned` |
+| Medidor e identidade | `MeterRegistered` (com a versão informativa), `MeterFirmwareVersionUpdated`, `MeterActivated`, `MeterDeactivated`, `DeviceIdentityUpdated`, `DeviceProvisioned` |
 | Titularidade | `CustomerAssigned`, `CustomerChangeProposed`, `CustomerChangeCancelled` |
-| Firmware | `FirmwareRegistered`, `FirmwareAuthorized`, `FirmwareRevoked`, `MeterFirmwareUpdated`, `RunningFirmwareReported`, `FirmwareUpdateProposed`, `FirmwareUpdateApproved`, `FirmwareUpdateRejected`, `FirmwareUpdateEnforced` |
-| Período de envio | `MeterReportIntervalUpdated`, `ReportIntervalProposed`, `ReportIntervalApproved`, `ReportIntervalRejected`, `MeterProposalsCancelled` |
 | Leituras | `ReadingRecorded`, `EnergySummaryRecorded`, `TamperDetected`, `TamperCleared` |
 | Cobrança | `BillCreated`, `BillPaid`, `BillCancelled` |
 
-Toda mudança de estado relevante emite evento. O histórico de propostas (aprovadas, recusadas, forçadas) existe **só** nos eventos, porque a proposta é apagada ao ser decidida.
+Toda mudança de estado relevante emite evento. O histórico de trocas de titular (propostas, aceites, cancelamentos) existe **só** nos eventos, porque a troca pendente é apagada ao ser aplicada ou cancelada.
 
 ## 7. Erros customizados
 
-São 52, todos documentados com NatSpec no contrato. Os mais relevantes por fluxo:
+São 39, todos documentados com NatSpec no contrato. Os mais relevantes por fluxo:
 
 - Acesso: `NotOwner`, `OracleNotAuthorized`, `NotMeterCustomer`, `NotBillCustomer`.
-- Leitura: `RunningFirmwareMismatch`, `SequenceNotIncreasing`, `TimestampInvalid`, `TamperAlreadyDetected` (regularização: `TamperNotDetected`, `EmptyTamperClearReason`), `EnergyCounterDecreased`, `DataHashMismatch`, `FirmwareNotAuthorized`, `MeterInactive`, `ContractPaused`.
-- Consentimento: `CustomerConsentRequired`, `ProposalChanged`, `SecurityUpdateMandatory`, `NoticePeriodNotElapsed`, `CustomerChangeRequiresNotice`, `CustomerChangeNoticeNotElapsed`.
+- Leitura: `SequenceNotIncreasing`, `TimestampInvalid`, `TamperAlreadyDetected` (regularização: `TamperNotDetected`, `EmptyTamperClearReason`), `EnergyCounterDecreased`, `DataHashMismatch`, `MeterInactive`, `ContractPaused`.
+- Troca de titular: `CustomerChangeRequiresNotice`, `NoPendingCustomerChange`, `CustomerChangeNoticeNotElapsed`, `ProposalChanged`.
 - Cobrança: `InvalidBillPeriod`, `BillAlreadyExists`, `ReadingsBeforeCustomerPeriod`, `ZeroConsumption`, `IncorrectPaymentAmount`, `BillAlreadyPaid`, `BillAlreadyCancelled`, `EmptyCancelReason`.
 
 `MeterAlreadyRegistered` não é lançado por esta versão: fica para não mudar a ABI publicada.
@@ -251,24 +212,21 @@ São 52, todos documentados com NatSpec no contrato. Os mais relevantes por flux
 2. `energyWh` nunca diminui; o consumo de uma cobrança é sempre ≥ 1 Wh.
 3. Tamper, uma vez `true`, só volta a `false` por `clearTamper` do owner, com motivo registrado em evento; leituras já gravadas nunca perdem a marcação.
 4. Cada `deviceId` e cada chave Ed25519 pertencem a no máximo um medidor; a chave é definida uma única vez.
-5. Leituras só entram com firmware alvo autorizado.
-6. A `securityVersion` do firmware alvo nunca diminui.
-7. Com cliente, firmware e período só mudam com a carteira dele, ou após 7 dias de aviso público em atualização obrigatória.
-8. Nenhum trecho de consumo é cobrado por duas cobranças ativas, e o novo titular não paga consumo do anterior. Cobrança cancelada não pode ser paga e não reserva o intervalo.
-9. Tarifa e cliente de uma cobrança não mudam depois de criada; pagamento é exato, único e repassado na mesma transação.
+5. Com cliente, a carteira só muda após 7 dias de aviso público, ou antes, com o aceite do cliente atual.
+6. Nenhum trecho de consumo é cobrado por duas cobranças ativas, e o novo titular não paga consumo do anterior. Cobrança cancelada não pode ser paga e não reserva o intervalo.
+7. Tarifa e cliente de uma cobrança não mudam depois de criada; pagamento é exato, único e repassado na mesma transação.
 
-Cobertura: `contracts/test/EnergyRegistry.t.sol` (80 testes, positivos e negativos por regra, incluindo fuzz de criar/cancelar/pagar contra um modelo das cobranças ativas) e `contracts/test/DemoScenario.t.sol` (9). Rodar: `cd contracts && forge test -vvv`.
+Cobertura: `contracts/test/EnergyRegistry.t.sol` (59 testes, positivos e negativos por regra, incluindo fuzz de criar/cancelar/pagar contra um modelo das cobranças ativas) e `contracts/test/DemoScenario.t.sol` (9). Rodar: `cd contracts && forge test -vvv`.
 
 ## 9. Limitações e observações da revisão
 
 **Confiança e escopo (já conhecidas e documentadas):**
 - **Oracle é ponto de confiança.** O contrato não verifica Ed25519 (a EVM não tem precompile para isso). Um Oracle autorizado e comprometido pode gravar leituras falsas que passam em todas as regras de estado, desde que coerentes (sequence, timestamp e energia crescentes).
-- **Medição física não é provada:** calibração só de bancada (não metrológica), tamper simulado, e versão e código em execução autodeclarados (o hash é medido pelo próprio firmware, sem atestação).
+- **Medição física não é provada:** calibração só de bancada (não metrológica), tamper simulado, e versão do firmware apenas informada no cadastro (sem atestação do que o dispositivo executa).
 - **Rede controlada pelo operador:** no Anvil, o owner também controla a cadeia (inclusive o tempo e a reorganização). "Imutável" aqui significa "auditável pelo histórico do nó", não consenso descentralizado.
 - **Owner imutável e único:** sem transferência, multisig ou recuperação de chave.
 
 **Comportamentos que vale saber (não são bugs, mas afetam a operação):**
-- **Revogar a versão ativa interrompe as leituras do medidor** (`FirmwareNotAuthorized`) até a troca. Com cliente, a substituta é obrigatória, mas só pode ser forçada depois de 7 dias se ele não aprovar. O consumo não se perde (o contador é cumulativo e a próxima leitura aceita cobre o período), mas a leitura fica atrasada.
 - **Cancelamento só de cobrança não paga, sem estorno.** O owner cancela e refatura (§4.6), mas uma cobrança **paga** errada não tem correção on-chain: não há estorno, crédito nem restituição, e o cliente não tem como contestar pelo contrato. O cancelamento é decisão unilateral do owner (o motivo fica no evento, sem aceite do cliente).
 - **Vencimento é informativo:** `payBill` aceita pagamento depois do `dueDate`; não há multa, juros nem bloqueio.
 - **`createBill` não exige medidor ativo:** é possível faturar um medidor desativado pelo consumo já registrado.
@@ -278,4 +236,4 @@ Cobertura: `contracts/test/EnergyRegistry.t.sol` (80 testes, positivos e negativ
 - **Armazenamento cresce sem limite** (`readings`, listas de cobranças). Com 1 leitura/dia por medidor é aceitável para o protótipo. Em escala, o histórico deveria ficar em eventos ou num indexador.
 - **`setMeterCustomer` com o mesmo cliente** reemite `CustomerAssigned` sem mudar nada.
 
-Para o roadmap de segurança (OTA assinado, Secure Boot, anti-rollback em eFuse), veja `docs/seguranca.md` e `docs/ota-remoto.md`.
+Para o roadmap de segurança (Secure Boot, Flash Encryption, proteção das chaves), veja `docs/seguranca.md`.

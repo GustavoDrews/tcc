@@ -6,12 +6,12 @@ Fluxo:
 
 ```text
 HTTPS + mTLS POST /readings -> identidade on-chain -> Ed25519 -> viem -> EnergyRegistry
-HTTPS + mTLS POST /device-config -> versão alvo, SHA-256 e intervalo lidos do contrato; reportRunningFirmware(versão, hash da imagem) se algum mudou
+HTTPS + mTLS POST /device-config -> latch de tamper lido do contrato (sem transação)
 HTTPS POST /enrollment (bootstrap) -> token + prova Ed25519 + CSR TLS
 ```
 
 O serviço verifica assinaturas Ed25519 de dispositivos ESP32 registrados antes de contatar o contrato.
-Não armazena nada em banco de dados e não distribui binários: `/device-config` só repassa ao ESP32 a configuração que a distribuidora gravou no contrato (protocolo em [`docs/protocol/esp32-oracle.md`](../../docs/protocol/esp32-oracle.md#configuração-remota-post-device-config), fluxo em [`docs/ota-remoto.md`](../../docs/ota-remoto.md)).
+Não armazena nada em banco de dados e não distribui binários: `/device-config` só repassa ao ESP32 o latch de tamper que está no contrato, para ele limpar o seu quando a distribuidora regulariza o medidor (protocolo em [`docs/protocol/esp32-oracle.md`](../../docs/protocol/esp32-oracle.md#consulta-do-latch-de-tamper-post-device-config)). Não há OTA nem intervalo de envio remoto.
 
 ## Requisitos
 
@@ -126,7 +126,7 @@ Defina o endereço implantado em `ENERGY_REGISTRY_ADDRESS`. Defina a private key
 cast wallet address --private-key "$ORACLE_PRIVATE_KEY"
 ```
 
-O owner precisa autorizar esse endereço. O owner também precisa registrar um medidor e configurar o firmware autorizado antes que leituras possam ser registradas. Use exatamente o device ID esperado pelo firmware:
+O owner precisa autorizar esse endereço. O owner também precisa registrar um medidor, informando a versão do firmware gravada no dispositivo, antes que leituras possam ser registradas. Use exatamente o device ID esperado pelo firmware:
 
 ```sh
 cast send "$ENERGY_REGISTRY_ADDRESS" \
@@ -134,25 +134,10 @@ cast send "$ENERGY_REGISTRY_ADDRESS" \
   --private-key "$ANVIL_OWNER_KEY" --rpc-url http://127.0.0.1:8545
 
 cast send "$ENERGY_REGISTRY_ADDRESS" \
-  "registerMeter(bytes32,bytes32)" \
-  "$(cast format-bytes32-string ESP-001)" "$(cast format-bytes32-string identity-001)" \
+  "registerMeter(bytes32,bytes32,uint256)" \
+  "$(cast format-bytes32-string ESP-001)" "$(cast format-bytes32-string identity-001)" 10500 \
   --private-key "$ANVIL_OWNER_KEY" --rpc-url http://127.0.0.1:8545
-
-# Versão 10000 = 1.0.0 (major * 10000 + minor * 100 + patch), o FIRMWARE_VERSION padrão do ESP32.
-# O hash precisa ser o SHA-256 do .bin para que o OTA aceite a imagem; para só publicar leituras,
-# qualquer valor não nulo serve, porque o dispositivo já está na versão alvo e não baixa nada.
-FIRMWARE_SHA256=0x$(sha256sum ../../firmware/esp32/.pio/build/esp32dev/firmware.bin | cut -d' ' -f1)
-cast send "$ENERGY_REGISTRY_ADDRESS" \
-  "registerFirmware(uint256,bytes32,uint256,string)" 10000 "$FIRMWARE_SHA256" 1 "Versao inicial" \
-  --private-key "$ANVIL_OWNER_KEY" --rpc-url http://127.0.0.1:8545
-
-cast send "$ENERGY_REGISTRY_ADDRESS" \
-  "authorizeFirmware(uint256)" 10000 \
-  --private-key "$ANVIL_OWNER_KEY" --rpc-url http://127.0.0.1:8545
-
-cast send "$ENERGY_REGISTRY_ADDRESS" \
-  "setMeterFirmware(uint256,uint256)" 1 10000 \
-  --private-key "$ANVIL_OWNER_KEY" --rpc-url http://127.0.0.1:8545
+# 10500 = 1.5.0 (major * 10000 + minor * 100 + patch), o FIRMWARE_VERSION padrão do ESP32. É só informativa.
 ```
 
 Na stack Docker (`./docker/scripts/up.sh`) esse cadastro já é feito por `Deploy.s.sol` + `Seed.s.sol`; os comandos acima servem para um contrato vazio.
@@ -249,7 +234,7 @@ Falha de RPC ou de rede ao ler o medidor (`getMeter`/`meterForDeviceId`) respond
 | Rota (listener) | Sucesso | Erros |
 |---|---|---|
 | `POST /readings` (mTLS, `ORACLE_PORT`) | 201 `recorded`, 200 `already-recorded` | 409, 422, 502, 504 (tabela acima); 400 para erro não classificado |
-| `POST /device-config` (mTLS, `ORACLE_PORT`) | 200 com `targetFirmware`, `reportIntervalSeconds` e `tamperDetected` (latch on-chain) | 422 (corpo inválido, dispositivo desconhecido ou não provisionado); 502 em falha de RPC |
+| `POST /device-config` (mTLS, `ORACLE_PORT`) | 200 com `meterId` e `tamperDetected` (latch on-chain); o corpo é descartado | 422 (dispositivo desconhecido ou não provisionado); 502 em falha de RPC |
 | `POST /enrollment` (HTTPS, `ORACLE_ENROLLMENT_PORT`) | 201 `provisioned: true` | 400 sem TLS, 401 token inválido/expirado/usado, 409 chave diferente já provisionada, 422 validação ou medidor inexistente, 502 em falha de RPC |
 | Qualquer outra rota ou método | — | 404 |
 
@@ -280,7 +265,7 @@ Os testes unitários rodam sem blockchain (validação, Ed25519, enrollment e `t
 npm test
 ```
 
-`npm test` nunca carrega a suíte do Anvil. A suíte de integração usa um RPC Anvil real, implanta `EnergyRegistry`, configura medidores e firmware, inicia listeners separados de bootstrap e mTLS com CAs efêmeras distintas, verifica o enrollment por CSR, casos de rejeição de certificado de cliente, reenrollment TLS-only, depois verifica recibos/eventos/hash da leitura:
+`npm test` nunca carrega a suíte do Anvil. A suíte de integração usa um RPC Anvil real, implanta `EnergyRegistry`, cadastra medidores, inicia listeners separados de bootstrap e mTLS com CAs efêmeras distintas, verifica o enrollment por CSR, casos de rejeição de certificado de cliente, reenrollment TLS-only, depois verifica recibos/eventos/hash da leitura:
 
 ```sh
 cd ../../contracts && forge build && cd ../services/oracle
@@ -292,16 +277,16 @@ Use um Anvil dedicado e efêmero: a suíte avança o tempo da chain e desliga o 
 
 A suíte também verifica certificados de cliente ausentes, não confiáveis, expirados, de dispositivo desconhecido e com identidade malformada; divergência de identidade no payload; Ed25519 inválido; token expirado/reutilizado; substituição de chave; rejeição de bootstrap HTTP simples; comportamento de sequence e tamper. Leituras sem certificado de cliente confiável falham durante o TLS antes de o HTTP alcançar a rota.
 
-Cenário de resumo periódico (medidor `ESP-004`): cinco resumos diários com exatamente uma transação de Oracle cada e conservação exata de energia em `EnergySummaryRecorded`; um reenvio exato confirmado com 200 por uma instância nova do Oracle; reenvios mais antigos/conflitantes rejeitados com 409; contador decrescente rejeitado antes de qualquer transação; um timeout real de recibo (automine desligado) respondido com 504 duas vezes com uma única transação no mempool, depois 200 ao ser minerada; uma leitura de tamper imediata no meio do período com o latch mantido depois; firmware revogado rejeitado com 422; e uma cobrança criada a partir de dois snapshots diários.
+Cenário de resumo periódico (medidor `ESP-004`): cinco resumos diários com exatamente uma transação de Oracle cada e conservação exata de energia em `EnergySummaryRecorded`; um reenvio exato confirmado com 200 por uma instância nova do Oracle; reenvios mais antigos/conflitantes rejeitados com 409; contador decrescente rejeitado antes de qualquer transação; um timeout real de recibo (automine desligado) respondido com 504 duas vezes com uma única transação no mempool, depois 200 ao ser minerada; uma leitura de tamper imediata no meio do período com o latch mantido depois.
 
-Configuração remota (`/device-config`): configuração servida a partir do contrato, `reportRunningFirmware` enviado só quando a versão ou o hash da imagem (`runningFirmwareSha256`, opcional) mudam; hash divergente faz o contrato recusar leituras (422) até um relato que confira, e hash ausente vira "não informado" (o nonce do Oracle não muda na repetição), build não registrado não gravado, alvo revogado nunca oferecido, `tamperDetected` do latch on-chain (antes e depois de `clearTamper`, com leitura `false` aceita após a regularização), corpo inválido e certificado de dispositivo desconhecido rejeitados com 422. A resposta não espera a transação (teste com automine desligado). Leitura aceita depois de a chain ficar ociosa além da tolerância de timestamp: a simulação usa o bloco `pending`, porque um Anvil sem blocos novos mantém em `latest` o timestamp antigo.
+Consulta do latch de tamper (`/device-config`): resposta `{success, meterId, tamperDetected}` lida do contrato, sem transação (o nonce do Oracle não muda), corpo descartado (firmwares anteriores ainda enviam `runningFirmwareVersion`), `tamperDetected` do latch on-chain antes e depois de `clearTamper` (com leitura `false` aceita após a regularização) e certificado de dispositivo desconhecido rejeitado com 422. Leitura aceita independentemente da versão informativa do firmware do cadastro. Leitura aceita depois de a chain ficar ociosa além da tolerância de timestamp: a simulação usa o bloco `pending`, porque um Anvil sem blocos novos mantém em `latest` o timestamp antigo.
 
 ## Troubleshooting
 
 - `Missing required configuration`: confira os nomes no `.env` e o diretório do comando de start.
 - `EnergyRegistry has no bytecode`: o endereço de deploy está errado ou pertence a outra rede.
 - `Oracle wallet ... is not authorized`: chame `authorizeOracle` pelo owner do contrato.
-- `meter is inactive` ou `meter has no firmware configured`: ative o medidor e complete o registro/autorização/associação de firmware.
+- `meter is inactive`: ative o medidor (`activateMeter`).
 - `InvalidMeter()`: use um `meterId` existente.
 - `SequenceNotIncreasing()` ou `TimestampInvalid()`: envie valores de sequence e timestamp estritamente crescentes.
 - `energy counter decreased` / `EnergyCounterDecreased()`: o contador do dispositivo está abaixo de `Meter.lastEnergyWh` on-chain (por exemplo, NVS do dispositivo restaurada de um backup antigo).
@@ -313,6 +298,6 @@ Configuração remota (`/device-config`): configuração servida a partir do con
 
 O TLS autentica o servidor Oracle e protege confidencialidade/integridade de transporte. O mTLS adicionalmente autentica a chave TLS do ESP32 contra a Client CA. O URI SAN do certificado mapeia para `deviceId`; o Oracle resolve esse ID em `EnergyRegistry`, exige um medidor ativo/provisionado, confere a identidade do payload e então verifica independentemente o Ed25519 contra a chave pública de aplicação on-chain. As verificações de sequence e tamper permanecem inalteradas.
 
-Server CA e Client CA são domínios de confiança separados. O runtime do Oracle recebe apenas o certificado público da Client CA; sua private key fica com o assinador administrativo. A private key TLS é distinta da Ed25519 e persiste na NVS do ESP32. A NVS não é protegida por hardware: extração física de qualquer private key do dispositivo, firmware malicioso, Secure Boot ativo, Flash Encryption, assinatura do binário OTA e anti-rollback em eFuse, secure element, revogação de certificados de cliente (não há CRL), rotação automatizada e PKI industrial permanecem fora do escopo. O mTLS não protege chaves em repouso.
+Server CA e Client CA são domínios de confiança separados. O runtime do Oracle recebe apenas o certificado público da Client CA; sua private key fica com o assinador administrativo. A private key TLS é distinta da Ed25519 e persiste na NVS do ESP32. A NVS não é protegida por hardware: extração física de qualquer private key do dispositivo, firmware malicioso, Secure Boot ativo, Flash Encryption, secure element, revogação de certificados de cliente (não há CRL), rotação automatizada e PKI industrial permanecem fora do escopo. O mTLS não protege chaves em repouso.
 
-Outras limitações conhecidas desta implementação (detalhes em [`docs/seguranca.md`](../../docs/seguranca.md)): mensagens de erro, inclusive do viem, voltam ao cliente; `/device-config` mantém o lock do dispositivo enquanto aguarda o recibo de `reportRunningFirmware`; o lock por dispositivo vale apenas dentro de um processo (uma única instância do Oracle).
+Outras limitações conhecidas desta implementação (detalhes em [`docs/seguranca.md`](../../docs/seguranca.md)): mensagens de erro, inclusive do viem, voltam ao cliente; o lock por dispositivo vale apenas dentro de um processo (uma única instância do Oracle).

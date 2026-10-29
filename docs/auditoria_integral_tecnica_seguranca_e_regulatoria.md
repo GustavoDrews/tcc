@@ -1,5 +1,7 @@
 # Auditoria integral do TCC: arquitetura, segurança, smart contract, OTA, aplicabilidade e conformidade regulatória brasileira
 
+> **Nota (`v0.24.0`, 2026-10-28).** Documento histórico. A auditoria analisou a `v0.20.0` (com OTA); a atualização remota de firmware foi removida na `v0.24.0` por orientação do orientador. As referências a OTA, firmware autorizado, código em execução, rollback, `securityVersion` e a `docs/ota-remoto.md` (removido; está no histórico do Git) descrevem o sistema auditado, não o estado atual. Os achados que não dependem do OTA continuam aplicáveis.
+
 | | |
 |---|---|
 | **Projeto** | Protótipo de medição e faturamento de energia residencial com ESP32, Oracle e `EnergyRegistry` (monorepo `tcc`) |

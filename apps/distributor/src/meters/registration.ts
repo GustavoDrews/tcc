@@ -1,5 +1,5 @@
 import { getAddress, isAddress, stringToHex, type Address, type Hash, type Hex } from "viem";
-import type { Firmware } from "@tcc/types/src/index";
+import { parseFirmwareVersion } from "./firmware";
 import { classifyFailure, type ClassifiedFailure } from "../blockchain/errors";
 import { registeredMeterId, type RegistryWrite, type WritePhase, type WriteResult } from "../blockchain/registry";
 
@@ -47,13 +47,11 @@ export function validateIdentification(draft: RegistrationDraft, registeredDevic
   return errors;
 }
 
-export function validateFirmware(draft: RegistrationDraft, authorized: readonly Firmware[]): DraftErrors {
-  if (authorized.length === 0) {
-    return { firmwareVersion: "Não há versão de firmware autorizada. Sem firmware o medidor não aceita leituras." };
-  }
-  if (!draft.firmwareVersion) return { firmwareVersion: "Selecione a versão de firmware do medidor." };
-  if (!authorized.some((firmware) => firmware.version.toString() === draft.firmwareVersion)) {
-    return { firmwareVersion: "A versão selecionada não está autorizada." };
+// A versão é só informativa (o contrato não a usa para aceitar leituras), mas precisa estar no formato x.y.z.
+export function validateFirmware(draft: RegistrationDraft): DraftErrors {
+  if (!draft.firmwareVersion.trim()) return { firmwareVersion: "Informe a versão do firmware gravado no dispositivo." };
+  if (parseFirmwareVersion(draft.firmwareVersion) === null) {
+    return { firmwareVersion: "Informe a versão no formato 1.2.3 (cada parte após o primeiro ponto vai até 99)." };
   }
   return {};
 }
@@ -66,7 +64,7 @@ export function validateCustomer(draft: RegistrationDraft): DraftErrors {
   return {};
 }
 
-export type StepKey = "register" | "firmware" | "customer";
+export type StepKey = "register" | "customer";
 
 export type StepStatus =
   | { state: "pending" }
@@ -77,32 +75,32 @@ export type StepStatus =
 
 export interface RegistrationProgress {
   meterId: bigint | null;
-  identity: { deviceId: Hex; deviceIdentity: Hex } | null;
-  firmwareVersion: bigint;
+  identity: { deviceId: Hex; deviceIdentity: Hex; firmwareVersion: bigint } | null;
   customer: Address | null;
   steps: Record<StepKey, StepStatus>;
 }
 
 export const stepLabels: Record<StepKey, string> = {
   register: "Registrar medidor",
-  firmware: "Definir versão de firmware",
   customer: "Associar cliente"
 };
 
-export const stepOrder: StepKey[] = ["register", "firmware", "customer"];
+export const stepOrder: StepKey[] = ["register", "customer"];
 
 export function planRegistration(draft: RegistrationDraft, resumeMeterId: bigint | null = null): RegistrationProgress {
   const customer = draft.customer.trim() ? getAddress(draft.customer.trim()) : null;
   return {
     meterId: resumeMeterId,
     identity: resumeMeterId === null
-      ? { deviceId: encodeBytes32(draft.deviceId), deviceIdentity: encodeBytes32(draft.deviceIdentity) }
+      ? {
+        deviceId: encodeBytes32(draft.deviceId),
+        deviceIdentity: encodeBytes32(draft.deviceIdentity),
+        firmwareVersion: parseFirmwareVersion(draft.firmwareVersion) ?? 0n
+      }
       : null,
-    firmwareVersion: BigInt(draft.firmwareVersion),
     customer,
     steps: {
       register: resumeMeterId === null ? { state: "pending" } : { state: "confirmed", note: `Medidor #${resumeMeterId} já registrado` },
-      firmware: { state: "pending" },
       customer: customer ? { state: "pending" } : { state: "skipped" }
     }
   };
@@ -111,7 +109,7 @@ export function planRegistration(draft: RegistrationDraft, resumeMeterId: bigint
 export interface RegistrationDeps {
   submit: (action: RegistryWrite, onPhase: (phase: WritePhase) => void) => Promise<WriteResult>;
   // Estado on-chain atual do medidor: permite retomar sem repetir uma etapa que já entrou.
-  readMeterState: (meterId: bigint) => Promise<{ firmwareVersion: bigint; customer: Address | null }>;
+  readMeterState: (meterId: bigint) => Promise<{ customer: Address | null }>;
   findReceipt: (hash: Hash) => Promise<WriteResult["receipt"] | null>;
   onProgress: (progress: RegistrationProgress) => void;
 }
@@ -127,7 +125,7 @@ export function hasRecoverableFailure(progress: RegistrationProgress): boolean {
   });
 }
 
-// Executa as etapas pendentes em ordem e para na primeira falha: firmware e cliente dependem do meterId do registro.
+// Executa as etapas pendentes em ordem e para na primeira falha: a associação do cliente depende do meterId do registro.
 // Etapas confirmadas nunca são repetidas; registerMeter não é reenviado quando o medidor já existe.
 export async function runRegistration(initial: RegistrationProgress, deps: RegistrationDeps): Promise<RegistrationProgress> {
   let progress = initial;
@@ -156,10 +154,6 @@ export async function runRegistration(initial: RegistrationProgress, deps: Regis
 
     if (key !== "register" && progress.meterId !== null) {
       const current = await deps.readMeterState(progress.meterId);
-      if (key === "firmware" && current.firmwareVersion === progress.firmwareVersion) {
-        update(key, { state: "confirmed", note: "Firmware já atribuído" });
-        continue;
-      }
       if (key === "customer" && current.customer && progress.customer && current.customer.toLowerCase() === progress.customer.toLowerCase()) {
         update(key, { state: "confirmed", note: "Cliente já associado" });
         continue;
@@ -181,10 +175,9 @@ export async function runRegistration(initial: RegistrationProgress, deps: Regis
 function actionFor(key: StepKey, progress: RegistrationProgress): RegistryWrite {
   if (key === "register") {
     if (!progress.identity) throw new Error("Dados de identificação ausentes.");
-    return { functionName: "registerMeter", args: [progress.identity.deviceId, progress.identity.deviceIdentity] };
+    return { functionName: "registerMeter", args: [progress.identity.deviceId, progress.identity.deviceIdentity, progress.identity.firmwareVersion] };
   }
   if (progress.meterId === null) throw new Error("Medidor ainda não registrado.");
-  if (key === "firmware") return { functionName: "setMeterFirmware", args: [progress.meterId, progress.firmwareVersion] };
   if (!progress.customer) throw new Error("Cliente não informado.");
   return { functionName: "setMeterCustomer", args: [progress.meterId, progress.customer] };
 }

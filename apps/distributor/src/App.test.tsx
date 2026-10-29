@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Address } from "viem";
 import type { RegistrySnapshot, WritePhase, WriteResult } from "./blockchain/registry";
-import { CUSTOMER, HASH, bill, firmware, meterView, receipt } from "./test/fixtures";
+import { CUSTOMER, HASH, bill, meterView, receipt } from "./test/fixtures";
 import type { InjectedProvider } from "./types/window";
 
 const registry = vi.hoisted(() => ({
@@ -32,7 +32,6 @@ function snapshot(owner: Address, overrides: Partial<RegistrySnapshot> = {}): Re
     tariffWeiPerWh: 100n,
     meters: [],
     bills: [],
-    firmwareCatalog: { all: [firmware(1n), firmware(2n, false)], authorized: [firmware(1n)] },
     chainTimestamp: 1_700_000_000n,
     ...overrides
   };
@@ -334,20 +333,23 @@ describe("transações durante troca de conta", () => {
     return { approve: () => act(async () => approved.resolve()), mine: () => act(async () => mined.resolve()), phase: () => phase };
   }
 
-  async function openFirmwareAsOwner() {
+  // Escrita administrativa qualquer (desativar o medidor #1), iniciada pela tela de medidores.
+  async function startWriteAsOwner() {
     const wallet = installWallet({ account: OWNER });
     registry.verifyAdminAccess.mockImplementation(async () => OWNER);
-    registry.loadRegistrySnapshot.mockResolvedValue(snapshot(OWNER));
+    registry.loadRegistrySnapshot.mockResolvedValue(snapshot(OWNER, { meters: [meterView({ id: 1n })] }));
     const user = userEvent.setup();
     render(<App />);
-    await user.click(await screen.findByRole("link", { name: "Firmware" }));
-    await user.click(await screen.findByRole("button", { name: "Liberar" }));
+    await user.click(await screen.findByRole("link", { name: "Medidores" }));
+    await user.click(await screen.findByRole("button", { name: "Detalhes" }));
+    await user.click(await screen.findByRole("button", { name: "Desativar medidor" }));
+    await user.click(await screen.findByRole("button", { name: "Confirmar" }));
     return wallet;
   }
 
   it("transação já enviada continua acompanhada até a confirmação mesmo após trocar para conta sem permissão", async () => {
     const write = controlledWrite();
-    const wallet = await openFirmwareAsOwner();
+    const wallet = await startWriteAsOwner();
     await write.approve();
     const loadsBefore = registry.loadRegistrySnapshot.mock.calls.length;
 
@@ -365,7 +367,7 @@ describe("transações durante troca de conta", () => {
 
   it("operação ainda não enviada é marcada como interrompida; se a carteira enviar depois, o hash é acompanhado", async () => {
     const write = controlledWrite();
-    const wallet = await openFirmwareAsOwner();
+    const wallet = await startWriteAsOwner();
     await waitFor(() => expect(document.querySelector('[data-phase="awaiting-wallet"]')).toBeTruthy());
 
     wallet.switchAccount(CUSTOMER);
@@ -373,15 +375,15 @@ describe("transações durante troca de conta", () => {
     expect(panel()).toBeNull();
 
     await write.approve();
-    expect(await screen.findByText(/Liberação de versão de firmware enviada por/)).toBeTruthy();
+    expect(await screen.findByText(/Desativação de medidor enviada por/)).toBeTruthy();
     await write.mine();
-    expect(await screen.findByText(/Liberação de versão de firmware confirmada/)).toBeTruthy();
+    expect(await screen.findByText(/Desativação de medidor confirmada/)).toBeTruthy();
   });
 });
 
 describe("rotas do portal da distribuidora", () => {
   it("link direto sem permissão de owner fica no bloqueio de acesso", async () => {
-    window.history.replaceState(null, "", "/firmware");
+    window.history.replaceState(null, "", "/medidores");
     installWallet({ account: CUSTOMER });
     registry.verifyAdminAccess.mockResolvedValue(OWNER);
     render(<App />);

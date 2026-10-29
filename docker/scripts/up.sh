@@ -12,7 +12,7 @@ if [[ ! -f .env ]]; then
     exit 1
 fi
 
-mkdir -p .docker services/ota/firmware
+mkdir -p .docker
 rm -f "$LOCAL_ENV"
 export HOST_UID="$(id -u)" HOST_GID="$(id -g)"
 
@@ -41,7 +41,7 @@ export ENERGY_REGISTRY_ADDRESS
 echo "EnergyRegistry: $ENERGY_REGISTRY_ADDRESS"
 
 echo "==> Build dos frontends (VITE_ENERGY_REGISTRY_ADDRESS embutido no build)"
-docker compose build client distributor oracle ota
+docker compose build client distributor oracle
 
 echo "==> Serviços"
 docker compose up -d --wait

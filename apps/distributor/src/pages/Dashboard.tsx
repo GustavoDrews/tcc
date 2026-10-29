@@ -51,8 +51,8 @@ export function Dashboard({ meters, bills, snapshot, loading, onNavigate }: Dash
       </Section>
 
       <div className="metric-strip">
-        <Metric label="Medidores operacionais" value={loading ? "…" : `${operational} de ${meters.length}`} hint="Ativo, com versão de firmware liberada e dispositivo ativado" />
-        <Metric label="Requerem atenção" tone={attention.length ? "warning" : undefined} value={loading ? "…" : attention.length} hint="Configuração pendente, inativo ou com violação" />
+        <Metric label="Medidores operacionais" value={loading ? "…" : `${operational} de ${meters.length}`} hint="Ativo e com o dispositivo ativado" />
+        <Metric label="Requerem atenção" tone={attention.length ? "warning" : undefined} value={loading ? "…" : attention.length} hint="Inativo, aguardando ativação ou com violação" />
         <Metric label="Cobranças em aberto" value={loading ? "…" : pending.length} hint={<>{formatValue(pendingWei)}{overdue.length ? ` · ${overdue.length} vencida(s)` : ""}{!loading && <BrlEquivalent amountWei={pendingWei} />}</>} tone={overdue.length ? "danger" : undefined} />
         <Metric label="Recebido" value={loading ? "…" : formatValue(paidWei)} hint={<>{paid.length} cobrança(s) paga(s){!loading && <BrlEquivalent amountWei={paidWei} />}</>} />
         <Metric label="Tarifa vigente" value={snapshot ? snapshot.tariffWeiPerWh.toLocaleString("pt-BR") : "…"} hint="wei por Wh · aplicada a novas cobranças" />

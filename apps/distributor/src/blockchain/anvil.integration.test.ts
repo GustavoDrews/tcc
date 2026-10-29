@@ -45,10 +45,9 @@ describe("integração do Distributor com o Anvil", () => {
     const initial = await loadRegistrySnapshot(publicClient, config);
     expect(initial.meters).toHaveLength(3);
     expect(initial.meters.map((meter) => meter.readings.length)).toEqual([7, 6, 6]);
-    // Seed: medidor 1 informa o código publicado, 2 não informa, 3 informa uma build não publicada (leituras recusadas).
-    expect(initial.meters.map((meter) => meter.runningFirmwareDivergent)).toEqual([false, false, true]);
-    expect(initial.meters[0].runningFirmwareHash).toBe(initial.meters[0].runningFirmware?.firmwareHash);
-    expect(meterStatus(initial.meters[2]).issues).toContain("running-firmware-divergent");
+    // Seed: os três medidores têm a versão informativa 1.0.0 e nenhum estado de atualização.
+    expect(initial.meters.map((meter) => meter.meter.firmwareVersion)).toEqual([10_000n, 10_000n, 10_000n]);
+    expect(initial.meters.every((meter) => meterStatus(meter).issues.length === 0 || meterStatus(meter).issues[0] === "awaiting-enrollment")).toBe(true);
     // Seed: 12 faturas históricas pagas (ids 1..12) + 3 pendentes (13..15).
     expect(initial.bills.filter((bill) => bill.paid)).toHaveLength(12);
     // Tarifas do Seed: 81e9 e depois 86e9 wei/Wh (~R$ 0,98 e ~R$ 1,04/kWh na cotação de referência).

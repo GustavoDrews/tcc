@@ -2,7 +2,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { firmware, meterView } from "../test/fixtures";
+import { meterView } from "../test/fixtures";
 import { Devices } from "./Devices";
 import { Meters } from "./Meters";
 import type { AdminActions } from "../App";
@@ -13,9 +13,9 @@ afterEach(() => {
 });
 
 const meters = [
-  meterView({ id: 1n, firmware: firmware(10000n), runningFirmwareVersion: 10000n }),
-  meterView({ id: 2n, firmware: firmware(10100n), runningFirmwareVersion: 10000n }),
-  meterView({ id: 3n, firmware: null, customer: null, provisioned: false })
+  meterView({ id: 1n, firmwareVersion: 10000n }),
+  meterView({ id: 2n, firmwareVersion: 10100n }),
+  meterView({ id: 3n, firmwareVersion: 0n, customer: null, provisioned: false })
 ];
 const ids = () => screen.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[0].textContent);
 
@@ -31,23 +31,23 @@ function captureCsv() {
 }
 
 describe("Dispositivos: filtros e exportação locais", () => {
-  it("filtra firmware em execução diferente da vigente e ativação pendente", async () => {
+  it("filtra pela versão do firmware informada no cadastro e pela ativação pendente", async () => {
     const user = userEvent.setup();
     render(<Devices meters={meters} />);
-    await user.selectOptions(screen.getByLabelText("Em execução"), "different");
+    await user.selectOptions(screen.getByLabelText("Versão do firmware"), "10100");
     expect(ids()).toEqual(["DEV-2"]);
     await user.click(screen.getByRole("button", { name: "Limpar filtros" }));
     await user.selectOptions(screen.getByLabelText("Ativação"), "waiting");
     expect(ids()).toEqual(["DEV-3"]);
-    await user.selectOptions(screen.getByLabelText("Versão vigente"), "0");
+    await user.selectOptions(screen.getByLabelText("Versão do firmware"), "0");
     expect(ids()).toEqual(["DEV-3"]);
   });
 
-  it("exporta as linhas filtradas com chave e versões", async () => {
+  it("exporta as linhas filtradas com chave e versão do firmware", async () => {
     const user = userEvent.setup();
     const read = captureCsv();
     render(<Devices meters={meters} />);
-    await user.selectOptions(screen.getByLabelText("Em execução"), "same");
+    await user.selectOptions(screen.getByLabelText("Versão do firmware"), "10000");
     await user.click(screen.getByRole("button", { name: "Exportar para Excel" }));
     const lines = await read();
     expect(lines).toHaveLength(2);
@@ -62,7 +62,7 @@ describe("Medidores: proposta de troca de cliente só após confirmação", () =
 
   function renderMeters() {
     const onAssociate = vi.fn();
-    render(<Meters actions={actions} disabled={false} loading={false} meters={meters} onAssociate={onAssociate} onCustomerChange={vi.fn()} onOpenFirmware={vi.fn()} onClearTamper={vi.fn()} onSetActive={vi.fn()} snapshot={null} />);
+    render(<Meters actions={actions} disabled={false} loading={false} meters={meters} onAssociate={onAssociate} onCustomerChange={vi.fn()} onSetFirmwareVersion={vi.fn()} onClearTamper={vi.fn()} onSetActive={vi.fn()} snapshot={null} />);
     return onAssociate;
   }
 
@@ -79,7 +79,7 @@ describe("Medidores: proposta de troca de cliente só após confirmação", () =
     const user = userEvent.setup();
     const onAssociate = renderMeters();
     await openDetail(user, "#1");
-    expect(screen.getByText(/aviso público por 7 dias; ao valer, propostas pendentes de firmware e de período são canceladas/)).toBeTruthy();
+    expect(screen.getByText(/aviso público por 7 dias \(ou vale antes, se o cliente atual aceitar\)/)).toBeTruthy();
     expect(onAssociate).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(onAssociate).not.toHaveBeenCalled();

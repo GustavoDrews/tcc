@@ -42,19 +42,11 @@ contract DemoScenarioTest is Test, SeedScript {
         }
     }
 
-    function test_SeedLeavesUpdatesWaitingForCustomers() public {
-        // O firmware ativo continua o 1.0.0 do Seed: propostas não alteram nada até a decisão do cliente.
-        assertEq(registry.getMeter(1).firmwareVersion, 10_000);
-        assertEq(registry.getFirmwareProposal(1).version, 10_100);
-        assertEq(registry.getFirmwareProposal(1).enforceableAt, 0);
-        assertTrue(registry.getIntervalProposal(1).exists);
-        assertEq(registry.getFirmwareProposal(2).version, 10_200);
-        assertGt(registry.getFirmwareProposal(2).enforceableAt, block.timestamp);
-        assertEq(registry.getFirmwareProposal(3).version, 0);
-
-        vm.prank(DEFAULT_CLIENT_A);
-        registry.approveMeterFirmware(1, 10_100);
-        assertEq(registry.getMeter(1).firmwareVersion, 10_100);
+    function test_SeedRegistersTheInformationalFirmwareVersion() public view {
+        // A versão do firmware é só informativa: vem do cadastro e não condiciona as leituras do Seed.
+        for (uint256 id = 1; id <= 3; id++) {
+            assertEq(registry.getMeter(id).firmwareVersion, SEED_FIRMWARE_VERSION);
+        }
     }
 
     function test_ConsumptionComesFromOnChainReadings() public view {

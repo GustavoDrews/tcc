@@ -16,8 +16,6 @@ describe("Registros on-chain (Anvil)", () => {
 
   beforeAll(async () => {
     chain = await deployRegistry();
-    await chain.ownerWrite("registerFirmware", [1n, `0x${"a1".repeat(32)}`, 1n, "Notas de teste"]);
-    await chain.ownerWrite("authorizeFirmware", [1n]);
     meterId = await chain.registerMeter("RECORDS-1", { firmware: 1n, customer: chain.accounts[1] });
     emptyMeterId = await chain.registerMeter("RECORDS-2", { firmware: 1n, customer: chain.accounts[1] });
     otherMeterId = await chain.registerMeter("RECORDS-3", { firmware: 1n, customer: chain.accounts[2] });

@@ -41,8 +41,6 @@ describe("Equivalente em R$ sobre uma cobrança real no Anvil, com provedor de c
     chain = await deployRegistry();
     publicClient = createRegistryPublicClient(chain.config);
     customer = chain.accounts[1];
-    await chain.ownerWrite("registerFirmware", [1n, `0x${"a1".repeat(32)}`, 1n, "Notas de teste"]);
-    await chain.ownerWrite("authorizeFirmware", [1n]);
     const meterId = await chain.registerMeter("QUOTE-1", { firmware: 1n, customer });
     const now = await chain.blockTimestamp();
     await chain.recordReading(meterId, now - 7_200n, 10_000n, 1n);

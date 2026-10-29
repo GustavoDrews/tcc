@@ -12,10 +12,6 @@ bool elapsedMs(uint32_t nowMs, uint32_t lastAtMs, uint32_t intervalMs);
 bool periodDue(uint64_t nowEpoch, uint64_t lastAtEpoch, uint64_t intervalSeconds);
 // Uma notificação de tamper só é nova na primeira vez; depois disso o flag on-chain fica travado até a distribuidora regularizar.
 bool isTamperRisingEdge(bool localTamper, bool tamperPending, bool tamperConfirmed);
-// Mesmos limites de EnergyRegistry.setMeterReportInterval; 0 ou qualquer valor fora deles mantém o padrão compilado.
-constexpr uint64_t minRemoteIntervalSeconds = 60;
-constexpr uint64_t maxRemoteIntervalSeconds = 7 * 86400;
-uint64_t effectiveIntervalSeconds(uint64_t remoteSeconds, uint64_t defaultSeconds);
 }
 
 /// Resultado de um envio ao Oracle, derivado do status HTTP por classifyOracleStatus.
@@ -74,10 +70,6 @@ public:
     // Lado da comunicação. epoch == 0 significa que ainda não há hora de parede (nenhum envio é tentado).
     void service(uint32_t nowMs, uint64_t epoch, bool localTamper, ReadingSender &sender);
 
-    // Persiste o contador agora (antes de um reinício planejado, como a instalação OTA); false se a gravação na NVS falhar.
-    bool checkpointNow();
-    // Período de envio definido remotamente pela distribuidora; vale a partir da próxima verificação.
-    void setReportIntervalSeconds(uint64_t seconds);
     uint64_t reportIntervalSeconds() const;
     double energyWh() const;
     uint64_t energyWhToReport() const;

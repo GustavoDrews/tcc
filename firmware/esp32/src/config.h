@@ -13,31 +13,9 @@
 #include "tls_ca.example.h"
 #endif
 
-#if __has_include("tls_ota_ca.h")
-#include "tls_ota_ca.h"
-#else
-#include "tls_ota_ca.example.h"
-#endif
-
+// Versão deste build, só informativa (impressa no boot e informada no cadastro do medidor); o contrato não a usa.
 #ifndef FIRMWARE_VERSION
-#define FIRMWARE_VERSION "1.0.0"
-#endif
-
-// Nível anti-rollback deste build; precisa coincidir com o securityVersion registrado on-chain para ele.
-#ifndef FIRMWARE_SECURITY_VERSION
-#define FIRMWARE_SECURITY_VERSION 1
-#endif
-
-#ifndef OTA_HOST
-#define OTA_HOST "192.168.0.110"
-#endif
-
-#ifndef OTA_PORT
-#define OTA_PORT 3443
-#endif
-
-#ifndef OTA_TLS_SERVER_NAME
-#define OTA_TLS_SERVER_NAME "ota.local"
+#define FIRMWARE_VERSION "1.5.0"
 #endif
 
 // ID do medidor on-chain; sobrescreva em secrets.h quando o ambiente cadastrar outro.
@@ -105,13 +83,8 @@ static_assert(reportIntervalMs >= 1000, "REPORT_INTERVAL_MS must be at least one
 static_assert(energyCheckpointIntervalMs >= 60000, "checkpoints more often than once a minute wear the NVS flash");
 constexpr uint32_t httpTimeoutMs = 5000;
 constexpr char firmwareVersion[] = FIRMWARE_VERSION;
-constexpr uint16_t otaPort = OTA_PORT;
-constexpr uint32_t otaTimeoutMs = 15000;
-constexpr uint32_t firmwareSecurityVersion = FIRMWARE_SECURITY_VERSION;
-// Consulta de configuração remota (firmware alvo e período de envio definidos on-chain pela distribuidora).
+// Consulta ao Oracle do estado do latch de tamper on-chain (a distribuidora pode regularizar o medidor).
 constexpr uint32_t configSyncIntervalMs = 300000;
-// Uma imagem nova que não alcança o Oracle dentro deste tempo sofre rollback.
-constexpr uint32_t firmwareVerifyTimeoutMs = 600000;
 constexpr uint16_t oraclePort = ORACLE_PORT;
 constexpr uint16_t enrollmentPort = ORACLE_ENROLLMENT_PORT;
 constexpr time_t minimumValidEpoch = 1700000000;

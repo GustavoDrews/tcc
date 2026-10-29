@@ -45,19 +45,15 @@ async function main() {
   rows.push({ label: "implantação", family: "-", fn: "deploy", gas: dr.gasUsed, size: 0, zero: 0, nonzero: 0 });
   globalThis.registry = registry;
   await send(owner, "setup", "-", "authorizeOracle", [owner]);
-  await send(owner, "setup", "-", "registerFirmware", [10000n, keccak256(toHex("fw-1.0.0")), 1n, "Versão inicial"]);
-  await send(owner, "setup", "-", "authorizeFirmware", [10000n]);
   await send(owner, "setup", "-", "setTariff", [TARIFF]);
   const block0 = await pub.getBlock();
   let t = block0.timestamp + 60n;
   const meters = [];
   for (const [i, f] of families.entries()) {
     const meterId = BigInt(i + 1);
-    await send(owner, "cadastro", f.name, "registerMeter", [stringToHex(`ESP32-${f.name}`, { size: 32 }), keccak256(toHex(`id-${f.name}`))]);
-    await send(owner, "cadastro", f.name, "setMeterFirmware", [meterId, 10000n]);
+    await send(owner, "cadastro", f.name, "registerMeter", [stringToHex(`ESP32-${f.name}`, { size: 32 }), keccak256(toHex(`id-${f.name}`)), 10400n]);
     await send(owner, "cadastro", f.name, "setMeterCustomer", [meterId, accts[i]]);
     await send(owner, "enrollment", f.name, "provisionDevice", [meterId, keccak256(toHex(`pk-${f.name}`))]);
-    await send(owner, "versão em execução", f.name, "reportRunningFirmware", [meterId, 10000n]);
     meters.push({ f, meterId, customer: accts[i], energy: 1_234_567n * BigInt(i + 1), seq: 0n });
   }
   // 31 leituras consolidadas (dia 0 = leitura de abertura do mês, dias 1..30 = fim de cada período de 24 h).

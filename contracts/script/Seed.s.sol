@@ -42,23 +42,13 @@ contract SeedScript is Script {
         }
         address admin = registry.owner();
         registry.authorizeOracle(admin);
-        // Versão 10000 = 1.0.0 (major * 10000 + minor * 100 + patch), o FIRMWARE_VERSION padrão do ESP32:
-        // o dispositivo recém-gravado já está na versão alvo e não tenta baixar o firmware de demonstração.
-        registry.registerFirmware(
-            SEED_FIRMWARE_VERSION,
-            bytes32("demo-firmware"),
-            1,
-            "Versao inicial: medicao, assinatura das leituras e envio diario."
-        );
-        registry.authorizeFirmware(SEED_FIRMWARE_VERSION);
-
-        uint256 m1 = registry.registerMeter(bytes32("DEMO-001"), bytes32("demo-identity-001"));
-        uint256 m2 = registry.registerMeter(bytes32("DEMO-002"), bytes32("demo-identity-002"));
-        uint256 m3 = registry.registerMeter(bytes32("DEMO-003"), bytes32("demo-identity-003"));
+        // Versão 10000 = 1.0.0 (major * 10000 + minor * 100 + patch): campo informativo do cadastro do medidor.
+        uint256 m1 = registry.registerMeter(bytes32("DEMO-001"), bytes32("demo-identity-001"), SEED_FIRMWARE_VERSION);
+        uint256 m2 = registry.registerMeter(bytes32("DEMO-002"), bytes32("demo-identity-002"), SEED_FIRMWARE_VERSION);
+        uint256 m3 = registry.registerMeter(bytes32("DEMO-003"), bytes32("demo-identity-003"), SEED_FIRMWARE_VERSION);
         uint256[3] memory ids = [m1, m2, m3];
         address[3] memory clients = [clientA, clientB, clientC];
         for (uint256 i = 0; i < 3; i++) {
-            registry.setMeterFirmware(ids[i], SEED_FIRMWARE_VERSION);
             registry.setMeterCustomer(ids[i], clients[i]);
         }
 
@@ -111,26 +101,6 @@ contract SeedScript is Script {
         registry.setTariff(TARIFF_2_WEI_PER_WH);
         registry.createBill(m1, 5, 6, dueDate); // Bill 14: 184 kWh x tarifa 2 = 0,015824 ETH
         registry.createBill(m2, 4, 5, dueDate); // Bill 15: 218 kWh x tarifa 2 = 0,018748 ETH
-
-        // Atualizações aguardando decisão dos clientes (hashes fictícios: nenhum dispositivo real baixa estas versões).
-        // 1.1.0 comum para o cliente A (exige aprovação); 1.2.0 de segurança para o cliente B (aplicável após 7 dias).
-        registry.registerFirmware(
-            10100, bytes32("demo-firmware-1.1.0"), 1, "Leituras mais estaveis em quedas de Wi-Fi."
-        );
-        registry.authorizeFirmware(10100);
-        registry.registerFirmware(
-            10200, bytes32("demo-firmware-1.2.0"), 2, "Correcao de seguranca na conexao com o Oracle."
-        );
-        registry.authorizeFirmware(10200);
-        registry.proposeMeterFirmware(m1, 10100);
-        registry.proposeMeterFirmware(m2, 10200);
-        registry.proposeMeterReportInterval(m1, 12 hours);
-
-        // Código em execução (relatos simulados, feitos depois das leituras): o medidor 1 informa o código publicado
-        // da 1.0.0; o 3 informa uma build não publicada e passa a ter leituras recusadas; o 2 não informa.
-        // keccak256 em vez de bytes32("..."): abreviado na tela, um texto curto com zeros pareceria o código publicado.
-        registry.reportRunningFirmware(m1, SEED_FIRMWARE_VERSION, bytes32("demo-firmware"));
-        registry.reportRunningFirmware(m3, SEED_FIRMWARE_VERSION, keccak256("demo-build-nao-publicada"));
     }
 
     function _record(

@@ -1,7 +1,7 @@
 // Projeção de uma família (consumo moderado) em L2 e em chain própria.
-// Gás e calldata vêm de resultado.json / estudo-consumo-familias.md §4; o resto são premissas declaradas.
+// Gás e calldata vêm de resultado.json (v0.24.0, sem OTA) / estudo-consumo-familias.md §4; o resto são premissas declaradas.
 const ETH_BRL = 12100;
-const G = { read: 244631, create: 406923, pay: 88772 };
+const G = { read: 240236, create: 406918, pay: 88794 };
 const CD = { read: 324, create: 132, pay: 36 };
 const FATURA = 166.5;
 const brl = (gas, gwei) => gas * gwei * 1e-9 * ETH_BRL;
@@ -54,6 +54,6 @@ for (const N of [1000, 100000, 1000000]) {
 // ancoragem diária de uma raiz no L1/L2 (≈60 mil de gás)
 for (const [n, g] of [["L1 2 gwei", 2], ["L2 0,05 gwei", 0.05]])
   console.log("âncora", n, "por mês", f(brl(60000, g) * 30));
-// instalação (uma vez): 362.537 + 54.174 + 68.401 gás
-const inst = 362537 + 54174 + 68401;
+// instalação (uma vez): ~392 mil de gás
+const inst = 196310 + 48614 + 79060 + 68400; // registerMeter + setMeterCustomer + provisionDevice + excedente da 1ª leitura
 for (const [n, g] of [["L2 típico", 0.05], ["L1 2 gwei", 2]]) console.log("instalação", n, f(brl(inst, g)));

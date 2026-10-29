@@ -35,24 +35,10 @@ interface MeterState {
     deviceId: Hex;
     publicKey: Hex;
     active: boolean;
-    firmwareVersion: bigint;
     tamperDetected: boolean;
     lastSequence: bigint;
     lastTimestamp: bigint;
     lastEnergyWh: bigint;
-}
-
-interface FirmwareState {
-    version: bigint;
-    firmwareHash: Hex;
-    securityVersion: bigint;
-    authorized: boolean;
-}
-
-/** Configuração remota vigente on-chain; `targetFirmware` é null sem firmware atribuído ou se ele foi revogado. */
-export interface DeviceConfig {
-    targetFirmware: { version: bigint; firmwareHash: Hex; securityVersion: bigint } | null;
-    reportIntervalSeconds: bigint;
 }
 
 interface LatestReading {
@@ -216,7 +202,6 @@ export async function recordReading(blockchain: Blockchain, reading: ValidatedRe
     }
     if (!meter.active) throw new BlockchainError("meter is inactive", 422);
     if (meter.publicKey === `0x${"00".repeat(32)}`) throw new BlockchainError("device is not provisioned", 422);
-    if (meter.firmwareVersion === 0n) throw new BlockchainError("meter has no firmware configured", 422);
 
     const confirmed = await reconcileConfirmedReading(blockchain, reading, meter, dataHash);
     if (confirmed) return confirmed;
@@ -431,62 +416,6 @@ export async function getDeviceIdentityByDeviceId(
 // Revert do contrato é resposta definitiva sobre este medidor (422); qualquer outra falha é transitória (502).
 function identityFailureStatus(error: unknown): number {
     return revertReason(error) === undefined ? 502 : 422;
-}
-
-/** Lê a configuração remota que a distribuidora definiu on-chain para um medidor. */
-export async function getDeviceConfig(blockchain: Blockchain, meter: MeterState): Promise<DeviceConfig> {
-    const reportIntervalSeconds = await readContract<bigint>(blockchain, "reportIntervalSeconds", [meter.id]);
-    if (meter.firmwareVersion === 0n) return { targetFirmware: null, reportIntervalSeconds };
-    const firmware = await readContract<FirmwareState>(blockchain, "getFirmware", [meter.firmwareVersion]);
-    // Um alvo revogado nunca é oferecido para instalação (as leituras também são rejeitadas até ele ser substituído).
-    if (!firmware.authorized) return { targetFirmware: null, reportIntervalSeconds };
-    return {
-        targetFirmware: { version: firmware.version, firmwareHash: firmware.firmwareHash, securityVersion: firmware.securityVersion },
-        reportIntervalSeconds,
-    };
-}
-
-/**
- * Registra on-chain a versão e o SHA-256 da imagem declarados pelo dispositivo, só quando algum difere do último
- * registro, para que a consulta periódica de configuração não gere uma transação por requisição. O contrato compara
- * o hash com o registrado para a versão e bloqueia leituras em divergência.
- */
-export async function syncRunningFirmware(
-    blockchain: Blockchain,
-    meterId: bigint,
-    version: bigint,
-    imageHash: Hex,
-): Promise<"unchanged" | "recorded" | "rejected"> {
-    const [recordedVersion, recordedHash] = await Promise.all([
-        readContract<bigint>(blockchain, "runningFirmwareVersion", [meterId]),
-        readContract<Hex>(blockchain, "runningFirmwareHash", [meterId]),
-    ]);
-    if (recordedVersion === version && recordedHash.toLowerCase() === imageHash.toLowerCase()) return "unchanged";
-    let transactionHash: Hash;
-    try {
-        const { request } = await blockchain.walletClient.simulateContract({
-            address: blockchain.registryAddress,
-            abi: energyRegistryAbi,
-            functionName: "reportRunningFirmware",
-            account: blockchain.account,
-            args: [meterId, version, imageHash],
-        });
-        transactionHash = await blockchain.walletClient.writeContract(request);
-    } catch (error) {
-        const reason = revertReason(error);
-        if (reason === undefined) throw new BlockchainError(`Unable to report running firmware: ${formatError(error)}`, 502);
-        // Por exemplo FirmwareNotFound: um build nunca registrado. Vai para o log; não é fatal para a consulta de configuração.
-        console.warn(`[Oracle] Running firmware not recorded: meter=${meterId} version=${version} reason=${reason}`);
-        return "rejected";
-    }
-    const receipt = await blockchain.publicClient.waitForTransactionReceipt({
-        hash: transactionHash,
-        timeout: blockchain.transactionTimeoutMs,
-    });
-    if (receipt.status !== "success") {
-        throw new BlockchainError(`reportRunningFirmware transaction reverted: ${transactionHash}`, 502);
-    }
-    return "recorded";
 }
 
 /**

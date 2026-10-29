@@ -1,29 +1,56 @@
-import { Gauge } from "lucide-react";
-import type { Hex } from "viem";
-import { Badge, CopyButton, EmptyState, KeyValueList, Notice, PageHeader, Section, bytes32ToText, formatBytes32, formatDate, formatFirmwareVersion, formatKwh, formatMilli, formatReportInterval, type Tone } from "@tcc/ui";
+import { useState } from "react";
+import { Gauge, ShieldAlert } from "lucide-react";
+import type { Address } from "viem";
+import { Badge, Button, EmptyState, KeyValueList, Notice, PageHeader, Section, bytes32ToText, formatBytes32, formatDate, formatFirmwareVersion, formatKwh, formatMilli } from "@tcc/ui";
 import type { CustomerMeterView } from "../blockchain/registry";
+import { hasCustomerChange, timeUntil } from "../transfer/transfer";
 
-export type RunningCodeStatus = "match" | "divergent" | "not-informed" | "not-reported";
-
-// A divergência é decidida pelo contrato (isRunningFirmwareDivergent); aqui só se escolhe o rótulo.
-export function runningCodeStatus(view: Pick<CustomerMeterView, "runningFirmwareVersion" | "runningFirmwareHash" | "runningFirmwareDivergent">): RunningCodeStatus {
-  if (view.runningFirmwareVersion === 0n) return "not-reported";
-  if (view.runningFirmwareDivergent) return "divergent";
-  return /^0x0+$/.test(view.runningFirmwareHash) ? "not-informed" : "match";
+interface MyMetersProps {
+  meters: CustomerMeterView[];
+  // Horário do último bloco: o aviso da transferência segue o relógio do registro.
+  now: bigint;
+  busy: boolean;
+  // `newCustomer` é a carteira exibida, que o contrato confere contra a transferência pendente.
+  onAcceptTransfer: (meterId: bigint, newCustomer: Address) => void;
 }
 
-const runningCodeLabels: Record<RunningCodeStatus, { label: string; tone: Tone }> = {
-  match: { label: "Confere com o publicado", tone: "success" },
-  divergent: { label: "Diferente do publicado", tone: "danger" },
-  "not-informed": { label: "Não informado pelo medidor", tone: "neutral" },
-  "not-reported": { label: "Ainda não informado", tone: "neutral" }
-};
-
-function code(value: Hex) {
-  return <><code title={value}>{formatBytes32(value)}</code> <CopyButton label="Copiar" value={value} /></>;
+function TransferCard({ view, now, busy, onAccept }: { view: CustomerMeterView; now: bigint; busy: boolean; onAccept: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <div className="update-card update-card-security">
+      <div className="update-card-head">
+        <ShieldAlert aria-hidden size={18} />
+        <strong>Transferência do medidor para outra carteira</strong>
+      </div>
+      <KeyValueList
+        items={[
+          { label: "Nova carteira", value: view.customerChange.customer, mono: true },
+          { label: "Proposta em", value: formatDate(view.customerChange.proposedAt) },
+          { label: "Vale a partir de", value: formatDate(view.customerChange.effectiveAt) }
+        ]}
+      />
+      <Notice tone="warning">
+        A distribuidora propôs transferir este medidor. Sem a sua anuência, a transferência só vale após o aviso
+        {now < view.customerChange.effectiveAt ? ` (faltam ${timeUntil(view.customerChange.effectiveAt, now)})` : ""}. Se você não
+        reconhece esta mudança, entre em contato com a distribuidora antes do prazo. Depois dela, as cobranças deste medidor passam
+        a ser emitidas para a nova carteira.
+      </Notice>
+      {confirming ? (
+        <div className="confirm-inline">
+          <span>Confirmar a transferência? A mudança vale assim que a operação for confirmada.</span>
+          <Button onClick={() => setConfirming(false)} size="sm" variant="ghost">Voltar</Button>
+          <Button disabled={busy} onClick={() => { setConfirming(false); onAccept(); }} size="sm" variant="primary">Confirmar aprovação</Button>
+        </div>
+      ) : (
+        <div className="row-actions">
+          <Button disabled={busy} onClick={() => setConfirming(true)} variant="primary">Aceitar transferência agora</Button>
+        </div>
+      )}
+    </div>
+  );
 }
 
-export function MyMeters({ meters }: { meters: CustomerMeterView[] }) {
+export function MyMeters({ meters, now, busy, onAcceptTransfer }: MyMetersProps) {
   return (
     <>
       <PageHeader description="Dados do seu medidor e leituras recentes." title="Medidor" />
@@ -31,31 +58,25 @@ export function MyMeters({ meters }: { meters: CustomerMeterView[] }) {
         <Section><EmptyState icon={<Gauge size={20} />} title="Nenhum medidor associado a esta carteira" /></Section>
       )}
       {meters.map((view) => {
-        const { meter, readings, reportIntervalSeconds, runningFirmwareVersion, runningFirmwareHash, runningFirmware } = view;
+        const { meter, readings } = view;
         const latest = readings.at(-1);
-        const codeStatus = runningCodeStatus(view);
         return (
           <Section
             actions={<Badge tone={meter.active ? "success" : "neutral"}>{meter.active ? "Ativo" : "Inativo"}</Badge>}
             key={meter.id.toString()}
             title={`Medidor #${meter.id.toString()} · ${bytes32ToText(meter.deviceId) ?? formatBytes32(meter.deviceId)}`}
           >
-            {codeStatus === "divergent" && (
-              <Notice title="Software do medidor diferente do publicado" tone="danger">
-                O código que o medidor informou estar executando não é o publicado pela distribuidora para a versão {formatFirmwareVersion(runningFirmwareVersion)}.
-                Enquanto isso, o registro recusa as leituras dele. O consumo não se perde: o contador é acumulado e entra na primeira leitura aceita depois.
-              </Notice>
-            )}
             <KeyValueList
               items={[
                 { label: "Contador acumulado", value: latest ? formatKwh(latest.energyWh) : "—" },
                 { label: "Última leitura", value: latest ? formatDate(latest.timestamp) : "Sem leitura" },
-                { label: "Versão do software", value: meter.firmwareVersion ? formatFirmwareVersion(meter.firmwareVersion) : "Não definida" },
-                { label: "Envio de leituras", value: formatReportInterval(reportIntervalSeconds) },
-                { label: "Violação", value: meter.tamperDetected ? "Detectada" : "Não detectada" },
-                { label: "Código do software", value: <Badge tone={runningCodeLabels[codeStatus].tone}>{runningCodeLabels[codeStatus].label}</Badge> }
+                { label: "Versão do software (informada no cadastro)", value: meter.firmwareVersion ? formatFirmwareVersion(meter.firmwareVersion) : "Não informada" },
+                { label: "Violação", value: meter.tamperDetected ? "Detectada" : "Não detectada" }
               ]}
             />
+            {hasCustomerChange(view) && (
+              <TransferCard busy={busy} now={now} onAccept={() => onAcceptTransfer(meter.id, view.customerChange.customer)} view={view} />
+            )}
             {/* Dados de conferência: continuam disponíveis, mas fora do caminho de quem só quer ver o consumo. */}
             <details className="tech-details">
               <summary>Detalhes técnicos</summary>
@@ -63,15 +84,8 @@ export function MyMeters({ meters }: { meters: CustomerMeterView[] }) {
                 items={[
                   { label: "Leituras registradas", value: readings.length },
                   { label: "Nº da última leitura", value: meter.lastSequence.toString() },
-                  { label: "Versão em uso no medidor", value: runningFirmwareVersion ? formatFirmwareVersion(runningFirmwareVersion) : "Ainda não informada" },
-                  { label: "Código em execução (medido pelo medidor)", value: codeStatus === "match" || codeStatus === "divergent" ? code(runningFirmwareHash) : "Não informado" },
-                  { label: "Código publicado da versão", value: runningFirmware ? code(runningFirmware.firmwareHash) : "—" },
                 ]}
               />
-              <p className="footnote">
-                O código é o SHA-256 da imagem do software, calculado pelo próprio medidor. É uma declaração do dispositivo, não uma prova independente:
-                sem a inicialização segura (Secure Boot) ativa, um software adulterado poderia informar o código do original.
-              </p>
               {readings.length > 0 && (
                 <div className="ui-table-scroll">
                   <table className="ui-table ui-table-compact">

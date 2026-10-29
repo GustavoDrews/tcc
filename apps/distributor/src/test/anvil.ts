@@ -122,8 +122,8 @@ export async function deployRegistry(): Promise<DeployedRegistry> {
     },
     registerMeter: async (deviceId, options = {}) => {
       const meterId = await read("nextMeterId") as bigint;
-      await ownerWrite("registerMeter", [stringToHex(deviceId, { size: 32 }), stringToHex(`id-${deviceId}`, { size: 32 })]);
-      if (options.firmware) await ownerWrite("setMeterFirmware", [meterId, options.firmware]);
+      // A versão do firmware é só informativa; 1.0.0 por padrão.
+      await ownerWrite("registerMeter", [stringToHex(deviceId, { size: 32 }), stringToHex(`id-${deviceId}`, { size: 32 }), options.firmware ?? 10_000n]);
       if (options.customer) await ownerWrite("setMeterCustomer", [meterId, options.customer]);
       return meterId;
     }

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Gauge, Plus, Wrench } from "lucide-react";
+import { Gauge, Plus } from "lucide-react";
 import {
   Badge,
   Button,
@@ -24,9 +24,9 @@ import {
 import type { AdminActions } from "../App";
 import type { MeterView, RegistrySnapshot } from "../blockchain/registry";
 import { MeterWizard } from "../components/MeterWizard";
-import { formatFirmwareVersion } from "../meters/firmware";
+import { formatFirmwareVersion, parseFirmwareVersion } from "../meters/firmware";
 import { customerFilter, firmwareVersionFilter } from "../meters/filters";
-import { issueExplanations, issueLabels, meterStatus, needsConfiguration, statusSummary } from "../meters/meterStatus";
+import { issueExplanations, issueLabels, meterStatus, statusSummary } from "../meters/meterStatus";
 
 interface MetersProps {
   meters: MeterView[];
@@ -38,8 +38,8 @@ interface MetersProps {
   onSetActive: (meterId: bigint, active: boolean) => void;
   onCustomerChange: (meterId: bigint, action: "apply" | "cancel") => void;
   onClearTamper: (meterId: bigint, reason: string) => void;
-  // Medidor com cliente só muda de firmware por proposta, feita na página Firmware.
-  onOpenFirmware: () => void;
+  // Correção da versão de firmware informada no cadastro (campo informativo).
+  onSetFirmwareVersion: (meterId: bigint, version: bigint) => void;
 }
 
 export function deviceLabel(view: MeterView): string {
@@ -48,7 +48,6 @@ export function deviceLabel(view: MeterView): string {
 
 const statusFilterOptions = [
   { value: "operational", label: "Operacionais" },
-  { value: "configuration", label: "Pendentes de configuração" },
   { value: "enrollment", label: "Aguardando ativação" },
   { value: "inactive", label: "Inativos" },
   { value: "tamper", label: "Com tamper" }
@@ -61,14 +60,14 @@ const metersExport: CsvExport<MeterView> = {
     { header: "ID do dispositivo", value: deviceLabel },
     { header: "Status", value: (view) => statusSummary(meterStatus(view)).label },
     { header: "Cliente", value: (view) => view.customer ?? "" },
-    { header: "Firmware", value: (view) => (view.firmware ? formatFirmwareVersion(view.firmware.version) : "") },
+    { header: "Versão do firmware", value: (view) => (view.meter.firmwareVersion ? formatFirmwareVersion(view.meter.firmwareVersion) : "") },
     { header: "Contador (kWh)", value: (view) => (view.readings.length ? csvDecimal(view.readings[view.readings.length - 1].energyWh, 3) : null) },
     { header: "Última leitura", value: (view) => (view.readings.length ? formatDate(view.readings[view.readings.length - 1].timestamp) : "") }
   ]
 };
 
-export function Meters({ meters, snapshot, actions, disabled, loading, onAssociate, onSetActive, onCustomerChange, onClearTamper, onOpenFirmware }: MetersProps) {
-  const [wizard, setWizard] = useState<{ open: boolean; resume: MeterView | null }>({ open: false, resume: null });
+export function Meters({ meters, snapshot, actions, disabled, loading, onAssociate, onSetActive, onCustomerChange, onClearTamper, onSetFirmwareVersion }: MetersProps) {
+  const [wizardOpen, setWizardOpen] = useState(false);
   const [detailId, setDetailId] = useState<bigint | null>(null);
   const detail = meters.find((view) => view.meter.id === detailId) ?? null;
 
@@ -86,23 +85,13 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
       sortValue: (view) => statusSummary(meterStatus(view)).label
     },
     { key: "customer", header: "Cliente", render: (view) => view.customer ? <code title={view.customer}>{formatAddress(view.customer)}</code> : <span className="ui-muted">Não associado</span>, sortValue: (view) => view.customer ?? "" },
-    { key: "firmware", header: "Firmware", priority: "low", render: (view) => view.firmware ? formatFirmwareVersion(view.firmware.version) : <span className="ui-muted">—</span>, sortValue: (view) => view.meter.firmwareVersion },
+    { key: "firmware", header: "Firmware", priority: "low", render: (view) => view.meter.firmwareVersion ? formatFirmwareVersion(view.meter.firmwareVersion) : <span className="ui-muted">—</span>, sortValue: (view) => view.meter.firmwareVersion },
     { key: "energy", header: "Contador", align: "end", priority: "low", render: (view) => view.readings.length ? formatKwh(view.readings[view.readings.length - 1].energyWh) : <span className="ui-muted">—</span>, sortValue: (view) => view.readings.at(-1)?.energyWh ?? null },
     { key: "last", header: "Última leitura", priority: "low", render: (view) => view.readings.length ? formatDate(view.readings[view.readings.length - 1].timestamp) : <span className="ui-muted">Sem leitura</span>, sortValue: (view) => view.readings.at(-1)?.timestamp ?? null },
     {
       key: "actions",
       header: "",
-      render: (view) => needsConfiguration(meterStatus(view)) && view.customer ? (
-        <Button disabled={!snapshot} icon={<Wrench aria-hidden size={14} />} onClick={onOpenFirmware} size="sm">
-          Propor firmware
-        </Button>
-      ) : needsConfiguration(meterStatus(view)) ? (
-        <Button disabled={disabled || !snapshot} icon={<Wrench aria-hidden size={14} />} onClick={() => setWizard({ open: true, resume: view })} size="sm">
-          Concluir configuração
-        </Button>
-      ) : (
-        <Button onClick={() => setDetailId(view.meter.id)} size="sm" variant="ghost">Detalhes</Button>
-      )
+      render: (view) => <Button onClick={() => setDetailId(view.meter.id)} size="sm" variant="ghost">Detalhes</Button>
     }
   ];
 
@@ -110,11 +99,11 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
     <>
       <PageHeader
         actions={
-          <Button disabled={disabled || !snapshot} icon={<Plus aria-hidden size={16} />} onClick={() => setWizard({ open: true, resume: null })} variant="primary">
+          <Button disabled={disabled || !snapshot} icon={<Plus aria-hidden size={16} />} onClick={() => setWizardOpen(true)} variant="primary">
             Cadastrar medidor
           </Button>
         }
-        description="Medidores cadastrados, com identidade, firmware e cliente associado."
+        description="Medidores cadastrados, com identidade, versão do firmware informada e cliente associado."
         title="Medidores"
       />
       <Section flush>
@@ -132,7 +121,6 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
             predicate: (view, value) => {
               const status = meterStatus(view);
               if (value === "operational") return status.operational;
-              if (value === "configuration") return needsConfiguration(status);
               if (value === "enrollment") return status.issues.includes("awaiting-enrollment");
               if (value === "inactive") return status.issues.includes("inactive");
               return status.tamper;
@@ -151,9 +139,8 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
         <MeterWizard
           actions={actions}
           disabled={disabled}
-          onClose={() => setWizard({ open: false, resume: null })}
-          open={wizard.open}
-          resume={wizard.resume}
+          onClose={() => setWizardOpen(false)}
+          open={wizardOpen}
           snapshot={snapshot}
         />
       )}
@@ -163,15 +150,11 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
           disabled={disabled}
           onAssociate={onAssociate}
           onClose={() => setDetailId(null)}
-          onConfigure={() => {
-            setDetailId(null);
-            if (detail.customer) onOpenFirmware();
-            else setWizard({ open: true, resume: detail });
-          }}
           now={snapshot?.chainTimestamp ?? 0n}
           onClearTamper={onClearTamper}
           onCustomerChange={onCustomerChange}
           onSetActive={onSetActive}
+          onSetFirmwareVersion={onSetFirmwareVersion}
           view={detail}
         />
       )}
@@ -183,9 +166,9 @@ function MeterDetail({
   view,
   disabled,
   onClose,
-  onConfigure,
   onAssociate,
   onSetActive,
+  onSetFirmwareVersion,
   onCustomerChange,
   onClearTamper,
   now
@@ -196,7 +179,7 @@ function MeterDetail({
   onCustomerChange: MetersProps["onCustomerChange"];
   onClearTamper: MetersProps["onClearTamper"];
   onClose: () => void;
-  onConfigure: () => void;
+  onSetFirmwareVersion: MetersProps["onSetFirmwareVersion"];
   onAssociate: (meterId: bigint, customer: string) => void;
   onSetActive: (meterId: bigint, active: boolean) => void;
 }) {
@@ -204,8 +187,10 @@ function MeterDetail({
   const [confirmToggle, setConfirmToggle] = useState(false);
   const [tamperReason, setTamperReason] = useState("");
   const [confirmTamper, setConfirmTamper] = useState(false);
-  // Trocar o cliente cancela propostas pendentes no contrato: com cliente atual, pede confirmação antes da escrita.
+  // Com cliente atual, a troca vira uma proposta em aviso público: pede confirmação antes da escrita.
   const [confirmCustomer, setConfirmCustomer] = useState(false);
+  const [versionText, setVersionText] = useState(view.meter.firmwareVersion ? formatFirmwareVersion(view.meter.firmwareVersion).replace(/^v/, "") : "");
+  const [versionError, setVersionError] = useState("");
   const status = meterStatus(view);
   const summary = statusSummary(status);
   const { meter, customerChange } = view;
@@ -221,7 +206,6 @@ function MeterDetail({
     >
       {status.issues.length > 0 && (
         <Notice
-          action={needsConfiguration(status) ? <Button disabled={disabled} onClick={onConfigure} size="sm">{view.customer ? "Propor firmware" : "Concluir configuração"}</Button> : undefined}
           title="Este medidor não aceita leituras no momento"
           tone="warning"
         >
@@ -236,14 +220,7 @@ function MeterDetail({
           { label: "ID do dispositivo", value: formatBytes32(meter.deviceId), mono: true },
           { label: "Identidade", value: bytes32ToText(meter.deviceIdentity) ?? formatBytes32(meter.deviceIdentity), mono: true },
           { label: "Chave de assinatura", value: /^0x0+$/.test(meter.publicKey) ? "Não ativada" : formatBytes32(meter.publicKey), mono: true },
-          { label: "Versão vigente", value: view.firmware ? `${formatFirmwareVersion(view.firmware.version)} · ${view.firmware.authorized ? "liberada" : "suspensa"}` : "Não definida" },
-          { label: "Versão em execução", value: view.runningFirmwareVersion ? formatFirmwareVersion(view.runningFirmwareVersion) : "Ainda não informada" },
-          {
-            label: "Código em execução",
-            value: /^0x0+$/.test(view.runningFirmwareHash)
-              ? "Não informado pelo medidor"
-              : <><code title={view.runningFirmwareHash}>{formatBytes32(view.runningFirmwareHash)}</code> <Badge tone={view.runningFirmwareDivergent ? "danger" : "success"}>{view.runningFirmwareDivergent ? "diferente do publicado" : "confere com o publicado"}</Badge></>
-          },
+          { label: "Versão do firmware (informada no cadastro)", value: meter.firmwareVersion ? formatFirmwareVersion(meter.firmwareVersion) : "Não informada" },
           { label: "Registrado em", value: formatDate(meter.registeredAt) },
           { label: "Nº da última leitura", value: meter.lastSequence.toString() },
           { label: "Contador acumulado", value: formatKwh(meter.lastEnergyWh) },
@@ -255,7 +232,7 @@ function MeterDetail({
         <Notice title="Violação registrada pelo medidor" tone="danger">
           <p>
             As leituras continuam aceitas, com a marcação. Depois que a equipe de manutenção vistoriar o medidor no local, regularize
-            aqui: leituras sem violação voltam a ser aceitas e o medidor limpa o próprio registro na próxima consulta de configuração
+            aqui: leituras sem violação voltam a ser aceitas e o medidor limpa o próprio registro na próxima consulta ao Oracle
             (até 5 min; reiniciá-lo antecipa). O histórico continua marcado e o motivo fica gravado on-chain.
           </p>
           <form
@@ -317,8 +294,8 @@ function MeterDetail({
         >
           <Field
             hint={view.customer
-              ? "Com cliente associado, a troca fica pública por 7 dias antes de valer (ou vale antes, se o cliente atual aceitar). Ao valer, cobranças já emitidas não mudam e propostas pendentes são canceladas. O consumo até a troca valer fica com o cliente atual e não poderá ser cobrado do novo: emita a cobrança antes."
-              : "Associa o primeiro cliente; a partir daí, firmware e intervalo só mudam com a aprovação dele."}
+              ? "Com cliente associado, a troca fica pública por 7 dias antes de valer (ou vale antes, se o cliente atual aceitar). Ao valer, cobranças já emitidas não mudam. O consumo até a troca valer fica com o cliente atual e não poderá ser cobrado do novo: emita a cobrança antes."
+              : "Associa o primeiro cliente; a partir daí, trocar a carteira exige proposta e aviso público de 7 dias."}
             id={`customer-${meter.id}`}
             label="Carteira do cliente"
           >
@@ -326,7 +303,7 @@ function MeterDetail({
           </Field>
           {confirmCustomer ? (
             <div className="confirm-inline" role="group" aria-label="Confirmar troca de cliente">
-              <span>Propor a troca? Ela fica em aviso público por 7 dias; ao valer, propostas pendentes de firmware e de período são canceladas.</span>
+              <span>Propor a troca? Ela fica em aviso público por 7 dias (ou vale antes, se o cliente atual aceitar).</span>
               <Button onClick={() => setConfirmCustomer(false)} size="sm" variant="ghost">Cancelar</Button>
               <Button
                 disabled={disabled}
@@ -343,6 +320,30 @@ function MeterDetail({
           ) : (
             <Button disabled={disabled || !customer.trim()} type="submit">{view.customer ? "Propor troca" : "Associar"}</Button>
           )}
+        </form>
+        <form
+          className="inline-form"
+          onSubmit={(event: FormEvent<HTMLFormElement>) => {
+            event.preventDefault();
+            const version = parseFirmwareVersion(versionText);
+            if (version === null) {
+              setVersionError("Informe a versão no formato 1.2.3 (cada parte após o primeiro ponto vai até 99).");
+              return;
+            }
+            setVersionError("");
+            onSetFirmwareVersion(meter.id, version);
+          }}
+        >
+          <Field
+            error={versionError}
+            hint="Só informativa: corrige o cadastro e não altera o que o medidor executa nem a aceitação de leituras."
+            id={`firmware-version-${meter.id}`}
+            label="Versão do firmware"
+            required
+          >
+            <input autoComplete="off" onChange={(event) => { setVersionText(event.target.value); setVersionError(""); }} placeholder="1.5.0" value={versionText} />
+          </Field>
+          <Button disabled={disabled || !versionText.trim() || parseFirmwareVersion(versionText) === meter.firmwareVersion} type="submit">Corrigir versão</Button>
         </form>
         <div>
           {confirmToggle ? (
