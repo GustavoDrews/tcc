@@ -70,7 +70,7 @@ O CI roda a API no job `api` (PostgreSQL como *service container* e Anvil na 185
 | RPC Gateway | 9 testes | 9 testes (iguais) |
 | Firmware | não executado | **não executado** (nenhum arquivo de `firmware/` foi alterado) |
 
-`git diff --stat -- apps/client services/oracle/src firmware` está **vazio**: o dApp do Cliente, o Oracle e o firmware não mudaram.
+Na etapa de autenticação, `git diff --stat -- apps/client services/oracle/src firmware` estava **vazio**: o dApp do Cliente, o Oracle e o firmware não mudaram (o redesenho posterior alterou o Cliente; ver §9).
 
 Detalhes dos testes novos do Distributor (+95): `App.test.tsx` reescrito (26), `Users` (10), `Wallets` (10), `Operations` (5), `Audit` (5), `permissions` (7), `relay` (22), `errors` (4), `registry` (1, movido) e as 31 do login/sessão (`api.test.ts`, `session.test.tsx`, `Login.test.tsx`), menos os removidos de §7.
 
@@ -119,6 +119,23 @@ Um **defeito real foi encontrado** por esta verificação e corrigido: dentro da
 | `contracts/test/EnergyRegistry.t.sol` (8 expectativas) e `DemoScenario.t.sol` (3) | **Adaptados** (`NotOwner` → `NotOperator`) nas funções delegadas | Idem | `NotOwner` permanece em `setTariff` e nas demais só-owner; 20 testes novos em `OperatorRole.t.sol` |
 
 Nenhum teste foi removido sem substituição de cobertura equivalente ou sem a funcionalidade correspondente ter sido removida.
+
+## 9. Redesign dos dApps (acabamento visual, responsividade e textos)
+
+Escopo: só apresentação e acessibilidade (tokens, motion, responsividade, textos, teclado/foco), nos dois dApps e no `@tcc/ui`; nenhuma regra de negócio, chamada ao contrato ou à API foi alterada. Esta seção também corrige o §4: nesta branch o dApp do Cliente **foi** alterado (pedido explícito do redesenho).
+
+| Verificação | Resultado (execução real nesta branch) |
+|---|---|
+| Distributor, unitários + `tsc` + build | 30 arquivos, **358 testes** passaram (294 antes + 60 da guarda de contraste + 4 de acabamento); build ok |
+| Cliente, unitários + `tsc` + build | 22 arquivos, **212 testes** passaram (148 antes + os mesmos 64); build ok |
+| Cliente, integração (Anvil efêmero, porta 18546) | 7 arquivos, 17 testes passaram |
+| Distributor, integração (Anvil efêmero, porta 18546, recém-semeado) | 6 arquivos, 15 testes passaram. Numa primeira execução, depois da suíte do Cliente no mesmo Anvil semeado, 1 teste falhou por contagem de cobranças (13 em vez de 12): efeito do estado compartilhado entre suítes, não do código; com o Anvil recém-semeado passou |
+| Contraste (WCAG 2.1) | `packages/ui/src/contrast.test.ts`: 30 pares de tokens × 2 temas (texto ≥ 4,5:1; bordas de controle, gráfico e foco ≥ 3:1) |
+| Verificação visual | Chromium headless contra o Vite: Cliente (boas-vindas, 390 e 1280 px) e Distributor (login e portal com **API simulada por um stub descartável**, 390/768/1280 px, tema claro e escuro, menu em gaveta aberto). Sem rolagem horizontal da página nas capturas feitas |
+
+**Mudanças de testes:** só asserts de texto atualizados junto com os textos reescritos (plurais sem `(s)`, "Confirmar transferência", "Operações que o portal vai registrar", "3 dias e 2 h", "Use o formato 1.2.3", "Leitura inicial/final" no CSV de consumo, "Nº" no lugar de "Seq."). Nenhum teste foi removido.
+
+**Limites:** o Cliente conectado a uma carteira (Início, Consumo, Cobranças, Medidor, Registros, Segunda via) **não** foi capturado num navegador, porque não há extensão de carteira no Chromium headless; foi coberto por testes de componente e leitura do CSS. As telas autenticadas do Distributor foram vistas com API simulada, não com a API real. Não houve medição de leitor de tela, zoom de 200 % nem gravação de movimento em câmera lenta.
 
 ## 8. O que não foi feito
 
