@@ -63,8 +63,12 @@ export function Dialog({
       }
     }
     document.addEventListener("keydown", onKeyDown);
+    // O fundo não rola por baixo do diálogo; o valor anterior volta ao fechar.
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previousOverflow;
       previouslyFocused?.focus?.();
     };
   }, [open]);
