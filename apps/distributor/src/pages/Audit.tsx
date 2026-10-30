@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ScrollText } from "lucide-react";
-import { Badge, Button, DataTable, Dialog, EmptyState, Notice, PageHeader, Section, type Column, type Tone } from "@tcc/ui";
+import { Badge, Button, DataTable, Dialog, EmptyState, Notice, PageHeader, Section, type Column, type Tone, Skeleton } from "@tcc/ui";
 import { formatDateTime } from "../auth/format";
 import { useSession } from "../auth/session";
 import { useApiData } from "../auth/useApiData";
@@ -129,7 +129,7 @@ export function Audit() {
         <DataTable
           caption="Eventos de auditoria"
           columns={columns}
-          empty={<EmptyState icon={<ScrollText size={20} />} title={loading ? "Carregando eventos…" : "Nenhum evento com este filtro"} />}
+          empty={loading ? <Skeleton label="Carregando eventos…" lines={4} /> : <EmptyState icon={<ScrollText size={20} />} title="Nenhum evento com este filtro" />}
           initialSort={{ key: "when", direction: "desc" }}
           rowKey={(event) => String(event.id)}
           rows={events}

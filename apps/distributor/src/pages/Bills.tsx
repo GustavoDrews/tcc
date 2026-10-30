@@ -35,7 +35,8 @@ import {
   useEthBrlQuote,
   type Column,
   type CsvExport,
-  type TableFilter
+  type TableFilter,
+  plural
 } from "@tcc/ui";
 import type { AdminActions } from "../App";
 import { PERMISSIONS, type Permission } from "../auth/permissions";
@@ -121,7 +122,7 @@ export function Bills({ meters, bills, snapshot, tariffWeiPerWh, disabled, actio
             )}
           </>
         }
-        description="Consumo e valor são calculados a partir de duas leituras do medidor; o mesmo período não pode ser cobrado duas vezes."
+        description="Consumo e valor vêm de duas leituras do medidor. O mesmo período não pode ser cobrado duas vezes."
         title="Cobranças"
       />
 
@@ -145,7 +146,7 @@ export function Bills({ meters, bills, snapshot, tariffWeiPerWh, disabled, actio
       </Section>
 
       <Dialog
-        description="Aplicada às novas cobranças; cada cobrança guarda a tarifa do momento em que foi criada."
+        description="Vale para as novas cobranças. Cada cobrança guarda a tarifa do momento em que foi criada."
         onClose={() => setTariffOpen(false)}
         open={tariffOpen}
         size="lg"
@@ -215,7 +216,7 @@ function CancelBillDialog({
 
   return (
     <Dialog
-      description="O registro da cobrança é mantido no contrato, marcado como cancelado, e o período volta a poder ser cobrado."
+      description="A cobrança continua no registro, marcada como cancelada, e o período volta a poder ser cobrado."
       footer={
         <>
           <Button onClick={onClose} variant="ghost">Voltar</Button>
@@ -238,10 +239,10 @@ function CancelBillDialog({
             ]}
           />
           <Notice tone="warning" title="Ação administrativa, sem reembolso">
-            Só cobranças ainda não pagas podem ser canceladas. Nenhum valor é movimentado. Depois de confirmada, a cobrança
-            não pode mais ser paga e o mesmo período pode receber uma nova cobrança corrigida.
+            Só cobranças ainda não pagas podem ser canceladas, e nenhum valor é movimentado. Depois de confirmado, o cancelamento não
+            pode ser desfeito: a cobrança não pode mais ser paga e o mesmo período pode receber uma nova cobrança corrigida.
           </Notice>
-          <Field error={error || undefined} hint="Fica registrado no evento on-chain do cancelamento." id="cancel-reason" label="Motivo" required>
+          <Field error={error || undefined} hint="O motivo fica gravado no registro, junto com o cancelamento." id="cancel-reason" label="Motivo" required>
             <textarea
               maxLength={CANCEL_REASON_MAX}
               onChange={(event) => { setReason(event.target.value); setError(""); }}
@@ -262,7 +263,7 @@ function TariffSection({ current, disabled, onSave }: { current: bigint; disable
   const { quote, status } = useEthBrlQuote();
   useEffect(() => setValue(current.toString()), [current]);
   const valid = /^[0-9]+$/.test(value) && BigInt(value) > 0n;
-  const error = value && !valid ? "Informe um inteiro positivo (wei por Wh)." : undefined;
+  const error = value && !valid ? "Informe um número inteiro positivo, em wei por Wh." : undefined;
   const brlPerKwh = parseBrlInput(brlText);
   const brlError = brlText && !brlPerKwh ? "Informe um valor positivo, ex.: 0,98." : undefined;
   // Só converte com cotação atualizada; desatualizada ou ausente não gera sugestão.
@@ -301,7 +302,7 @@ function TariffSection({ current, disabled, onSave }: { current: bigint; disable
           </div>
           {brlError && <small className="ui-field-error">{brlError}</small>}
           <small className="ui-field-hint" id="tariff-brl-hint">
-            {status === "fresh" ? "Usa a cotação atual e preenche o campo ao lado; nada é enviado até salvar." : "Conversão indisponível sem cotação ETH/BRL atualizada."}
+            {status === "fresh" ? "Usa a cotação atual e preenche o campo da etapa 2; nada é enviado até salvar." : "Conversão indisponível sem cotação ETH/BRL atualizada."}
           </small>
         </form>
         <form
@@ -311,7 +312,7 @@ function TariffSection({ current, disabled, onSave }: { current: bigint; disable
             if (valid) setConfirming(true);
           }}
         >
-          <p className="tariff-step-title"><span aria-hidden>2</span>Gravar no contrato</p>
+          <p className="tariff-step-title"><span aria-hidden>2</span>Gravar no registro</p>
           <label htmlFor="tariff">Wei por Wh <span className="ui-required" aria-hidden>*</span></label>
           <div className="tariff-control">
             <span className={error ? "tariff-input tariff-input-wide tariff-input-invalid" : "tariff-input tariff-input-wide"}>
@@ -346,7 +347,7 @@ function TariffSection({ current, disabled, onSave }: { current: bigint; disable
         </form>
       </div>
       <p className="ui-muted tariff-note">
-        A cotação só sugere o valor: o contrato guarda a tarifa em wei/Wh e cada cobrança fica fixa em wei ao ser emitida. Uma
+        A cotação só sugere o valor: o registro guarda a tarifa em wei/Wh e cada cobrança fica fixa em wei ao ser emitida. Uma
         cotação nova muda o equivalente em R$, não a tarifa gravada.
       </p>
     </>
@@ -421,9 +422,9 @@ function BillsSummary({ bills }: { bills: readonly Bill[] }) {
   const cancelled = bills.length - valid.length;
   return (
     <>
-      <strong>{bills.length}</strong> cobrança(s) · total <strong>{formatValue(total)}</strong>
+      <strong>{bills.length}</strong> {bills.length === 1 ? "cobrança" : "cobranças"} · total <strong>{formatValue(total)}</strong>
       {" "}· em aberto <strong>{formatValue(openTotal)}</strong> ({open.length})
-      {cancelled > 0 && <> · {cancelled} cancelada(s), fora dos totais</>}
+      {cancelled > 0 && <> · {plural(cancelled, "cancelada", "canceladas")}, fora dos totais</>}
     </>
   );
 }

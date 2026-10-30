@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getAddress, isAddress, type Address, type Hash } from "viem";
 import { ChartColumn, Fingerprint, Gauge, History, LayoutDashboard, LogOut, Menu, ReceiptText, RefreshCw, ScrollText, Users as UsersIcon, Wallet, X } from "lucide-react";
-import { Button, EmptyState, LumenMark, Notice, ThemeToggle, TxStatus, formatAddress, isTransactionInFlight, usePathRoute, type TransactionState } from "@tcc/ui";
+import { Button, EmptyState, LumenMark, Notice, ThemeToggle, TxStatus, formatAddress, isTransactionInFlight, usePageChrome, usePathRoute, type TransactionState } from "@tcc/ui";
 import { PERMISSIONS, roleLabels, type Permission } from "./auth/permissions";
 import { SessionGate } from "./auth/SessionGate";
 import { SessionProvider, useSession } from "./auth/session";
@@ -72,6 +72,18 @@ const navigation = [
   { id: "users", label: "Usuários", icon: UsersIcon },
   { id: "audit", label: "Auditoria", icon: ScrollText }
 ] as const satisfies ReadonlyArray<{ id: Page; label: string; icon: unknown }>;
+
+const pageTitles: Record<Page, string> = {
+  dashboard: "Visão geral",
+  meters: "Medidores",
+  bills: "Cobranças",
+  consumption: "Consumo",
+  devices: "Dispositivos",
+  operations: "Operações",
+  wallets: "Carteiras",
+  users: "Usuários",
+  audit: "Auditoria"
+};
 
 export interface AdminActions {
   // Envia uma escrita administrativa já validada; lança erro (classificável) em qualquer falha.
@@ -152,6 +164,14 @@ function Portal() {
     void refresh();
   }, [refresh]);
 
+  // Gaveta do menu (telas estreitas): Esc fecha.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setMenuOpen(false); };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [menuOpen]);
+
   // Bloqueia qualquer nova escrita enquanto uma transação (simples, wizard ou lote) está em andamento.
   const busy = isTransactionInFlight(transaction) || operationRunning;
 
@@ -206,7 +226,7 @@ function Portal() {
 
   function associateCustomer(meterId: bigint, customerText: string) {
     if (!isAddress(customerText.trim())) {
-      setTransaction({ phase: "error", message: "Informe um endereço Ethereum válido para o cliente." });
+      setTransaction({ phase: "error", message: "Informe uma carteira válida para o cliente: começa com 0x e tem 42 caracteres." });
       return;
     }
     const customer = getAddress(customerText.trim());
@@ -231,6 +251,7 @@ function Portal() {
   // Perfil sem acesso à visão geral (funcionário) abre na primeira tela que pode usar.
   const home = visibleNavigation[0]?.id ?? null;
   const shown: Page | null = page === "dashboard" && !allowed("dashboard") ? home : page;
+  usePageChrome(shown, `${shown ? pageTitles[shown] : "Página não encontrada"} · Lumen Distribuidora`);
 
   const meters = snapshot?.meters ?? [];
   const bills = snapshot?.bills ?? [];
@@ -240,6 +261,7 @@ function Portal() {
 
   return (
     <div className="shell">
+      {menuOpen && <div aria-hidden className="sidebar-scrim" onClick={() => setMenuOpen(false)} />}
       <aside className="sidebar">
         <div className="sidebar-head">
           <div className="brand">
@@ -271,19 +293,24 @@ function Portal() {
             <div className="account">
               <span className="account-label">{user ? roleLabels[user.role] : ""}</span>
               {user && <code title={user.displayName}>{user.username}</code>}
-              <span className="account-meta">Rede #{CHAIN_ID}{config ? <> · registro <code title={config.registryAddress}>{formatAddress(config.registryAddress)}</code></> : null}</span>
+              {user?.role === "admin" && (
+                <details className="account-meta">
+                  <summary>Detalhes técnicos</summary>
+                  Rede #{CHAIN_ID}{config ? <> · registro <code title={config.registryAddress}>{formatAddress(config.registryAddress)}</code></> : null}
+                </details>
+              )}
             </div>
             <div className="account-actions">
               <Button
                 disabled={loading || !config}
                 icon={<RefreshCw aria-hidden className={loading ? "ui-spin" : undefined} size={15} />}
-                onClick={() => void refresh()}
+                onClick={() => { setMenuOpen(false); void refresh(); }}
                 size="sm"
                 variant="ghost"
               >
                 {loading ? "Atualizando…" : "Atualizar dados"}
               </Button>
-              <Button icon={<LogOut aria-hidden size={15} />} onClick={() => void logout()} size="sm" variant="ghost">Sair</Button>
+              <Button icon={<LogOut aria-hidden size={15} />} onClick={() => { setMenuOpen(false); void logout(); }} size="sm" variant="ghost">Sair</Button>
             </div>
           </div>
         </div>
@@ -291,7 +318,12 @@ function Portal() {
 
       <main className="content">
         <div className="notices">
-          {setup.error && <Notice title="Configuração incompleta" tone="danger">{setup.error}</Notice>}
+          {setup.error && (
+            <Notice title="Configuração incompleta" tone="danger">
+              O portal não conseguiu se conectar ao registro. Avise o administrador do sistema.
+              <details><summary>Detalhes técnicos</summary>{setup.error}</details>
+            </Notice>
+          )}
           {loadError && (
             <Notice
               action={<Button onClick={() => void refresh()} size="sm">Tentar novamente</Button>}
@@ -308,11 +340,13 @@ function Portal() {
               title="Transação confirmada, mas ainda não registrada no portal"
               tone="warning"
             >
-              A transação <code title={hash}>{formatAddress(hash)}</code> foi assinada pelo owner e aceita pela rede, mas o portal
-              não conseguiu guardá-la na trilha de auditoria. A mudança já vale no contrato.
+              A transação <code title={hash}>{formatAddress(hash)}</code> foi assinada pelo titular do registro e aceita pela rede, mas o
+              portal não conseguiu guardá-la na auditoria. A mudança já está valendo no registro.
             </Notice>
           ))}
           {recordError && <Notice tone="danger">{recordError}</Notice>}
+        </div>
+        <div className="ui-tx-dock">
           <TxStatus
             labels={transactionLabels}
             onDismiss={() => setTransaction({ phase: "idle" })}
