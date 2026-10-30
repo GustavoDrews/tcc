@@ -20,7 +20,6 @@ Execute comandos no diretório de cada componente, salvo indicação contrária:
 | Integração Oracle | `cd contracts && forge build`, depois iniciar Anvil efêmero (ex.: `anvil --port 18545`) | `cd services/oracle && ORACLE_RPC_URL=http://127.0.0.1:18545 npm run test:integration` | `... npm run test:integration -- -t "publishes normal reading"` |
 | API do portal (`services/api`) | `cd services/api && uv sync --frozen && uv run ruff check . && uv run mypy src` | `cd services/api && uv run pytest tests/unit` (integração exige `TEST_DATABASE_URL` e `TEST_ANVIL_RPC_URL`, nunca a porta 8545; ver `docs/testes.md`) | `... uv run pytest tests/unit/test_passwords.py` |
 | Firmware ESP32 | `cd firmware/esp32 && pio run -e esp32dev` | `cd firmware/esp32 && pio test -e native` | `cd firmware/esp32 && pio test -e native -f test_sensor_math` |
-| Build Secure Boot | `cd firmware/esp32 && pio run -e esp32dev_secureboot` | — | — |
 
 Testes de integração do Oracle exigem um Anvil efêmero (`ORACLE_RPC_URL`); eles fazem deploy, avançam o relógio e desligam o automine, então nunca use o Anvil da stack local. Após alterar interface do contrato, regenere ABI versionada: `npm run generate --prefix packages/abi`.
 

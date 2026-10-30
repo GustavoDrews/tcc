@@ -47,7 +47,6 @@ Detalhe completo em `seguranca.md` §2.
 
 - **Integridade do firmware instalado.** Sem OTA, depende da certificação e da gravação física; nada on-chain verifica o software em execução. A versão no cadastro é só uma declaração da distribuidora.
 - Calibração só de bancada (lâmpada de 40 W); não é metrológica.
-- Secure Boot preparado, **não ativo**; sem Flash Encryption.
 - Sem sensor físico de tamper.
 - Chaves na NVS (não é secure element).
 - O Anvil é controlado pelo operador: quem o opera pode reescrever o histórico.
@@ -57,6 +56,6 @@ Detalhe completo em `seguranca.md` §2.
 1. O enquadramento "reduzir a lacuna, não resolver o Oracle Problem" é suficiente para a banca?
 2. A pergunta de pesquisa e o objetivo geral citam atualização segura de firmware e rastreabilidade de versões. Como reescrevê-los agora que o OTA saiu? A rastreabilidade passa a ser só a versão informada no cadastro?
 3. Contra quais atacantes o protótipo deve se declarar protegido (rede, cliente, firmware trocado, acesso físico, a própria distribuidora)?
-4. Secure Boot ativo e sensor de tamper físico entram no escopo, ou ficam como trabalho futuro?
+4. O sensor de tamper físico entra no escopo, ou fica como trabalho futuro?
 5. Rede: chain própria como premissa, ou comparação com L2 ([`estudo-familia-l2-chain-propria.md`](estudo-familia-l2-chain-propria.md))?
 6. Que evidências a avaliação (objetivo 13) deve apresentar: testes de ataque, custo de gás, duração da coleta real?

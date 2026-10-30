@@ -1,28 +1,6 @@
 # Firmware seguro ESP32
 
-Firmware de medição, identidade e autenticação de leituras do TCC. TLS protege o canal ESP32 → Oracle. Secure Boot V2 está preparado, mas não ativado em hardware, e Flash Encryption não está implementado. **Não há atualização remota (OTA):** cada ESP32 recebe um firmware gravado por USB e certificado; a versão (`FIRMWARE_VERSION`, hoje `1.5.0`) é só informativa e é registrada no cadastro do medidor. O intervalo de envio é fixo (`REPORT_INTERVAL_MS`, 24 h).
-
-## Secure Boot V2 (preparação)
-
-O env `esp32dev_secureboot` (Arduino como componente do ESP-IDF) gera bootloader e aplicação assinados com RSA-3072:
-
-```sh
-pio run -e esp32dev_secureboot
-```
-
-Saídas em `.pio/build/esp32dev_secureboot/`: `bootloader-signed.bin` e `firmware-signed.bin` (blocos de assinatura Secure Boot V2 verificados com `espsecure.py verify_signature --version 2`). `partitions-signed.bin` é o `partitions.bin` preenchido até 4 KB mais um bloco de assinatura V2, anexado pelo script de build do PlatformIO; não há evidência local de que o boot verifique essa assinatura.
-
-- A chave privada RSA-3072 de assinatura fica fora do repositório. `sdkconfig.defaults` aponta para o caminho relativo `secure_boot_signing_key.pem` (resolvido a partir de `firmware/esp32/`, ignorado pelo Git via `*.pem`); crie um link simbólico para a chave local antes do build:
-
-  ```bash
-  ln -s ~/.local/share/tcc-security/secure-boot/secure_boot_signing_key.pem secure_boot_signing_key.pem
-  ```
-
-  Não publique o conteúdo nem o fingerprint da chave. Se o `sdkconfig.esp32dev_secureboot` gerado ainda tiver o caminho antigo, apague-o para que seja regenerado a partir de `sdkconfig.defaults`.
-- A ESP32 recebe somente o material público de verificação durante o provisionamento definitivo; nenhum eFuse é gravado nesta etapa.
-- Estado: Secure Boot PREPARADO, NÃO ATIVO. ESP32 NÃO provisionada, nenhum eFuse gravado (`burn_key_digest`, `ABS_DONE_1`, `JTAG_DISABLE` e `CONSOLE_DEBUG_DISABLE` não executados). A placa continua com o env `esp32dev`.
-- Provisionamento (irreversível, exige autorização): gravar o digest em `BLOCK2` com `espefuse burn_key_digest` e gravar as imagens assinadas; após ativar, só imagens assinadas com esta chave são aceitas (não há rotação no ESP32) e `-e esp32dev_secureboot` passa a ser obrigatório nos uploads.
-- O CI compila apenas `esp32dev` e roda `native`; o env `esp32dev_secureboot` exige a chave local e não é compilado no CI.
+Firmware de medição, identidade e autenticação de leituras do TCC. TLS protege o canal ESP32 → Oracle. **Não há atualização remota (OTA):** cada ESP32 recebe um firmware gravado por USB e certificado; a versão (`FIRMWARE_VERSION`, hoje `1.5.0`) é só informativa e é registrada no cadastro do medidor. O intervalo de envio é fixo (`REPORT_INTERVAL_MS`, 24 h).
 
 ## Arquitetura
 
@@ -314,7 +292,7 @@ pio run -e esp32dev -t upload --upload-port /dev/ttyUSB0
 pio device monitor --port /dev/ttyUSB0 --baud 115200
 ```
 
-Use somente a porta retornada por `pio device list`. `pio run` sem `-e` compila todos os envs, inclusive `esp32dev_secureboot`, que exige a chave de assinatura local.
+Use somente a porta retornada por `pio device list`.
 
 **Versão do firmware.** `FIRMWARE_VERSION` (padrão `1.5.0`) é impressa no boot (`[BOOT] Firmware version: …`) e informada pela distribuidora no cadastro do medidor (`registerMeter`); o contrato não a usa para aceitar ou recusar leituras. A cópia do binário `1.4.0`, que roda no ESP32-001 da VPS, fica em `firmware/esp32/releases/1.4.0.bin` (pasta ignorada pelo Git).
 
@@ -337,9 +315,7 @@ Os testes nativos (`test/`) cobrem agendamento e cadência (`test_scheduler`), c
 - firmware malicioso;
 - comprometimento físico do dispositivo;
 - comprometimento do canal sem a CA correta;
-- Secure Boot (preparado, não ativo);
-- Flash Encryption;
-- integridade do firmware instalado: sem OTA, depende da certificação e da gravação física (Secure Boot ativo reforçaria);
+- integridade do firmware instalado: sem OTA, depende da certificação e da gravação física;
 - secure element e rotação automatizada de certificados.
 
 ## Roadmap de segurança do firmware
@@ -347,7 +323,5 @@ Os testes nativos (`test/`) cobrem agendamento e cadência (`test_scheduler`), c
 1. Calibração metrológica (hoje: calibração de bancada com multímetro e carga nominal)
 2. Sensor físico de tamper e lacre
 3. Proteção avançada da chave
-4. Secure Boot
-5. Flash Encryption
-6. Atestação da versão do firmware (hoje: só informada no cadastro do medidor)
-7. Cadastro em duas etapas: a distribuidora registra o medidor e o cliente informa carteira e Wi-Fi no dApp Client
+5. Atestação da versão do firmware (hoje: só informada no cadastro do medidor)
+6. Cadastro em duas etapas: a distribuidora registra o medidor e o cliente informa carteira e Wi-Fi no dApp Client
