@@ -6,6 +6,7 @@ import { PERMISSIONS, type Permission } from "../auth/permissions";
 import type { AdminActions } from "../App";
 import type { RegistrySnapshot } from "../blockchain/registry";
 import { CUSTOMER, bill, meterView } from "../test/fixtures";
+import rolePermissions from "../test/rolePermissions.json";
 import { Bills } from "./Bills";
 import { Meters } from "./Meters";
 
@@ -143,5 +144,23 @@ describe("telas escondem o que o perfil não pode fazer (a API continua sendo qu
     expect(screen.getByRole("button", { name: /Cancelar cobrança #1/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Alterar tarifa" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Gerar em lote" })).toBeNull();
+  });
+
+  it("dicas seguem o perfil: nenhuma explica uma ação que o perfil não tem", async () => {
+    const tampered = meterView({ id: 1n, tamper: true });
+    const asRole = (role: keyof typeof rolePermissions) => (permission: Permission) => (rolePermissions[role] as string[]).includes(permission);
+    const tip = (label: string) => screen.queryAllByRole("button", { name: `Mais sobre: ${label}` });
+
+    await openMeter(asRole("employee"), tampered);
+    expect(tip("Contador acumulado")).toHaveLength(1);
+    expect(tip("Versão do firmware")).toHaveLength(1); // só a do cadastro, sem o campo de correção
+    expect(tip("Motivo da regularização")).toHaveLength(0);
+    expect(tip("Nova carteira do cliente")).toHaveLength(0);
+    cleanup();
+
+    await openMeter(asRole("manager"), tampered);
+    expect(tip("Versão do firmware")).toHaveLength(2);
+    expect(tip("Motivo da regularização")).toHaveLength(1);
+    expect(tip("Nova carteira do cliente")).toHaveLength(1);
   });
 });

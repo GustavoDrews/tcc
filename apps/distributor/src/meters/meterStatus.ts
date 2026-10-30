@@ -20,6 +20,9 @@ export const issueExplanations: Record<MeterIssue, string> = {
   "awaiting-enrollment": "O dispositivo ainda não foi ativado; suas leituras são recusadas até a ativação."
 };
 
+// Dica da coluna Status (Medidores e Dispositivos): o que cada rótulo de statusSummary significa.
+export const statusInfo = "Operacional: leituras aceitas. Aguardando ativação: sem chave registrada, leituras recusadas. Inativo: desativado. Violação detectada: aguarda vistoria.";
+
 const ZERO_KEY = `0x${"0".repeat(64)}`;
 
 // Espelha as condições de recordReading (medidor ativo) e do Oracle (publicKey provisionada).

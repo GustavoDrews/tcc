@@ -280,6 +280,15 @@ Contidos, nítidos e previsíveis: estados claros, nada decorativo.
 - **Style:** fundo branco, borda de controle de 1 px, 8 px de raio, 38 px de altura; rótulo acima em 13 px/600; dica e erro em 12,5 px.
 - **Focus:** borda esmeralda + anel de 2 px (`rgb(35 146 95 / 22%)`) e contorno global de 2 px (#2f9e6b, ≥ 3:1).
 - **Error / Disabled:** erro com borda de perigo e texto de erro abaixo; desabilitado com fundo #eaeeea, texto neutro e sem borda.
+- **Opcional:** marcador "opcional" em 12 px cinza ao lado do rótulo, sem parênteses.
+
+### Dica contextual (`InfoTip`)
+- **Forma:** ícone `Info` de 14 px em cinza apagado, alvo de 24 px (32 px com ponteiro grosso) que não desloca o rótulo; o balão é uma superfície flutuante (borda `Linha Forte`, sombra Flutuante, 8 px de raio, 13 px, até 280 px), acima do diálogo e do dock (`z-index` 70).
+- **Comportamento:** abre com o mouse após 300 ms (na hora, sem animação, se outra dica acabou de fechar), ao focar pelo teclado e ao tocar; fecha com Esc (sem fechar o diálogo que a contém), toque fora, saída do foco ou novo toque. Fica acima do ícone e vira para baixo sem espaço, sempre dentro da tela.
+- **Encaixe:** prop `info` em `Field`, `Metric`, `Section`, item de `KeyValueList` e `Column` do `DataTable`; o ícone fica fora do `<label>` e do `h2`, então o nome do campo e do título não muda.
+
+### Named Rules
+**The Visible Essentials Rule.** A dica explica o que é um termo, de onde vem um valor ou o efeito de uma ação. Regra de formato, aviso de perda (ex.: "emita a cobrança antes da troca") e consequência irreversível ficam sempre à vista; a dica nunca é o único lugar de uma instrução obrigatória. Uma dica só aparece onde o perfil já vê o controle ou o dado.
 
 ### Navigation
 - **Cliente:** abas na barra superior; atual com traço de 2 px, texto tinta e peso 750. Barra inferior no celular com ícone sobre rótulo e traço de 2 px no topo do item atual.

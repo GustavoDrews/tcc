@@ -3,7 +3,7 @@ import { Badge, DataTable, EmptyState, PageHeader, Section, bytes32ToText, forma
 import type { MeterView } from "../blockchain/registry";
 import { formatFirmwareVersion } from "../meters/firmware";
 import { enrollmentFilter, firmwareVersionFilter, meterStatusFilter } from "../meters/filters";
-import { issueLabels, meterStatus, statusSummary } from "../meters/meterStatus";
+import { issueLabels, meterStatus, statusInfo, statusSummary } from "../meters/meterStatus";
 
 interface DevicesProps {
   meters: MeterView[];
@@ -12,11 +12,12 @@ interface DevicesProps {
 const columns: Array<Column<MeterView>> = [
   { key: "device", header: "ID do dispositivo", render: ({ meter }) => <code>{bytes32ToText(meter.deviceId) ?? formatBytes32(meter.deviceId)}</code>, sortValue: ({ meter }) => meter.deviceId },
   { key: "meter", header: "Medidor", render: ({ meter }) => `#${meter.id}`, sortValue: ({ meter }) => meter.id },
-  { key: "key", header: "Chave de assinatura", priority: "low", render: ({ meter }) => /^0x0+$/.test(meter.publicKey) ? <span className="ui-muted">Aguardando ativação</span> : <code>{formatBytes32(meter.publicKey)}</code> },
-  { key: "firmware", header: "Versão do firmware", render: ({ meter }) => meter.firmwareVersion ? formatFirmwareVersion(meter.firmwareVersion) : <span className="ui-muted">Não informada</span>, sortValue: ({ meter }) => meter.firmwareVersion },
+  { key: "key", header: "Chave de assinatura", info: "Chave pública registrada pelo medidor na ativação. Cada leitura vem assinada e só é aceita se conferir com ela.", priority: "low", render: ({ meter }) => /^0x0+$/.test(meter.publicKey) ? <span className="ui-muted">Aguardando ativação</span> : <code>{formatBytes32(meter.publicKey)}</code> },
+  { key: "firmware", header: "Versão do firmware", info: "Informada no cadastro do medidor. É só informativa: não há verificação do programa que o dispositivo executa.", render: ({ meter }) => meter.firmwareVersion ? formatFirmwareVersion(meter.firmwareVersion) : <span className="ui-muted">Não informada</span>, sortValue: ({ meter }) => meter.firmwareVersion },
   {
     key: "status",
     header: "Status",
+    info: statusInfo,
     render: (view) => {
       const status = meterStatus(view);
       const summary = statusSummary(status);
@@ -45,7 +46,7 @@ export function Devices({ meters }: DevicesProps) {
   return (
     <>
       <PageHeader
-        description="Identidade de cada dispositivo e a versão do firmware informada no cadastro do medidor (campo informativo)."
+        description="Identidade, chave de assinatura e versão do firmware de cada dispositivo."
         title="Dispositivos"
       />
       <Section flush>

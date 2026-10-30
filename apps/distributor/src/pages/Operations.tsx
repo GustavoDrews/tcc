@@ -126,7 +126,7 @@ export function Operations() {
         {operation.state === "failed" && <div className="ui-field-error">{operation.errorMessage ?? operation.errorCode}</div>}
       </>
     ) },
-    { key: "state", header: "Estado", render: (operation) => <Badge tone={stateLabels[operation.state].tone}>{stateLabels[operation.state].label}</Badge>, sortValue: (operation) => operation.state },
+    { key: "state", header: "Estado", info: "Pendente: ainda não enviada. Enviada: aguardando o registro. Confirmada: gravada. Falhou: recusada ou descartada; repita a operação. Resultado desconhecido: enviada sem confirmação; o portal volta a conferir sem enviar de novo.", render: (operation) => <Badge tone={stateLabels[operation.state].tone}>{stateLabels[operation.state].label}</Badge>, sortValue: (operation) => operation.state },
     { key: "tx", header: "Transação", render: (operation) => operation.txHash
       ? <><code title={operation.txHash}>{formatAddress(operation.txHash)}</code> <CopyButton label="Copiar código da transação" value={operation.txHash} /></>
       : <span className="ui-muted">—</span> },

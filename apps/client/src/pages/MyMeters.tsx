@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Gauge, ShieldAlert } from "lucide-react";
 import type { Address } from "viem";
-import { Badge, Button, EmptyState, KeyValueList, Notice, PageHeader, Section, bytes32ToText, formatBytes32, formatDate, formatFirmwareVersion, formatKwh, formatMilli } from "@tcc/ui";
+import { Badge, Button, EmptyState, InfoTip, KeyValueList, Notice, PageHeader, Section, bytes32ToText, formatBytes32, formatDate, formatFirmwareVersion, formatKwh, formatMilli } from "@tcc/ui";
 import type { CustomerMeterView } from "../blockchain/registry";
 import { hasCustomerChange, timeUntil } from "../transfer/transfer";
 
@@ -68,10 +68,10 @@ export function MyMeters({ meters, now, busy, onAcceptTransfer }: MyMetersProps)
           >
             <KeyValueList
               items={[
-                { label: "Contador acumulado", value: latest ? formatKwh(latest.energyWh) : "—" },
+                { label: "Contador acumulado", value: latest ? formatKwh(latest.energyWh) : "—", info: "Toda a energia medida desde a instalação. Nunca diminui: o consumo de um período é a diferença entre dois valores do contador." },
                 { label: "Última leitura", value: latest ? formatDate(latest.timestamp) : "Sem leitura" },
-                { label: "Versão do software (informada no cadastro)", value: meter.firmwareVersion ? formatFirmwareVersion(meter.firmwareVersion) : "Não informada" },
-                { label: "Violação", value: meter.tamperDetected ? "Detectada" : "Não detectada" }
+                { label: "Versão do software", value: meter.firmwareVersion ? formatFirmwareVersion(meter.firmwareVersion) : "Não informada", info: "Versão do programa gravado no medidor, informada pela distribuidora no cadastro. Serve só como referência." },
+                { label: "Violação", value: meter.tamperDetected ? "Detectada" : "Não detectada", info: "O medidor avisa se for aberto ou adulterado. Depois de um aviso, a distribuidora precisa vistoriar o equipamento." }
               ]}
             />
             {hasCustomerChange(view) && (
@@ -90,7 +90,7 @@ export function MyMeters({ meters, now, busy, onAcceptTransfer }: MyMetersProps)
                 <div className="ui-table-scroll">
                   <table className="ui-table ui-table-compact ui-table-responsive">
                     <caption className="ui-visually-hidden">Códigos de autenticação das leituras recentes</caption>
-                    <thead><tr><th>Horário</th><th>Código de autenticação</th></tr></thead>
+                    <thead><tr><th>Horário</th><th>Código de autenticação <InfoTip label="Código de autenticação">Resumo único de cada leitura gravado no registro. Se qualquer valor da leitura mudasse, o código seria outro.</InfoTip></th></tr></thead>
                     <tbody>
                       {readings.slice().reverse().slice(0, 10).map((reading) => (
                         <tr key={reading.sequence.toString()}>

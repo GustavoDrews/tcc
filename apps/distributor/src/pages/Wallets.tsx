@@ -97,7 +97,7 @@ export function Wallets({ disabled, onGovernance }: WalletsProps) {
     { key: "label", header: "Rótulo", render: (wallet) => <strong>{wallet.label}</strong>, sortValue: (wallet) => wallet.label },
     { key: "address", header: "Endereço", render: (wallet) => <><code title={wallet.address}>{formatAddress(wallet.address)}</code> <CopyButton label="Copiar endereço" value={wallet.address} /></> },
     { key: "role", header: "Papel", render: (wallet) => wallet.isRelayer ? <Badge tone="brand">Conta operacional da API</Badge> : <span className="ui-muted">Outra carteira</span> },
-    { key: "authorized", header: "No registro", render: (wallet) => <Badge tone={wallet.authorized ? "success" : "neutral"}>{wallet.authorized ? "Autorizada" : "Não autorizada"}</Badge>, sortValue: (wallet) => (wallet.authorized ? 1 : 0) },
+    { key: "authorized", header: "No registro", info: "Autorizada: a carteira pode enviar operações ao registro. Só o titular autoriza ou revoga, assinando na carteira dele.", render: (wallet) => <Badge tone={wallet.authorized ? "success" : "neutral"}>{wallet.authorized ? "Autorizada" : "Não autorizada"}</Badge>, sortValue: (wallet) => (wallet.authorized ? 1 : 0) },
     { key: "since", header: "Cadastrada em", priority: "low", render: (wallet) => formatDateTime(wallet.createdAt), sortValue: (wallet) => wallet.createdAt },
     { key: "actions", header: "", render: (wallet) => (
       <Button
@@ -121,7 +121,7 @@ export function Wallets({ disabled, onGovernance }: WalletsProps) {
       {error && <Notice tone="danger">{error}</Notice>}
       {message && <Notice tone="success">{message}</Notice>}
 
-      <Section description="A API opera o registro com uma conta própria, separada da conta do titular." title="Conta operacional da API">
+      <Section info="Carteira própria da API, usada para enviar ao registro as operações pedidas no portal. É separada da carteira do titular, cuja chave nunca fica na API." title="Conta operacional da API">
         {status.error && <Notice tone="danger">{status.error}</Notice>}
         {status.data && (
           <>
@@ -129,8 +129,8 @@ export function Wallets({ disabled, onGovernance }: WalletsProps) {
               items={[
                 { label: "Conta operacional", value: relayer?.address ?? "Não configurada", mono: Boolean(relayer?.address) },
                 { label: "Autorizada no registro", value: relayer?.authorized ? "Sim" : "Não" },
-                { label: "Titular do registro", value: status.data.owner, mono: true },
-                { label: "Registro pausado", value: status.data.paused ? "Sim" : "Não" }
+                { label: "Titular do registro", value: status.data.owner, mono: true, info: "Dono do registro. Só esta carteira autoriza operadores e altera a tarifa." },
+                { label: "Registro pausado", value: status.data.paused ? "Sim" : "Não", info: "Pausado, o registro recusa novas leituras e ativações de medidores." }
               ]}
             />
             {!relayer?.address && <Notice tone="danger">A API não tem conta operacional configurada: nenhuma operação do dia a dia será executada.</Notice>}
@@ -178,24 +178,24 @@ export function Wallets({ disabled, onGovernance }: WalletsProps) {
         </Notice>
       )}
 
-      <Section description="O endereço não é autorizado por ser cadastrado: serve só para identificar a carteira nesta lista." title="Cadastrar carteira">
+      <Section description="Cadastrar só identifica a carteira nesta lista; não a autoriza." title="Cadastrar carteira">
         <form className="inline-form" onSubmit={(event) => void register(event)}>
-          <Field id="wallet-address" label="Endereço" required>
+          <Field id="wallet-address" info="Endereço público da carteira: 0x seguido de 40 caracteres. Para a conta operacional, use o endereço mostrado acima." label="Endereço" required>
             <input autoComplete="off" onChange={(event) => setAddress(event.target.value)} placeholder="0x…" value={address} />
           </Field>
           <Field id="wallet-label" label="Rótulo" required>
-            <input autoComplete="off" maxLength={120} onChange={(event) => setLabel(event.target.value)} value={label} />
+            <input autoComplete="off" maxLength={120} onChange={(event) => setLabel(event.target.value)} placeholder="Ex.: API principal" value={label} />
           </Field>
           <Button disabled={saving || !address.trim() || !label.trim()} type="submit">Cadastrar</Button>
         </form>
       </Section>
 
       <Section
-        description="Se uma assinatura do titular foi confirmada na rede mas não ficou registrada aqui (por exemplo, a página foi fechada), informe o código da transação."
+        description="Use quando uma assinatura do titular foi confirmada na rede, mas não aparece no portal."
         title="Registrar transação do titular"
       >
         <form className="inline-form" onSubmit={(event) => void recordHash(event)}>
-          <Field id="governance-hash" label="Código da transação" required>
+          <Field id="governance-hash" info="Hash da transação: 0x seguido de 64 caracteres. Aparece na atividade da carteira do titular (ex.: MetaMask). O portal confere na rede antes de registrar." label="Código da transação" required>
             <input autoComplete="off" onChange={(event) => setHash(event.target.value)} placeholder="0x…" value={hash} />
           </Field>
           <Button disabled={saving || !/^0x[0-9a-fA-F]{64}$/.test(hash.trim())} type="submit">Registrar</Button>

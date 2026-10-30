@@ -8,6 +8,7 @@ import {
   DataTable,
   Dialog,
   EmptyState,
+  InfoTip,
   Field,
   KeyValueList,
   Notice,
@@ -71,7 +72,7 @@ export function Bills({ meters, bills, snapshot, tariffWeiPerWh, disabled, actio
     { key: "id", header: "Cobrança", render: (bill) => <strong>#{bill.id.toString()}</strong>, sortValue: (bill) => bill.id },
     { key: "meter", header: "Medidor", render: (bill) => `#${bill.meterId}`, sortValue: (bill) => bill.meterId },
     { key: "customer", header: "Cliente", priority: "low", render: (bill) => <code title={bill.customer}>{formatAddress(bill.customer)}</code>, sortValue: (bill) => bill.customer },
-    { key: "reference", header: "Referência", render: (bill) => <span className="nowrap" title={`${formatDay(bill.periodStart)} – ${formatDay(bill.periodEnd)}`}>{formatReferenceMonth(bill.periodEnd)}</span>, sortValue: (bill) => bill.periodEnd },
+    { key: "reference", header: "Referência", info: "Mês da leitura que fecha o período cobrado.", render: (bill) => <span className="nowrap" title={`${formatDay(bill.periodStart)} – ${formatDay(bill.periodEnd)}`}>{formatReferenceMonth(bill.periodEnd)}</span>, sortValue: (bill) => bill.periodEnd },
     { key: "consumption", header: "Consumo", align: "end", render: (bill) => formatKwh(bill.consumptionWh), sortValue: (bill) => bill.consumptionWh },
     { key: "amount", header: "Valor", align: "end", render: (bill) => <><span title={formatEth(bill.amountWei)}>{formatValue(bill.amountWei)}</span><BrlEquivalent amountWei={bill.amountWei} /></>, sortValue: (bill) => bill.amountWei },
     { key: "due", header: "Vencimento", render: (bill) => formatDay(bill.dueDate), sortValue: (bill) => bill.dueDate },
@@ -284,7 +285,10 @@ function TariffSection({ current, disabled, onSave }: { current: bigint; disable
           }}
         >
           <p className="tariff-step-title"><span aria-hidden>1</span>Calcular pela referência em reais</p>
-          <label htmlFor="tariff-brl">Referência em R$/kWh <span className="ui-optional">(opcional)</span></label>
+          <div className="ui-field-label">
+            <label htmlFor="tariff-brl">Referência em R$/kWh<span className="ui-optional"> opcional</span></label>
+            <InfoTip label="Referência em R$/kWh">Preço da energia em reais que você quer cobrar. Com a cotação ETH/BRL atual, o portal sugere a tarifa equivalente em wei/Wh.</InfoTip>
+          </div>
           <div className="tariff-control">
             <span className={brlError ? "tariff-input tariff-input-invalid" : "tariff-input"}>
               <span aria-hidden>R$</span>
@@ -313,7 +317,10 @@ function TariffSection({ current, disabled, onSave }: { current: bigint; disable
           }}
         >
           <p className="tariff-step-title"><span aria-hidden>2</span>Gravar no registro</p>
-          <label htmlFor="tariff">Wei por Wh <span className="ui-required" aria-hidden>*</span></label>
+          <div className="ui-field-label">
+            <label htmlFor="tariff">Wei por Wh <span className="ui-required" aria-hidden>*</span></label>
+            <InfoTip label="Wei por Wh">Wei é a menor fração do ETH: 1 ETH = 10¹⁸ wei. Cada cobrança vale consumo em Wh × esta tarifa e fica fixa ao ser emitida.</InfoTip>
+          </div>
           <div className="tariff-control">
             <span className={error ? "tariff-input tariff-input-wide tariff-input-invalid" : "tariff-input tariff-input-wide"}>
               <input
@@ -495,13 +502,13 @@ function SingleBillDialog({
               {meters.map(({ meter }) => <option key={meter.id.toString()} value={meter.id.toString()}>Medidor #{meter.id.toString()}</option>)}
             </select>
           </Field>
-          <Field id="single-month" label="Mês de referência" required>
+          <Field id="single-month" info="O medidor é cobrado da leitura final da última cobrança (ou da primeira leitura) até a última leitura deste mês." label="Mês de referência" required>
             <select disabled={!selected} onChange={(event) => { setMonthValue(event.target.value); setFormError(""); }} value={monthValue}>
               {months.length === 0 && <option value="">{selected ? "Sem leituras" : "Selecione o medidor"}</option>}
               {months.map((key) => <option key={monthId(key)} value={monthId(key)}>{formatReferenceMonth(key)}</option>)}
             </select>
           </Field>
-          <Field id="single-due" label="Vencimento" required>
+          <Field id="single-due" info="Data limite de pagamento mostrada ao cliente. Depois dela, a cobrança aparece como vencida." label="Vencimento" required>
             <input onChange={(event) => setDueText(event.target.value)} type="datetime-local" value={dueText} />
           </Field>
         </div>

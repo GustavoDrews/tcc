@@ -243,7 +243,7 @@ describe("Field", () => {
 
   it("marca campos opcionais", () => {
     render(<Field id="c" label="Cliente"><input /></Field>);
-    expect(screen.getByText("(opcional)")).toBeTruthy();
+    expect(screen.getByText("opcional").className).toBe("ui-optional");
   });
 });
 

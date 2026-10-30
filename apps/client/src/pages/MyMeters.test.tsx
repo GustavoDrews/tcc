@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { stringToHex } from "viem";
@@ -31,8 +31,10 @@ function renderPage(meters: CustomerMeterView[], now = NOW) {
 describe("Medidor (cliente)", () => {
   it("mostra a versão do software informada no cadastro, sem estado de atualização", () => {
     renderPage([view(1n)]);
-    expect(screen.getByText("Versão do software (informada no cadastro)")).toBeTruthy();
+    expect(screen.getByText("Versão do software")).toBeTruthy();
     expect(screen.getByText("v1.4.0")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Mais sobre: Versão do software" }));
+    expect(screen.getByRole("tooltip").textContent).toMatch(/informada pela distribuidora no cadastro/);
     expect(screen.queryByText(/Código do software/)).toBeNull();
     expect(screen.queryByText(/Envio de leituras/)).toBeNull();
     expect(screen.queryByText("Transferência do medidor para outra carteira")).toBeNull();

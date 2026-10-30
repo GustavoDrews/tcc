@@ -137,6 +137,22 @@ Escopo: só apresentação e acessibilidade (tokens, motion, responsividade, tex
 
 **Limites:** o Cliente conectado a uma carteira (Início, Consumo, Cobranças, Medidor, Registros, Segunda via) **não** foi capturado num navegador, porque não há extensão de carteira no Chromium headless; foi coberto por testes de componente e leitura do CSS. As telas autenticadas do Distributor foram vistas com API simulada, não com a API real. Não houve medição de leitor de tela, zoom de 200 % nem gravação de movimento em câmera lenta.
 
+## 10. Dicas contextuais (`InfoTip`)
+
+Escopo: só interface. Componente novo `InfoTip` no `@tcc/ui` (prop `info` em `Field`, `Metric`, `Section`, `KeyValueList` e colunas do `DataTable`), dicas nos dois dApps e rótulos/hints mais curtos. Nenhuma regra de negócio, permissão, chamada à API ou ao contrato foi alterada.
+
+| Verificação | Resultado (execução real nesta branch) |
+|---|---|
+| `packages/ui/src/infotip.test.tsx` (roda nos dois apps) | 9 testes: posição (acima, vira para baixo, limite da tela), mouse com atraso, teclado (foco, Esc, saída do foco), toque (alterna, toque fora), uma dica por vez, Esc dentro de `Dialog` fecha só a dica, nome acessível de campo/título preservado |
+| Distributor, unitários + `tsc` + build | 31 arquivos, **369 testes** passaram (358 + 9 do `InfoTip` + 1 do cadastro de medidor + 1 de perfis: funcionário não vê dicas de regularização, troca de cliente nem correção de versão; gerente vê); build ok |
+| Cliente, unitários + `tsc` + build | 23 arquivos, **221 testes** passaram (212 + 9 do `InfoTip`; `MyMeters.test.tsx` também abre a dica da versão); build ok |
+| Cliente, integração (Anvil efêmero, porta 18546) | 7 arquivos, 17 testes passaram |
+| Distributor, integração (Anvil efêmero, porta 18546, recém-semeado) | 6 arquivos, 15 testes passaram. Rodando logo depois da suíte do Cliente no mesmo Anvil, 1 falhou pelo estado compartilhado (mesmo caso do §9) |
+
+**Testes ajustados:** asserts de texto que acompanharam rótulos novos ("(opcional)" → "opcional", "Versão do software (informada no cadastro)" → "Versão do software", busca da "Nova carteira do cliente" sem diferenciar maiúsculas, mês do lote conferido pelo seletor em vez da frase removida). Nenhum teste removido.
+
+**Limites:** as dicas não foram vistas num navegador real nem com leitor de tela; posição e interações foram verificadas no jsdom (sem layout real: a posição é testada pela função `placeTip`). No celular, o cartão do `DataTable` mostra o rótulo da coluna pelo CSS e fica sem o ícone de dica.
+
 ## 8. O que não foi feito
 
 - Firmware: não executado (nenhum arquivo alterado).

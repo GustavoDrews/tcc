@@ -7,6 +7,7 @@ import {
   Dialog,
   EmptyState,
   Field,
+  InfoTip,
   KeyValueList,
   Notice,
   PageHeader,
@@ -28,7 +29,7 @@ import type { MeterView, RegistrySnapshot } from "../blockchain/registry";
 import { MeterWizard } from "../components/MeterWizard";
 import { formatFirmwareVersion, parseFirmwareVersion } from "../meters/firmware";
 import { customerFilter, firmwareVersionFilter } from "../meters/filters";
-import { issueExplanations, issueLabels, meterStatus, statusSummary } from "../meters/meterStatus";
+import { issueExplanations, issueLabels, meterStatus, statusInfo, statusSummary } from "../meters/meterStatus";
 
 interface MetersProps {
   meters: MeterView[];
@@ -83,6 +84,7 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
     {
       key: "status",
       header: "Status",
+      info: statusInfo,
       render: (view) => {
         const status = meterStatus(view);
         const summary = statusSummary(status);
@@ -92,7 +94,7 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
     },
     { key: "customer", header: "Cliente", render: (view) => view.customer ? <code title={view.customer}>{formatAddress(view.customer)}</code> : <span className="ui-muted">Não associado</span>, sortValue: (view) => view.customer ?? "" },
     { key: "firmware", header: "Firmware", priority: "low", render: (view) => view.meter.firmwareVersion ? formatFirmwareVersion(view.meter.firmwareVersion) : <span className="ui-muted">—</span>, sortValue: (view) => view.meter.firmwareVersion },
-    { key: "energy", header: "Contador", align: "end", priority: "low", render: (view) => view.readings.length ? formatKwh(view.readings[view.readings.length - 1].energyWh) : <span className="ui-muted">—</span>, sortValue: (view) => view.readings.at(-1)?.energyWh ?? null },
+    { key: "energy", header: "Contador", info: "Energia total medida desde a instalação, pela última leitura. Nunca diminui.", align: "end", priority: "low", render: (view) => view.readings.length ? formatKwh(view.readings[view.readings.length - 1].energyWh) : <span className="ui-muted">—</span>, sortValue: (view) => view.readings.at(-1)?.energyWh ?? null },
     { key: "last", header: "Última leitura", priority: "low", render: (view) => view.readings.length ? formatDate(view.readings[view.readings.length - 1].timestamp) : <span className="ui-muted">Sem leitura</span>, sortValue: (view) => view.readings.at(-1)?.timestamp ?? null },
     {
       key: "actions",
@@ -233,13 +235,13 @@ function MeterDetail({
       <KeyValueList
         items={[
           { label: "ID do dispositivo", value: formatBytes32(meter.deviceId), mono: true },
-          { label: "Identidade", value: bytes32ToText(meter.deviceIdentity) ?? formatBytes32(meter.deviceIdentity), mono: true },
-          { label: "Chave de assinatura", value: /^0x0+$/.test(meter.publicKey) ? "Não ativada" : formatBytes32(meter.publicKey), mono: true },
-          { label: "Versão do firmware (informada no cadastro)", value: meter.firmwareVersion ? formatFirmwareVersion(meter.firmwareVersion) : "Não informada" },
+          { label: "Identidade", value: bytes32ToText(meter.deviceIdentity) ?? formatBytes32(meter.deviceIdentity), mono: true, info: "Campo administrativo do cadastro, como número de série ou patrimônio. Não autentica o medidor." },
+          { label: "Chave de assinatura", value: /^0x0+$/.test(meter.publicKey) ? "Não ativada" : formatBytes32(meter.publicKey), mono: true, info: "Chave pública que o medidor registra na ativação. Cada leitura vem assinada e só é aceita se a assinatura conferir com esta chave." },
+          { label: "Versão do firmware", value: meter.firmwareVersion ? formatFirmwareVersion(meter.firmwareVersion) : "Não informada", info: "Informada no cadastro. É só informativa: não há verificação do programa que o medidor executa." },
           { label: "Registrado em", value: formatDate(meter.registeredAt) },
-          { label: "Nº da última leitura", value: meter.lastSequence.toString() },
-          { label: "Contador acumulado", value: formatKwh(meter.lastEnergyWh) },
-          { label: "Violação", value: meter.tamperDetected ? "Detectada (aguardando vistoria)" : "Não detectada" }
+          { label: "Nº da última leitura", value: meter.lastSequence.toString(), info: "Cada leitura tem um número maior que a anterior; uma leitura repetida ou antiga é recusada." },
+          { label: "Contador acumulado", value: formatKwh(meter.lastEnergyWh), info: "Energia total medida desde a instalação. Nunca diminui; a cobrança usa a diferença entre duas leituras." },
+          { label: "Violação", value: meter.tamperDetected ? "Detectada · aguardando vistoria" : "Não detectada", info: "Aviso do medidor de abertura ou adulteração. Fica marcado até a regularização após a vistoria em campo." }
         ]}
       />
 
@@ -258,7 +260,12 @@ function MeterDetail({
               setConfirmTamper(true);
             }}
           >
-            <Field id={`tamper-reason-${meter.id}`} label="Motivo da regularização" required>
+            <Field
+              id={`tamper-reason-${meter.id}`}
+              info="Fica gravado no registro junto com a regularização e não pode ser apagado. Cite a ordem de serviço ou o lacre conferido."
+              label="Motivo da regularização"
+              required
+            >
               <input onChange={(event) => { setTamperReason(event.target.value); setConfirmTamper(false); }} placeholder="Ex.: OS 123, lacre conferido" value={tamperReason} />
             </Field>
             {confirmTamper ? (
@@ -312,10 +319,13 @@ function MeterDetail({
         >
           <Field
             hint={view.customer
-              ? "A troca fica em aviso por 7 dias e só vale depois disso, ou antes, se o cliente atual aceitar. Cobranças já emitidas não mudam. O consumo até a troca fica com o cliente atual e não poderá ser cobrado do novo: emita a cobrança antes."
-              : "Associa o primeiro cliente. Depois disso, trocar a carteira exige uma proposta com aviso público de 7 dias."}
+              ? "Emita antes a cobrança do cliente atual: o consumo até a troca não poderá ser cobrado do novo."
+              : "Depois de associado, trocar a carteira exige aviso público de 7 dias."}
             id={`customer-${meter.id}`}
-            label="Carteira do cliente"
+            info={view.customer
+              ? "Endereço da carteira do cliente: começa com 0x e tem 42 caracteres. O cliente copia da própria carteira (ex.: MetaMask). A troca fica em aviso público por 7 dias, ou vale antes se o cliente atual aceitar no portal dele. Cobranças já emitidas não mudam."
+              : "Endereço da carteira do cliente: começa com 0x e tem 42 caracteres. O cliente copia da própria carteira (ex.: MetaMask). As cobranças do medidor vão para este endereço."}
+            label={view.customer ? "Nova carteira do cliente" : "Carteira do cliente"}
           >
             <input autoComplete="off" onChange={(event) => { setCustomer(event.target.value); setConfirmCustomer(false); }} placeholder="0x…" value={customer} />
           </Field>
@@ -354,8 +364,9 @@ function MeterDetail({
         >
           <Field
             error={versionError}
-            hint="Só informativa: corrige o cadastro e não muda o que o medidor executa nem a aceitação de leituras."
+            hint="Formato 1.2.3."
             id={`firmware-version-${meter.id}`}
+            info="Só corrige o cadastro: não muda o programa do medidor nem a aceitação de leituras."
             label="Versão do firmware"
             required
           >
@@ -396,7 +407,7 @@ function MeterDetail({
         <div className="ui-table-scroll">
           <table className="ui-table ui-table-compact ui-table-responsive">
             <thead>
-              <tr><th>Nº</th><th>Horário</th><th className="ui-align-end">Contador</th><th className="ui-align-end">Potência</th><th className="ui-align-end">Tensão</th><th className="ui-align-end"><abbr title="Fator de potência">FP</abbr></th><th>Violação</th></tr>
+              <tr><th>Nº</th><th>Horário</th><th className="ui-align-end">Contador</th><th className="ui-align-end">Potência</th><th className="ui-align-end">Tensão</th><th className="ui-align-end"><abbr title="Fator de potência">FP</abbr><InfoTip label="Fator de potência">De 0 a 1: quanto da energia entregue vira trabalho útil. Perto de 1 é o esperado; valores baixos indicam carga indutiva, como motores.</InfoTip></th><th>Violação</th></tr>
             </thead>
             <tbody>
               {view.readings.slice().reverse().slice(0, 20).map((reading) => (
