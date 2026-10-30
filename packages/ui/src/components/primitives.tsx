@@ -42,15 +42,18 @@ export function EmptyState({
   icon,
   title,
   children,
-  action
+  action,
+  tone = "empty"
 }: {
   icon?: ReactNode;
   title: string;
   children?: ReactNode;
   action?: ReactNode;
+  // "error": a lista não pôde ser carregada; não se confunde com "nada cadastrado".
+  tone?: "empty" | "error";
 }) {
   return (
-    <div className="ui-empty">
+    <div className={tone === "error" ? "ui-empty ui-empty-error" : "ui-empty"}>
       {icon && <div className="ui-empty-icon" aria-hidden>{icon}</div>}
       <strong>{title}</strong>
       {children && <p>{children}</p>}
@@ -106,7 +109,7 @@ export function PageHeader({
   return (
     <header className="ui-page-header">
       <div>
-        <h1>{title}</h1>
+        <h1 tabIndex={-1}>{title}</h1>
         {description && <p>{description}</p>}
       </div>
       {actions && <div className="ui-page-actions">{actions}</div>}

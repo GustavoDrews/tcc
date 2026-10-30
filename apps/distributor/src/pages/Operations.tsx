@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { History } from "lucide-react";
-import { Badge, Button, CopyButton, DataTable, EmptyState, Notice, PageHeader, Section, formatAddress, type Column, type Tone } from "@tcc/ui";
+import { Badge, Button, CopyButton, DataTable, EmptyState, Notice, PageHeader, Section, formatAddress, type Column, type Tone, Skeleton } from "@tcc/ui";
 import { formatDateTime } from "../auth/format";
 import { PERMISSIONS } from "../auth/permissions";
 import { useSession } from "../auth/session";
@@ -166,7 +166,7 @@ export function Operations() {
         <DataTable
           caption="Operações pedidas pelo portal"
           columns={columns}
-          empty={<EmptyState icon={<History size={20} />} title={loading ? "Carregando operações…" : "Nenhuma operação com este filtro"} />}
+          empty={loading ? <Skeleton label="Carregando operações…" lines={4} /> : <EmptyState icon={<History size={20} />} title="Nenhuma operação com este filtro" />}
           initialSort={{ key: "when", direction: "desc" }}
           rowKey={(operation) => operation.id}
           rows={operations}

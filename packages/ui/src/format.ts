@@ -66,3 +66,8 @@ export function bytes32ToText(value: `0x${string}`): string | null {
     return null;
   }
 }
+
+/** "1 medidor" / "2 medidores": evita "medidor(es)" na tela. */
+export function plural(count: number | bigint, singular: string, pluralForm: string): string {
+  return `${count} ${count === 1 || count === 1n ? singular : pluralForm}`;
+}

@@ -131,9 +131,9 @@ export function BillStatement({ statement, onClose, paymentTx = null, print = ()
         <section>
           <h4>Leituras</h4>
           {statement.tamperDetected && (
-            <p className="statement-note"><Badge tone="danger">Violação</Badge> O medidor registrou violação (tampa aberta) até o fim deste período. As leituras seguem válidas; a distribuidora foi alertada.</p>
+            <p className="statement-note"><Badge tone="danger">Violação</Badge> O medidor registrou violação até o fim deste período. As leituras seguem válidas; a distribuidora foi alertada.</p>
           )}
-          <table className="statement-table">
+          <div className="statement-scroll"><table className="statement-table">
             <thead>
               <tr><th>Leitura anterior</th><th>Leitura atual</th><th className="ui-align-end">Nº de dias</th><th className="ui-align-end">Consumo</th></tr>
             </thead>
@@ -145,7 +145,7 @@ export function BillStatement({ statement, onClose, paymentTx = null, print = ()
                 <td className="ui-align-end">{formatKwh(statement.consumptionWh)}<small>{formatWh(statement.consumptionWh)}</small></td>
               </tr>
             </tbody>
-          </table>
+          </table></div>
           <p className="statement-note">
             Consumo = contador final − contador inicial
             {statement.readingsConsistent === true && " (conferido com as leituras registradas)"}

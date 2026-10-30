@@ -72,7 +72,7 @@ describe("MeterWizard", () => {
     await user.type(screen.getByLabelText(/Identidade do dispositivo/), "identity-new");
     await user.type(screen.getByLabelText(/Versão do firmware/), "1.5");
     await user.click(screen.getByRole("button", { name: "Continuar" }));
-    expect(screen.getByText(/Informe a versão no formato 1\.2\.3/)).toBeTruthy();
+    expect(screen.getByText(/Use o formato 1\.2\.3/)).toBeTruthy();
     expect(screen.queryByRole("radio")).toBeNull();
   });
 
@@ -84,7 +84,7 @@ describe("MeterWizard", () => {
     await user.type(screen.getByLabelText(/Carteira do cliente/), CUSTOMER);
     await user.click(screen.getByRole("button", { name: "Continuar" }));
 
-    expect(screen.getByText("Aprovações que serão solicitadas à carteira")).toBeTruthy();
+    expect(screen.getByText("Operações que o portal vai registrar")).toBeTruthy();
     expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(expect.arrayContaining([
       "Registrar medidor", "Associar cliente"
     ]));
@@ -214,7 +214,7 @@ describe("status operacional nas telas", () => {
     await user.clear(field);
     await user.type(field, "1.5");
     await user.click(submit);
-    expect(screen.getByText(/Informe a versão no formato 1\.2\.3/)).toBeTruthy();
+    expect(screen.getByText(/Use o formato 1\.2\.3/)).toBeTruthy();
     expect(onSetFirmwareVersion).not.toHaveBeenCalled();
     await user.clear(field);
     await user.type(field, "1.5.0");
@@ -326,26 +326,26 @@ describe("BatchBilling", () => {
     actions.refresh = vi.fn(async () => snapshot);
     render(<BatchBilling actions={actions} disabled={false} onClose={() => undefined} open snapshot={snapshot} />);
 
-    expect(screen.getByText("0 selecionado(s) de 2 elegível(is)")).toBeTruthy();
+    expect(screen.getByText("0 selecionados de 2 elegíveis")).toBeTruthy();
     expect((screen.getByRole("checkbox", { name: "Selecionar medidor 3" }) as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByRole("checkbox", { name: "Selecionar medidor 4" }) as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByText("Sem cliente associado")).toBeTruthy();
 
     await user.click(screen.getByRole("checkbox", { name: "Selecionar todos os itens elegíveis filtrados" }));
-    expect(screen.getByText("2 selecionado(s) de 2 elegível(is)")).toBeTruthy();
+    expect(screen.getByText("2 selecionados de 2 elegíveis")).toBeTruthy();
     await user.click(screen.getByRole("checkbox", { name: "Selecionar medidor 1" }));
-    expect(screen.getByText("1 selecionado(s) de 2 elegível(is)")).toBeTruthy();
+    expect(screen.getByText("1 selecionado de 2 elegíveis")).toBeTruthy();
     await user.click(screen.getByRole("checkbox", { name: "Selecionar medidor 1" }));
 
     await user.click(screen.getByRole("button", { name: /Revisar 2/ }));
     expect(screen.getByText("Total estimado")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Confirmar e gerar 2 cobrança(s)" }));
+    await user.click(screen.getByRole("button", { name: "Confirmar e gerar 2 cobranças" }));
 
     await screen.findByText("Criada #11");
     await screen.findByText("Falha recuperável");
     expect(calls.map((call) => call.args[0])).toEqual([1n, 2n]);
 
-    await user.click(screen.getByRole("button", { name: "Repetir 1 recuperável(is)" }));
+    await user.click(screen.getByRole("button", { name: "Repetir 1 falha recuperável" }));
     await screen.findByText("Criada #12");
     expect(calls.map((call) => call.args[0])).toEqual([1n, 2n, 2n]);
     await waitFor(() => expect(screen.queryByRole("button", { name: /Repetir/ })).toBeNull());
@@ -383,7 +383,7 @@ describe("BatchBilling e Dashboard com equivalente em R$", () => {
     const block = screen.getByRole("region", { name: "Equivalente aproximado do lote em reais" });
     expect(within(block).getByText(/cotação de referência disponível no momento desta visualização/)).toBeTruthy();
     expect(within(block).getByText(/Cotação de referência: R\$ 12\.000,00 \/ ETH/)).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Confirmar e gerar 2 cobrança(s)" }));
+    await user.click(screen.getByRole("button", { name: "Confirmar e gerar 2 cobranças" }));
     await waitFor(() => expect(calls).toHaveLength(2));
     // createBill não recebe valor: o contrato calcula amountWei; a cotação não entra na transação.
     expect(calls.every((call) => call.functionName === "createBill" && call.args.length === 4)).toBe(true);
@@ -393,7 +393,7 @@ describe("BatchBilling e Dashboard com equivalente em R$", () => {
     const { user, calls } = await reviewAll(vi.fn(async () => { throw new QuoteError("http", "503"); }));
     expect(within(screen.getByText("Total estimado").closest("tr")!).getByText("0.03 ETH")).toBeTruthy();
     expect(screen.getByText(/Equivalente em reais indisponível/)).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Confirmar e gerar 2 cobrança(s)" }));
+    await user.click(screen.getByRole("button", { name: "Confirmar e gerar 2 cobranças" }));
     await waitFor(() => expect(calls).toHaveLength(2));
   });
 
@@ -417,7 +417,7 @@ describe("Dashboard com cobrança cancelada", () => {
     const metric = (label: string) => screen.getByText(label).closest(".ui-metric")!.textContent ?? "";
     expect(metric("Cobranças em aberto")).toMatch(/^Cobranças em aberto1/);
     expect(metric("Cobranças em aberto")).not.toContain("vencida");
-    expect(metric("Recebido")).toContain("1 cobrança(s) paga(s)");
+    expect(metric("Recebido")).toContain("1 cobrança paga");
   });
 });
 
@@ -497,12 +497,12 @@ describe("Mês de referência na geração de cobranças", () => {
     const table = screen.getByRole("table");
     expect(within(table).getByText("10/2026")).toBeTruthy();
     expect(within(table).getByText("Sem leitura no mês")).toBeTruthy(); // medidor 2 não tem leitura em outubro
-    expect(screen.getByText("0 selecionado(s) de 1 elegível(is)")).toBeTruthy();
+    expect(screen.getByText("0 selecionados de 1 elegível")).toBeTruthy();
 
     await user.selectOptions(monthSelect, "2026-09");
     expect(within(screen.getByRole("table")).getByText("09/2026")).toBeTruthy();
     expect(within(screen.getByRole("table")).getByText("Sem leitura nova")).toBeTruthy(); // medidor 1 já faturado até setembro
-    expect(screen.getByText("0 selecionado(s) de 1 elegível(is)")).toBeTruthy();
+    expect(screen.getByText("0 selecionados de 1 elegível")).toBeTruthy();
     expect(screen.getByText(/última leitura do mês de\s+referência \(09\/2026\)/)).toBeTruthy();
   });
 

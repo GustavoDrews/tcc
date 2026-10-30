@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Wallet } from "lucide-react";
-import { Badge, Button, CopyButton, DataTable, EmptyState, Field, KeyValueList, Notice, PageHeader, Section, formatAddress, type Column } from "@tcc/ui";
+import { Badge, Button, CopyButton, DataTable, EmptyState, Field, KeyValueList, Notice, PageHeader, Section, formatAddress, type Column, Skeleton } from "@tcc/ui";
 import { formatDateTime } from "../auth/format";
 import { useSession } from "../auth/session";
 import { useApiData } from "../auth/useApiData";
@@ -97,7 +97,7 @@ export function Wallets({ disabled, onGovernance }: WalletsProps) {
     { key: "label", header: "Rótulo", render: (wallet) => <strong>{wallet.label}</strong>, sortValue: (wallet) => wallet.label },
     { key: "address", header: "Endereço", render: (wallet) => <><code title={wallet.address}>{formatAddress(wallet.address)}</code> <CopyButton label="Copiar endereço" value={wallet.address} /></> },
     { key: "role", header: "Papel", render: (wallet) => wallet.isRelayer ? <Badge tone="brand">Conta operacional da API</Badge> : <span className="ui-muted">Outra carteira</span> },
-    { key: "authorized", header: "No contrato", render: (wallet) => <Badge tone={wallet.authorized ? "success" : "neutral"}>{wallet.authorized ? "Autorizada" : "Não autorizada"}</Badge>, sortValue: (wallet) => (wallet.authorized ? 1 : 0) },
+    { key: "authorized", header: "No registro", render: (wallet) => <Badge tone={wallet.authorized ? "success" : "neutral"}>{wallet.authorized ? "Autorizada" : "Não autorizada"}</Badge>, sortValue: (wallet) => (wallet.authorized ? 1 : 0) },
     { key: "since", header: "Cadastrada em", priority: "low", render: (wallet) => formatDateTime(wallet.createdAt), sortValue: (wallet) => wallet.createdAt },
     { key: "actions", header: "", render: (wallet) => (
       <Button
@@ -115,28 +115,28 @@ export function Wallets({ disabled, onGovernance }: WalletsProps) {
   return (
     <>
       <PageHeader
-        description="Quem pode operar o contrato além do owner. A autorização vale no contrato e só a carteira do owner a assina, no navegador: o portal nunca guarda essa chave."
+        description="Quem pode operar o registro além do titular. A autorização vale no registro e só a carteira do titular a assina, no navegador: o portal nunca guarda essa chave."
         title="Carteiras"
       />
       {error && <Notice tone="danger">{error}</Notice>}
       {message && <Notice tone="success">{message}</Notice>}
 
-      <Section description="A API opera o contrato com uma conta própria (relayer), separada do owner." title="Conta operacional da API">
+      <Section description="A API opera o registro com uma conta própria, separada da conta do titular." title="Conta operacional da API">
         {status.error && <Notice tone="danger">{status.error}</Notice>}
         {status.data && (
           <>
             <KeyValueList
               items={[
                 { label: "Conta operacional", value: relayer?.address ?? "Não configurada", mono: Boolean(relayer?.address) },
-                { label: "Autorizada no contrato", value: relayer?.authorized ? "Sim" : "Não" },
-                { label: "Owner do contrato", value: status.data.owner, mono: true },
-                { label: "Contrato pausado", value: status.data.paused ? "Sim" : "Não" }
+                { label: "Autorizada no registro", value: relayer?.authorized ? "Sim" : "Não" },
+                { label: "Titular do registro", value: status.data.owner, mono: true },
+                { label: "Registro pausado", value: status.data.paused ? "Sim" : "Não" }
               ]}
             />
             {!relayer?.address && <Notice tone="danger">A API não tem conta operacional configurada: nenhuma operação do dia a dia será executada.</Notice>}
             {relayer?.address && !relayer.authorized && (
               <Notice tone="warning" title="A conta operacional não está autorizada">
-                As operações pedidas ao portal vão falhar com “não autorizada” até que o owner autorize o endereço acima. Cadastre-o abaixo e use “Autorizar”.
+                As operações pedidas ao portal vão falhar com “não autorizada” até que o titular autorize o endereço acima. Cadastre-o abaixo e use “Autorizar”.
               </Notice>
             )}
           </>
@@ -147,7 +147,7 @@ export function Wallets({ disabled, onGovernance }: WalletsProps) {
         <DataTable
           caption="Carteiras de operador"
           columns={columns}
-          empty={<EmptyState icon={<Wallet size={20} />} title={wallets.loading ? "Carregando carteiras…" : "Nenhuma carteira cadastrada"} />}
+          empty={wallets.loading ? <Skeleton label="Carregando carteiras…" lines={3} /> : <EmptyState icon={<Wallet size={20} />} title="Nenhuma carteira cadastrada" />}
           initialSort={{ key: "label", direction: "asc" }}
           rowKey={(wallet) => wallet.id}
           rows={rows}
@@ -171,10 +171,10 @@ export function Wallets({ disabled, onGovernance }: WalletsProps) {
           {confirming.action === "revokeOperator"
             ? (confirming.wallet.isRelayer
               ? "Esta é a conta operacional da API: sem ela autorizada, nenhuma operação do portal será executada até nova autorização."
-              : "A carteira deixa de poder operar o contrato na próxima transação.")
+              : "A carteira deixa de poder operar o registro na próxima transação.")
             : (confirming.wallet.isRelayer
-              ? "A transação será assinada pela carteira do owner, que o navegador vai pedir para conectar."
-              : "Esta carteira poderá operar o contrato direto, fora das permissões do portal e sem a trilha de auditoria. Autorize apenas a conta operacional da API (e uma reserva para rotação).")}
+              ? "A transação será assinada pela carteira do titular, que o navegador vai pedir para conectar."
+              : "Esta carteira poderá operar o registro direto, fora das permissões do portal e sem a trilha de auditoria. Autorize apenas a conta operacional da API (e uma reserva para rotação).")}
         </Notice>
       )}
 
@@ -191,8 +191,8 @@ export function Wallets({ disabled, onGovernance }: WalletsProps) {
       </Section>
 
       <Section
-        description="Se uma assinatura do owner foi minerada mas não ficou registrada aqui (por exemplo, a página foi fechada), informe o código da transação."
-        title="Registrar transação do owner"
+        description="Se uma assinatura do titular foi confirmada na rede mas não ficou registrada aqui (por exemplo, a página foi fechada), informe o código da transação."
+        title="Registrar transação do titular"
       >
         <form className="inline-form" onSubmit={(event) => void recordHash(event)}>
           <Field id="governance-hash" label="Código da transação" required>

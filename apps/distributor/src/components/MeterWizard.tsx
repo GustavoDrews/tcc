@@ -41,7 +41,7 @@ const stepTitles: Record<WizardStep, string> = {
 
 const phaseLabels: Record<string, string> = {
   preparing: "Validando…",
-  "awaiting-wallet": "Aguardando aprovação na carteira…",
+  "awaiting-wallet": "Aguardando aprovação…",
   submitted: "Enviada, aguardando confirmação…",
   confirming: "Aguardando confirmação…"
 };
@@ -171,7 +171,7 @@ export function MeterWizard({ open, snapshot, actions, disabled, onClose }: Mete
 
   return (
     <Dialog
-      description="O cadastro é registrado com a carteira administradora."
+      description="O portal registra o medidor e, se você informar, associa o cliente."
       dismissible={!running}
       footer={footer}
       onClose={onClose}
@@ -182,7 +182,7 @@ export function MeterWizard({ open, snapshot, actions, disabled, onClose }: Mete
       <Stepper current={progress ? steps.length - 1 : current} steps={steps.map((key) => stepTitles[key])} />
 
       {disabled && !running && !complete && (
-        <Notice tone="warning">Conecte a carteira administradora e aguarde as operações em andamento para enviar.</Notice>
+        <Notice tone="warning">Aguarde o fim das operações em andamento e o carregamento dos dados para enviar.</Notice>
       )}
 
       {!progress && step === "identification" && (
@@ -193,7 +193,7 @@ export function MeterWizard({ open, snapshot, actions, disabled, onClose }: Mete
           <Field error={errors.deviceIdentity} hint="Identificador do dispositivo (até 32 caracteres)." id="wizard-identity" label="Identidade do dispositivo" required>
             <input autoComplete="off" onChange={(event) => update("deviceIdentity", event.target.value)} value={draft.deviceIdentity} />
           </Field>
-          <Field error={errors.firmwareVersion} hint="Versão do firmware gravado no dispositivo, no formato 1.2.3. É só informativa: o contrato não a usa para aceitar leituras." id="wizard-firmware" label="Versão do firmware" required>
+          <Field error={errors.firmwareVersion} hint="Versão do firmware gravado no dispositivo, no formato 1.2.3. É só informativa: o registro não a usa para aceitar leituras." id="wizard-firmware" label="Versão do firmware" required>
             <input autoComplete="off" onChange={(event) => update("firmwareVersion", event.target.value)} placeholder="1.5.0" value={draft.firmwareVersion} />
           </Field>
         </div>
@@ -223,13 +223,13 @@ export function MeterWizard({ open, snapshot, actions, disabled, onClose }: Mete
               title={stepTitles.customer}
             />
           </div>
-          <h3 className="subheading">Aprovações que serão solicitadas à carteira</h3>
+          <h3 className="subheading">Operações que o portal vai registrar</h3>
           <ol className="tx-plan">
             <li>{stepLabels.register}</li>
             {draft.customer.trim() && <li>{stepLabels.customer}</li>}
           </ol>
           <Notice tone="info">
-            Cada etapa é aprovada separadamente. Se a associação do cliente falhar, o medidor continua registrado e o
+            Cada etapa é registrada separadamente. Se a associação do cliente falhar, o medidor continua registrado e o
             cliente pode ser associado depois, pelos detalhes do medidor.
           </Notice>
         </div>

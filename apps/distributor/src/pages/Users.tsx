@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Plus, Users as UsersIcon } from "lucide-react";
-import { Badge, Button, CopyButton, DataTable, Dialog, EmptyState, Field, KeyValueList, Notice, PageHeader, Section, type Column } from "@tcc/ui";
+import { Badge, Button, CopyButton, DataTable, Dialog, EmptyState, Field, KeyValueList, Notice, PageHeader, Section, type Column, Skeleton } from "@tcc/ui";
 import { formatDateTime } from "../auth/format";
 import { roleLabels, type Role } from "../auth/permissions";
 import { useSession } from "../auth/session";
@@ -79,7 +79,7 @@ export function Users() {
         <DataTable
           caption="Usuários do portal"
           columns={columns}
-          empty={<EmptyState icon={<UsersIcon size={20} />} title={loading ? "Carregando usuários…" : "Nenhum usuário"} />}
+          empty={loading ? <Skeleton label="Carregando usuários…" lines={4} /> : <EmptyState icon={<UsersIcon size={20} />} title="Nenhum usuário" />}
           initialSort={{ key: "name", direction: "asc" }}
           onRowClick={(user) => setDetailId(user.id)}
           rowKey={(user) => user.id}

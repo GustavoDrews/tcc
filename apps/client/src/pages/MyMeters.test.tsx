@@ -41,7 +41,7 @@ describe("Medidor (cliente)", () => {
   it("conta transferências pendentes e formata o prazo", () => {
     const transfer = view(4n, { customerChange: { customer: NEW_WALLET, proposedAt: NOW - 60n, effectiveAt: NOW + 2n * 86_400n } });
     expect(pendingTransferCount([transfer, view(1n)])).toBe(1);
-    expect(timeUntil(NOW + 3n * 86_400n + 7_200n, NOW)).toBe("3 dia(s) e 2 h");
+    expect(timeUntil(NOW + 3n * 86_400n + 7_200n, NOW)).toBe("3 dias e 2 h");
     expect(timeUntil(NOW + 90n * 60n, NOW)).toBe("1 h e 30 min");
     expect(timeUntil(NOW, NOW)).toBe("prazo encerrado");
   });
@@ -51,11 +51,11 @@ describe("Medidor (cliente)", () => {
     const accepted = renderPage([view(4n, { customerChange: { customer: NEW_WALLET, proposedAt: NOW - 60n, effectiveAt: NOW + 2n * 86_400n } })]);
     const card = screen.getByText("Transferência do medidor para outra carteira").closest(".update-card") as HTMLElement;
     expect(within(card).getByText(NEW_WALLET)).toBeTruthy();
-    expect(within(card).getByText(/faltam 2 dia\(s\)/)).toBeTruthy();
+    expect(within(card).getByText(/faltam 2 dias/)).toBeTruthy();
     expect(within(card).queryByRole("button", { name: "Recusar" })).toBeNull();
     await user.click(within(card).getByRole("button", { name: "Aceitar transferência agora" }));
     expect(accepted).toEqual([]);
-    await user.click(within(card).getByRole("button", { name: "Confirmar aprovação" }));
+    await user.click(within(card).getByRole("button", { name: "Confirmar transferência" }));
     expect(accepted).toEqual([[4n, NEW_WALLET]]);
   });
 });

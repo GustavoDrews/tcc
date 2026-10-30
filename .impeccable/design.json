@@ -1,0 +1,162 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-29T00:00:00Z",
+  "title": "Design System: Lumen",
+  "extensions": {
+    "colorMeta": {
+      "emerald": { "role": "primary", "displayName": "Esmeralda", "canonical": "#1d7a52", "dark": "#43c286", "tonalRamp": ["#163629", "#215e44", "#2a8960", "#2fb67c", "#57d19c", "#94dbbd", "#cceadd", "#eef7f3"] },
+      "forest-deep": { "role": "primary", "displayName": "Floresta Profunda", "canonical": "#154c38", "dark": "#a8e0c1", "tonalRamp": ["#17352a", "#245c47", "#2d8565", "#35b184", "#5ccca3", "#97d8c0", "#cee9df", "#eef7f3"] },
+      "forest-field": { "role": "primary", "displayName": "Campo Floresta", "canonical": "#0f3a2b", "dark": "#12301f", "tonalRamp": ["#0b2a1f", "#0f3a2b", "#154c38", "#1b5e45", "#1d7a52", "#23925f", "#9fd3b4", "#ddf0e5"] },
+      "muted": { "role": "neutral", "displayName": "Neutro Apagado", "canonical": "#5e6b63", "dark": "#9aa9a0", "tonalRamp": ["#252826", "#3d433f", "#545e58", "#6c7a71", "#8d9a92", "#b4bbb7", "#dadddb", "#f2f3f2"] },
+      "control-border": { "role": "neutral", "displayName": "Borda de Controle", "canonical": "#78867e", "dark": "#66766d", "tonalRamp": ["#252826", "#3d433f", "#545e58", "#78867e", "#8d9a92", "#b4bbb7", "#dadddb", "#f2f3f2"] },
+      "canvas": { "role": "neutral", "displayName": "Fundo", "canonical": "#f4f6f4", "dark": "#0d1310", "tonalRamp": ["#15201a", "#36433b", "#5e6b63", "#78867e", "#c4ccc6", "#dce2dd", "#eaeeea", "#f4f6f4"] },
+      "surface": { "role": "neutral", "displayName": "Superfície", "canonical": "#ffffff", "dark": "#141b17", "tonalRamp": ["#15201a", "#36433b", "#5e6b63", "#c4ccc6", "#dce2dd", "#eaeeea", "#fafbfa", "#ffffff"] },
+      "success": { "role": "semantic", "displayName": "Sucesso", "canonical": "#18693f", "dark": "#6fd59f", "tonalRamp": ["#163726", "#215f3f", "#298a57", "#2eb870", "#55d292", "#94dcb6", "#cceadb", "#edf7f2"] },
+      "warning": { "role": "semantic", "displayName": "Aviso", "canonical": "#8a5300", "dark": "#f0bf5f", "tonalRamp": ["#402c0c", "#714a0e", "#a6690c", "#e08905", "#f7a831", "#f1c37e", "#f3e0c3", "#faf4eb"] },
+      "danger": { "role": "semantic", "displayName": "Perigo", "canonical": "#a8251b", "dark": "#ff9a8f", "tonalRamp": ["#391613", "#63211c", "#912921", "#c22f24", "#dc564c", "#e1948e", "#edccca", "#f8eeed"] },
+      "info": { "role": "semantic", "displayName": "Informação", "canonical": "#1f5a85", "dark": "#8cc4ef", "tonalRamp": ["#162937", "#21455e", "#296189", "#2f7db7", "#569ed2", "#94bddb", "#ccdeea", "#eef3f7"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Número que responde à pergunta da tela (métrica hero, valor da próxima cobrança)." },
+      "headline": { "displayName": "Headline", "purpose": "Título da página (h1)." },
+      "title": { "displayName": "Title", "purpose": "Título de seção e de diálogo (h2)." },
+      "body": { "displayName": "Body", "purpose": "Texto corrido e células de tabela." },
+      "label": { "displayName": "Label", "purpose": "Rótulo de campo e de métrica, botão pequeno." },
+      "caption": { "displayName": "Caption", "purpose": "Cabeçalho de tabela, badge, equivalente em R$. Mínimo da interface." }
+    },
+    "shadows": [
+      { "name": "overlay", "value": "0 24px 64px rgb(11 42 31 / 22%), 0 2px 8px rgb(11 42 31 / 10%)", "purpose": "Diálogo, gaveta do menu e dock de transação. No tema escuro: 0 24px 64px rgb(0 0 0 / 55%), 0 2px 8px rgb(0 0 0 / 40%)." },
+      { "name": "backdrop", "value": "rgb(11 42 31 / 42%)", "purpose": "Fundo escurecido atrás de diálogo e gaveta. No tema escuro: rgb(0 0 0 / 62%)." }
+    ],
+    "motion": [
+      { "name": "ease-out", "value": "cubic-bezier(0.23, 1, 0.32, 1)", "purpose": "Entradas e feedback de interação (diálogo, aviso, botão)." },
+      { "name": "ease-in-out", "value": "cubic-bezier(0.77, 0, 0.175, 1)", "purpose": "Movimento de elemento já na tela." },
+      { "name": "ease-drawer", "value": "cubic-bezier(0.32, 0.72, 0, 1)", "purpose": "Gaveta do menu e folha de diálogo no celular." },
+      { "name": "dur-press", "value": "120ms", "purpose": "Pressionar botão e mudar cor no hover." },
+      { "name": "dur-fast", "value": "160ms", "purpose": "Troca de rota (fade do main)." },
+      { "name": "dur-base", "value": "200ms", "purpose": "Aparecer aviso e fundo do diálogo." },
+      { "name": "dur-overlay", "value": "240ms", "purpose": "Diálogo, gaveta e entrada dos gráficos." }
+    ],
+    "breakpoints": [
+      { "name": "entry", "value": "860px" },
+      { "name": "phone", "value": "720px" },
+      { "name": "tablet", "value": "1024px" },
+      { "name": "client-tabs-compact", "value": "1180px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ação principal da tela; uma por contexto.",
+      "html": "<button class=\"ds-btn-primary\">Gerar cobrança</button>",
+      "css": ".ds-btn-primary { align-items: center; background: var(--accent, #1d7a52); border: 1px solid transparent; border-radius: var(--radius, 8px); color: var(--on-accent, #fff); cursor: pointer; display: inline-flex; font: 600 15px/1 var(--font-ui, Nunito, sans-serif); justify-content: center; min-height: 38px; padding: 0 14px; transition: background-color .12s ease, transform .12s cubic-bezier(.23,1,.32,1); } .ds-btn-primary:hover { background: var(--accent-strong, #154c38); } .ds-btn-primary:active { transform: scale(.97); } .ds-btn-primary:focus-visible { outline: 2px solid var(--focus, #2f9e6b); outline-offset: 2px; } .ds-btn-primary:disabled { background: var(--disabled-bg, #eaeeea); color: var(--disabled-fg, #5e6b63); cursor: not-allowed; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Ação alternativa, com borda de controle visível.",
+      "html": "<button class=\"ds-btn-secondary\">Segunda via</button>",
+      "css": ".ds-btn-secondary { align-items: center; background: var(--surface, #fff); border: 1px solid var(--control-border, #78867e); border-radius: var(--radius, 8px); color: var(--ink, #15201a); cursor: pointer; display: inline-flex; font: 600 15px/1 var(--font-ui, Nunito, sans-serif); justify-content: center; min-height: 38px; padding: 0 14px; transition: border-color .12s ease, transform .12s cubic-bezier(.23,1,.32,1); } .ds-btn-secondary:hover { border-color: var(--gray-500, #5e6b63); } .ds-btn-secondary:active { transform: scale(.97); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--focus, #2f9e6b); outline-offset: 2px; }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Confirmação destrutiva (cancelar cobrança, desativar medidor).",
+      "html": "<button class=\"ds-btn-danger\">Confirmar cancelamento</button>",
+      "css": ".ds-btn-danger { align-items: center; background: var(--surface, #fff); border: 1px solid var(--danger-border, #c4574d); border-radius: var(--radius, 8px); color: var(--danger-fg, #a8251b); cursor: pointer; display: inline-flex; font: 600 15px/1 var(--font-ui, Nunito, sans-serif); justify-content: center; min-height: 38px; padding: 0 14px; transition: background-color .12s ease; } .ds-btn-danger:hover { background: var(--danger-bg, #fbe9e7); } .ds-btn-danger:focus-visible { outline: 2px solid var(--focus, #2f9e6b); outline-offset: 2px; }"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Rótulo acima, borda de controle, foco com borda esmeralda e anel.",
+      "html": "<div class=\"ds-field\"><label for=\"ds-f\">Carteira do cliente</label><input id=\"ds-f\" placeholder=\"0x…\" /><span class=\"ds-hint\">Associa o primeiro cliente.</span></div>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 6px; } .ds-field label { color: var(--ink-soft, #36433b); font: 600 13px var(--font-ui, Nunito, sans-serif); } .ds-field input { background: var(--surface, #fff); border: 1px solid var(--control-border, #78867e); border-radius: var(--radius, 8px); font: 15px var(--font-ui, Nunito, sans-serif); min-height: 38px; padding: 8px 11px; transition: border-color .12s ease; } .ds-field input:focus { border-color: var(--accent, #1d7a52); outline: 2px solid var(--focus-ring, rgb(35 146 95 / 22%)); outline-offset: 0; } .ds-hint { color: var(--muted, #5e6b63); font-size: 12.5px; }"
+    },
+    {
+      "name": "Badge",
+      "kind": "chip",
+      "refersTo": "badge-success",
+      "description": "Estado em pílula, com ponto e texto (não depende só de cor).",
+      "html": "<span class=\"ds-badge\">Operacional</span>",
+      "css": ".ds-badge { align-items: center; background: var(--success-bg, #e4f3ea); border-radius: 999px; color: var(--success-fg, #18693f); display: inline-flex; font: 600 12px/1 var(--font-ui, Nunito, sans-serif); gap: 5px; padding: 4px 9px; white-space: nowrap; } .ds-badge::before { background: currentColor; border-radius: 50%; content: ''; height: 6px; width: 6px; }"
+    },
+    {
+      "name": "Notice",
+      "kind": "custom",
+      "refersTo": "notice-info",
+      "description": "Aviso em linha com título e ação opcional; entra com fade e leve subida.",
+      "html": "<div class=\"ds-notice\"><strong>Rede incorreta</strong><div>Troque para a rede do sistema (#31337) no seletor de redes da carteira.</div></div>",
+      "css": ".ds-notice { background: var(--warning-bg, #fcf1d8); border-radius: var(--radius, 8px); color: var(--warning-fg, #8a5300); font: 15px/1.5 var(--font-ui, Nunito, sans-serif); padding: 11px 14px; } .ds-notice strong { color: var(--warning-fg, #8a5300); display: block; font-weight: 600; } .ds-notice div { color: var(--ink, #15201a); }"
+    },
+    {
+      "name": "Metric",
+      "kind": "custom",
+      "refersTo": "card-section",
+      "description": "Número como tipografia: rótulo pequeno, valor em Exo 2, dica em cinza. Sem ícone, sem tile.",
+      "html": "<div class=\"ds-metric\"><span class=\"ds-metric-label\">Cobranças em aberto</span><strong class=\"ds-metric-value\">3</strong><span class=\"ds-metric-hint\">0.04737 ETH</span></div>",
+      "css": ".ds-metric { display: flex; flex-direction: column; gap: 4px; } .ds-metric-label { color: var(--muted, #5e6b63); font: 600 13px var(--font-ui, Nunito, sans-serif); } .ds-metric-value { font: 600 22px/1.2 var(--font-display, 'Exo 2', sans-serif); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; } .ds-metric-hint { color: var(--muted, #5e6b63); font: 13px var(--font-ui, Nunito, sans-serif); }"
+    },
+    {
+      "name": "Navigation Item",
+      "kind": "nav",
+      "refersTo": "nav-item-current",
+      "description": "Item da barra lateral do Distributor; o atual usa fundo neutro, peso maior e ícone esmeralda.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item\" aria-current=\"page\" href=\"#\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m12 14 4-4\"/><path d=\"M3.34 19a10 10 0 1 1 17.32 0\"/></svg><span>Medidores</span></a><a class=\"ds-nav-item\" href=\"#\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m12 14 4-4\"/><path d=\"M3.34 19a10 10 0 1 1 17.32 0\"/></svg><span>Cobranças</span></a></nav>",
+      "css": ".ds-nav { display: grid; gap: 2px; width: 220px; } .ds-nav-item { align-items: center; border-radius: var(--radius, 8px); color: var(--ink-soft, #36433b); display: flex; font: 600 15px var(--font-ui, Nunito, sans-serif); gap: 12px; min-height: 40px; padding: 0 10px; text-decoration: none; transition: background-color .12s ease, color .12s ease; } .ds-nav-item svg { color: var(--muted, #5e6b63); } .ds-nav-item:hover { background: var(--gray-100, #eaeeea); color: var(--ink, #15201a); } .ds-nav-item[aria-current='page'] { background: var(--gray-100, #eaeeea); color: var(--ink, #15201a); font-weight: 750; } .ds-nav-item[aria-current='page'] svg { color: var(--accent, #1d7a52); }"
+    },
+    {
+      "name": "Data Table",
+      "kind": "custom",
+      "refersTo": "card-section",
+      "description": "Tabela em seção plana: cabeçalho de 12 px cinza, linhas de 1 px, números à direita e tabulares.",
+      "html": "<div class=\"ds-table-wrap\"><table class=\"ds-table\"><thead><tr><th>Cobrança</th><th>Referência</th><th class=\"ds-end\">Valor</th></tr></thead><tbody><tr><td><strong>#15</strong></td><td>09/2026</td><td class=\"ds-end\">0.018748 ETH</td></tr><tr><td><strong>#14</strong></td><td>10/2026</td><td class=\"ds-end\">0.015824 ETH</td></tr></tbody></table></div>",
+      "css": ".ds-table-wrap { background: var(--surface, #fff); border: 1px solid var(--line, #dce2dd); border-radius: var(--radius-lg, 12px); overflow: hidden; } .ds-table { border-collapse: collapse; font: 15px var(--font-ui, Nunito, sans-serif); font-variant-numeric: tabular-nums; width: 100%; } .ds-table th { border-bottom: 1px solid var(--line, #dce2dd); color: var(--muted, #5e6b63); font-size: 12px; font-weight: 600; padding: 9px 12px; text-align: left; } .ds-table td { border-bottom: 1px solid var(--gray-100, #eaeeea); padding: 11px 12px; } .ds-table tbody tr:last-child td { border-bottom: 0; } .ds-end { text-align: right !important; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "O Livro-razão Luminoso",
+    "overview": "Lumen é um registro de consumo que se deixa conferir. A interface tem a sobriedade de um instrumento de medição e de um documento fiscal, sem frieza: verde-floresta profundo na marca, uma única cor de ação (esmeralda), superfícies brancas e planas sobre um fundo quase neutro levemente esverdeado, e números grandes e alinhados que respondem à pergunta de cada tela. O texto é curto, direto e em português; detalhe técnico (hash, bloco, endereço) fica em \"Detalhes técnicos\", nunca no texto principal.\n\nO sistema serve dois públicos com a mesma linguagem: o cliente residencial (portal leve, navegação inferior no celular) e o funcionário da distribuidora (portal operacional denso, barra lateral). A densidade muda, o vocabulário visual não. A cor vai nos dados e nos estados, não no cromo; a hierarquia vem de tamanho, peso e espaço.\n\nO sistema recusa o ornamento: sem gradientes, sem sombras em repouso, sem ícones em círculo coloridos, sem animação que não explique uma mudança de estado. O movimento dá continuidade e respeita prefers-reduced-motion.",
+    "keyCharacteristics": [
+      "Uma família para a interface (Nunito) e uma para títulos e números de destaque (Exo 2).",
+      "Esmeralda só em ação, seleção atual e dado em destaque; o resto é neutro esverdeado.",
+      "Superfícies planas com borda de 1 px; sombra só no que flutua.",
+      "Controles com borda visível (≥ 3:1); divisórias decorativas em tom mais claro.",
+      "Estado nunca só por cor: ícone, texto, peso ou posição acompanham.",
+      "Tema claro e escuro com os mesmos papéis; contraste conferido por teste automatizado."
+    ],
+    "rules": [
+      { "name": "The One Action Color Rule", "body": "Esmeralda marca o que se pode fazer ou o que está selecionado. Não decora cabeçalhos, ícones de seção nem fundos.", "section": "colors" },
+      { "name": "The Control Border Rule", "body": "Todo controle interativo usa a Borda de Controle (≥ 3:1). A Linha (#dce2dd) é só divisória e nunca contorna um campo ou botão.", "section": "colors" },
+      { "name": "The Not By Color Alone Rule", "body": "Badge leva ponto e texto; item de menu atual leva peso maior e ícone na cor de ação; passo concluído leva ícone; violação leva texto \"Violação\".", "section": "colors" },
+      { "name": "The Tabular Truth Rule", "body": "Todo número de tabela, métrica e gráfico usa font-variant-numeric: tabular-nums; a unidade vem menor e em cinza (Quantity: \"184,000 kWh\").", "section": "typography" },
+      { "name": "The Display Is For Headings Rule", "body": "Exo 2 aparece em títulos e em números de destaque; botões, rótulos, tabelas e campos são sempre Nunito. A escala é fixa em rem (sem clamp na interface de produto).", "section": "typography" },
+      { "name": "The Flat-By-Default Rule", "body": "Superfície em repouso não tem sombra. Se precisa de mais presença, ganha um degrau de tom ou uma borda, não uma sombra.", "section": "elevation" },
+      { "name": "The Float Means Overlay Rule", "body": "Só o que realmente cobre o conteúdo (diálogo, gaveta, dock de transação) usa a sombra Flutuante, e fica acima do fundo escurecido (z-index 60 para o dock, 50 para o diálogo).", "section": "elevation" }
+    ],
+    "dos": [
+      "Do usar esmeralda (#1d7a52) só para ação, seleção atual e dado em destaque.",
+      "Do dar a todo controle uma borda de 3:1 ou mais (#78867e no claro, #66766d no escuro) e conferir o par no contrast.test.ts ao criar um token.",
+      "Do manter superfícies planas: branco sobre #f4f6f4, borda de 1 px #dce2dd, sombra só em diálogo, gaveta e dock de transação.",
+      "Do mostrar números com tabular-nums, alinhados à direita, com a unidade menor e cinza.",
+      "Do animar com transform e opacity, em 120–240 ms, usando --ease-out, --ease-in-out ou --ease-drawer; ações de teclado (ordenar, paginar, navegar) não animam.",
+      "Do gatear o hover com (hover: hover) and (pointer: fine) e respeitar prefers-reduced-motion (mantém opacidade e cor, remove deslocamento e escala).",
+      "Do usar Skeleton para carregamento e EmptyState tone=\"error\" para falha de carga: carregando, vazio e erro nunca parecem iguais.",
+      "Do escrever em pt-BR direto: botão com verbo, erro com \"o que houve + o que fazer\", detalhe técnico em \"Detalhes técnicos\"."
+    ],
+    "donts": [
+      "Don't introduzir cores novas: a marca é só Floresta, Esmeralda e Menta sobre neutros esverdeados.",
+      "Don't usar gradiente, brilho, sombra em repouso, ícone em círculo colorido ou card dentro de card.",
+      "Don't usar borda lateral colorida maior que 1 px (item de menu, aviso, cartão).",
+      "Don't usar opacidade para desabilitar: o desabilitado tem cores próprias legíveis.",
+      "Don't usar ease-in nem animação acima de 300 ms; não use transition: all.",
+      "Don't usar Exo 2 em botão, rótulo, tabela ou campo.",
+      "Don't esconder coluna de tabela para caber; no celular a linha vira cartão e a tabela larga rola dentro do quadro.",
+      "Don't transmitir estado só por cor, nem tratar interface como autorização: esconder um botão organiza a tela, a API e o contrato decidem."
+    ]
+  }
+}

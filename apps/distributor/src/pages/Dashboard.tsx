@@ -1,6 +1,7 @@
+import type { ReactNode } from "react";
 import type { Bill } from "@tcc/types/src/index";
-import { CircleCheck } from "lucide-react";
-import { Badge, BrlEquivalent, Button, EmptyState, Metric, PageHeader, Section, billState, formatValue, isBillOpen, nowSeconds } from "@tcc/ui";
+import { CircleAlert, CircleCheck } from "lucide-react";
+import { Badge, BrlEquivalent, Button, EmptyState, Metric, PageHeader, Section, Skeleton, billState, formatValue, isBillOpen, nowSeconds, plural } from "@tcc/ui";
 import type { MeterView, RegistrySnapshot } from "../blockchain/registry";
 import { issueExplanations, meterStatus, statusSummary } from "../meters/meterStatus";
 
@@ -24,6 +25,12 @@ export function Dashboard({ meters, bills, snapshot, loading, onNavigate }: Dash
   const paid = bills.filter((bill) => bill.paid);
   const paidWei = paid.reduce((total, bill) => total + bill.amountWei, 0n);
 
+  // Enquanto carrega, o valor vira uma barra; sem dados e sem carga em andamento (falha), vira "—".
+  const dash = <span aria-hidden>—</span>;
+  const wait = <span aria-hidden className="ui-skeleton-line ui-skeleton-inline" />;
+  const show = (value: ReactNode) => (loading ? wait : snapshot ? value : dash);
+  const failed = !loading && !snapshot;
+
   return (
     <>
       <PageHeader title="Visão geral" description="Medidores que precisam de ação, cobranças em aberto e tarifa vigente." />
@@ -32,8 +39,14 @@ export function Dashboard({ meters, bills, snapshot, loading, onNavigate }: Dash
         description="Medidores que não aceitam leituras hoje ou que registraram violação."
         title="Requer atenção"
       >
-        {attention.length === 0 ? (
-          <EmptyState icon={<CircleCheck size={20} />} title={loading ? "Carregando medidores…" : meters.length ? "Todos os medidores estão operacionais" : "Nenhum medidor registrado"} />
+        {loading && !snapshot ? (
+          <Skeleton label="Carregando medidores…" lines={3} />
+        ) : failed ? (
+          <EmptyState icon={<CircleAlert size={20} />} title="Não foi possível carregar os medidores" tone="error">Tente novamente pelo aviso no topo da página ou atualize os dados.</EmptyState>
+        ) : attention.length === 0 ? (
+          <EmptyState icon={<CircleCheck size={20} />} title={meters.length ? "Todos os medidores estão operacionais" : "Nenhum medidor registrado"}>
+            {meters.length ? "Nenhum medidor inativo, aguardando ativação ou com violação." : "Cadastre o primeiro medidor na tela Medidores."}
+          </EmptyState>
         ) : (
           <ul className="attention-list">
             {attention.map(({ view, status }) => {
@@ -42,7 +55,7 @@ export function Dashboard({ meters, bills, snapshot, loading, onNavigate }: Dash
                 <li key={view.meter.id.toString()}>
                   <strong>Medidor #{view.meter.id.toString()}</strong>
                   <Badge tone={summary.tone}>{summary.label}</Badge>
-                  <span className="ui-muted">{status.issues.map((issue) => issueExplanations[issue]).join(" ") || "Violação registrada; o alerta é permanente."}</span>
+                  <span className="ui-muted">{status.issues.map((issue) => issueExplanations[issue]).join(" ") || "Violação registrada. O alerta permanece até a regularização."}</span>
                 </li>
               );
             })}
@@ -51,11 +64,11 @@ export function Dashboard({ meters, bills, snapshot, loading, onNavigate }: Dash
       </Section>
 
       <div className="metric-strip">
-        <Metric label="Medidores operacionais" value={loading ? "…" : `${operational} de ${meters.length}`} hint="Ativo e com o dispositivo ativado" />
-        <Metric label="Requerem atenção" tone={attention.length ? "warning" : undefined} value={loading ? "…" : attention.length} hint="Inativo, aguardando ativação ou com violação" />
-        <Metric label="Cobranças em aberto" value={loading ? "…" : pending.length} hint={<>{formatValue(pendingWei)}{overdue.length ? ` · ${overdue.length} vencida(s)` : ""}{!loading && <BrlEquivalent amountWei={pendingWei} />}</>} tone={overdue.length ? "danger" : undefined} />
-        <Metric label="Recebido" value={loading ? "…" : formatValue(paidWei)} hint={<>{paid.length} cobrança(s) paga(s){!loading && <BrlEquivalent amountWei={paidWei} />}</>} />
-        <Metric label="Tarifa vigente" value={snapshot ? snapshot.tariffWeiPerWh.toLocaleString("pt-BR") : "…"} hint="wei por Wh · aplicada a novas cobranças" />
+        <Metric label="Medidores operacionais" value={show(`${operational} de ${meters.length}`)} hint="Ativos e prontos para enviar leituras" />
+        <Metric label="Requerem atenção" tone={attention.length ? "warning" : undefined} value={show(attention.length)} hint="Inativo, aguardando ativação ou com violação" />
+        <Metric label="Cobranças em aberto" value={show(pending.length)} hint={<>{formatValue(pendingWei)}{overdue.length ? ` · ${plural(overdue.length, "vencida", "vencidas")}` : ""}{!loading && <BrlEquivalent amountWei={pendingWei} />}</>} tone={overdue.length ? "danger" : undefined} />
+        <Metric label="Recebido" value={show(formatValue(paidWei))} hint={<>{plural(paid.length, "cobrança paga", "cobranças pagas")}{!loading && <BrlEquivalent amountWei={paidWei} />}</>} />
+        <Metric label="Tarifa vigente" value={show(snapshot ? snapshot.tariffWeiPerWh.toLocaleString("pt-BR") : "")} hint="wei por Wh, vale para as próximas cobranças" />
       </div>
     </>
   );

@@ -15,6 +15,9 @@ export function readStoredTheme(storage: Pick<Storage, "getItem"> | undefined = 
 
 export function applyTheme(theme: Theme, root: HTMLElement = document.documentElement): void {
   root.dataset.theme = theme;
+  // A barra do navegador no celular acompanha o fundo do tema ativo.
+  const background = getComputedStyle(root).getPropertyValue("--bg").trim();
+  if (background) root.ownerDocument.querySelector('meta[name="theme-color"]')?.setAttribute("content", background);
 }
 
 export function storeTheme(theme: Theme, storage: Pick<Storage, "setItem"> | undefined = safeStorage()): void {

@@ -101,7 +101,7 @@ describe("Distribuidora: equivalente em R$ sobre cobranças reais no Anvil, com 
     expect(within(screen.getByText("Total estimado").closest("tr")!).getByText("0.02 ETH")).toBeTruthy();
 
     const nextBillId = await read("nextBillId") as bigint;
-    await user.click(screen.getByRole("button", { name: "Confirmar e gerar 1 cobrança(s)" }));
+    await user.click(screen.getByRole("button", { name: "Confirmar e gerar 1 cobrança" }));
     await screen.findByText(`Criada #${nextBillId}`, undefined, { timeout: 15_000 });
     // O valor vem do contrato (consumo × tarifa), nunca da cotação.
     expect((await read("getBill", [nextBillId]) as Bill).amountWei).toBe(200n * TARIFF);
