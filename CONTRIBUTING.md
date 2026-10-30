@@ -74,7 +74,7 @@ Padrões e procedimentos para alterar este repositório sem quebrar as integraç
 - Modos são gates deliberados: `SENSOR_TEST` nunca assina/envia; `REAL` só envia com `calibrationValid = true`. Mantenha valores ADC brutos separados dos campos calibrados.
 - Não renomeie namespaces/chaves NVS (`identity`, `tlsidentity`, `energy`): dispositivos gravados perderiam chaves e contadores. O namespace `ota` de dispositivos antigos fica órfão e sem efeito.
 - Não há OTA: o firmware é gravado por USB e a versão (`FIRMWARE_VERSION`) é só informativa. Versão no contrato = `major*10000 + minor*100 + patch` (o dApp Distributor converte o texto `1.2.3`).
-- Não altere `platformio.ini`, partições, `sdkconfig.defaults` ou o env `esp32dev_secureboot` sem validação em bancada; o bootloader do Secure Boot grava eFuses (irreversível).
+- Não altere `platformio.ini`, partições, ou o env `esp32dev` sem validação em bancada.
 
 ### Infraestrutura
 

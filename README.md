@@ -1,6 +1,6 @@
 # TCC — Medição de energia com ESP32, Oracle e blockchain
 
-**Versão de referência:** `v0.24.0` (interface atual do contrato; ver [`docs/contrato-inteligente.md`](docs/contrato-inteligente.md)). A `v0.24.0` **remove a atualização remota de firmware (OTA)**, por orientação do orientador (2026-10-28): o firmware vem gravado e certificado, a versão é só um campo informativo do cadastro do medidor, e o intervalo de envio é fixo no firmware (24 h). Isso **altera a interface pública do `EnergyRegistry`** em relação à `v0.23.0` (`registerMeter` recebe a versão; saem o catálogo de firmware, as propostas de firmware/intervalo e o relato de código em execução); ver [§17](#17-implantação-vps-cloudflare-e-cicd) sobre a migração da VPS.
+**Versão de referência:** `v0.25.0` (a interface do contrato é a da `v0.24.0`; ver [`docs/contrato-inteligente.md`](docs/contrato-inteligente.md)). A `v0.24.0` **remove a atualização remota de firmware (OTA)**, por orientação do orientador (2026-10-28): o firmware vem gravado e certificado, a versão é só um campo informativo do cadastro do medidor, e o intervalo de envio é fixo no firmware (24 h). Isso **altera a interface pública do `EnergyRegistry`** em relação à `v0.23.0` (`registerMeter` recebe a versão; saem o catálogo de firmware, as propostas de firmware/intervalo e o relato de código em execução); ver [§17](#17-implantação-vps-cloudflare-e-cicd) sobre a migração da VPS.
 
 **Tipo de projeto:** protótipo acadêmico (TCC) com ambiente local em Anvil e implantação demonstrativa em VPS. Não é um sistema pronto para produção (ver [§18](#18-limitações-conhecidas) e [§19](#19-considerações-de-segurança)).
 
@@ -45,13 +45,13 @@ Medição de energia é um dado físico. Nada na blockchain, por si só, prova q
 
 **Objetivo geral.** Desenvolver um protótipo de monitoramento de consumo de energia elétrica residencial com ESP32, sensores de tensão e corrente, atualização segura de firmware, Oracle e Smart Contract, possibilitando o registro auditável das medições e da identidade do software executado no dispositivo.
 
-| # | Objetivo específico | Estado na `v0.24.0` |
+| # | Objetivo específico | Estado na `v0.25.0` |
 |---|---|---|
 | 1 | Aquisição de tensão e corrente com ESP32 (ZMPT101B, ZMCT103C) | Implementado: sensores medindo em `REAL` (medidor 4 na VPS, firmware `1.4.0`) |
 | 2 | Processamento: tensão, corrente, potência, FP e energia acumulada | Implementado (`sensor_math.cpp`, contador persistido na NVS) |
 | 3 | Calibração com instrumento de referência | Parcial: calibração de bancada (multímetro + lâmpada incandescente de 40 W; corrente −0,8 %, potência −2,9 %), não metrológica; ver `firmware/esp32/README.md` |
 | 4 | Atualização remota de firmware (OTA) | **Fora do escopo** (orientador, 2026-10-28): removido na `v0.24.0`. O firmware é gravado e certificado antes da instalação |
-| 5 | Integridade do firmware (Secure Boot, assinatura) | Parcial: Secure Boot V2 preparado, **não ativo** em eFuse |
+| 5 | Integridade do firmware (assinatura) | **Fora do escopo** (orientador): sem assinatura nem proteção de imagem |
 | 6 | Rollback e anti-rollback | **Fora do escopo**: sem troca remota de imagem, não há o que reverter |
 | 7 | Identidade por dispositivo | Implementado (Ed25519 + P-256/mTLS, enrollment com token) |
 | 8 | Smart Contract em Solidity | Implementado (`EnergyRegistry.sol`) |
@@ -63,7 +63,7 @@ Medição de energia é um dado físico. Nada na blockchain, por si só, prova q
 
 **Dentro do escopo:** medição, assinatura, Oracle, contrato, dApps Client/Distributor, leitura consolidada periódica (intervalo fixo de 24 h), tarifa/fatura/pagamento em ETH como demonstração e o **portal da distribuidora autenticado**: login e senha, três perfis (Administrador, Gerente, Funcionário), API FastAPI + PostgreSQL, papel de operador no contrato e relayer com chave própria (`docs/autenticacao-rbac.md`, `docs/carteiras-e-relayer.md`).
 
-**Fora do escopo (roadmap):** atualização remota de firmware (OTA), cadastro em duas etapas pelo cliente e configuração de Wi-Fi dos medidores pelo cliente (adiados, sem especificação; o dApp Client não foi alterado), calibração metrológica, sensor físico de tamper, ativação de Secure Boot, Flash Encryption, secure element/proteção contra extração física de chaves, blockchain pública ou consenso descentralizado (o Anvil é controlado pelo operador).
+**Fora do escopo (roadmap):** atualização remota de firmware (OTA), cadastro em duas etapas pelo cliente e configuração de Wi-Fi dos medidores pelo cliente (adiados, sem especificação; o dApp Client não foi alterado), calibração metrológica, sensor físico de tamper, secure element/proteção contra extração física de chaves, blockchain pública ou consenso descentralizado (o Anvil é controlado pelo operador).
 
 ## 4. Arquitetura
 
@@ -149,7 +149,7 @@ Protocolo completo: [`docs/protocol/esp32-oracle.md`](docs/protocol/esp32-oracle
 | Oracle | Node.js 24, TypeScript, viem 2, Vitest 3 | Tipagem forte com `bigint` para valores on-chain; `node:crypto` para Ed25519 e mTLS nativos |
 | API do portal | Python 3.13, FastAPI, SQLAlchemy 2, Alembic, PostgreSQL 18, Argon2id, web3.py, `uv`, pytest, ruff, mypy | Autenticação, RBAC, relayer e auditoria; migrações versionadas; tipagem estrita |
 | dApps | React 19, Vite 7, TypeScript 5.9, viem | SPAs estáticas; Client assina com a carteira do cliente; Distributor fala com a API (sessão) e lê o contrato por JSON-RPC |
-| Firmware | PlatformIO (`espressif32@7.1.3`), Arduino + ESP-IDF, Unity | Ecossistema do ESP32 com testes nativos da lógica pura e build Secure Boot V2 preparado |
+| Firmware | PlatformIO (`espressif32@7.1.3`), Arduino, Unity | Ecossistema do ESP32 com testes nativos da lógica pura |
 | Criptografia do dispositivo | Ed25519 (`rweather/Crypto`), ECDSA P-256 (mbedTLS) | Ed25519 é compatível entre ESP32 e Node para assinar conteúdo; P-256 é suportado pelo mbedTLS para mTLS |
 | Infraestrutura | Docker Compose, Caddy, GitHub Actions | Mesmo Compose local e na VPS (override), dApps e RPC publicados pelo Caddy com HTTPS (Cloudflare Tunnel opcional, profile `tunnel`) e CI que roda todas as suítes |
 
@@ -279,7 +279,7 @@ Execute a partir do diretório de cada componente:
 | Oracle | `cd services/oracle && npm run build` |
 | API (imagem) | `docker build -f services/api/Dockerfile -t tcc-api:local .` |
 | Client / Distributor | `cd apps/<app> && npm run build` (executa `tsc --noEmit` e `vite build`) |
-| Firmware | `cd firmware/esp32 && pio run -e esp32dev`; Secure Boot (exige chave local): `pio run -e esp32dev_secureboot` |
+| Firmware | `cd firmware/esp32 && pio run -e esp32dev` |
 | Imagens Docker | `docker compose -f compose.yaml -f compose.vps.yaml build client distributor oracle rpc-gateway` |
 
 ## 15. Demonstração local
@@ -322,8 +322,7 @@ Detalhes: [`docker/README.md`](docker/README.md).
 
 - Calibração só de bancada (multímetro classe hobby, uma carga resistiva de 40 W, corrente de referência nominal, sem correção de fase); validação metrológica pendente.
 - Tamper é simulado por software; não há sensor físico de lacre.
-- Secure Boot V2 está preparado no build, mas **não** ativado em eFuse; não há Flash Encryption.
-- Sem OTA, a integridade do firmware depende da certificação e da gravação física do dispositivo; nada on-chain verifica o software em execução. A versão do firmware no cadastro é só informativa e pode ser corrigida pela distribuidora. Secure Boot ativo reforçaria essa garantia.
+- Sem OTA, a integridade do firmware depende da certificação e da gravação física do dispositivo; nada on-chain verifica o software em execução. A versão do firmware no cadastro é só informativa e pode ser corrigida pela distribuidora.
 - As chaves privadas ficam na NVS sem proteção de hardware (não é secure element).
 - A VPS roda Anvil com chain ID `31337`, controlado pelo operador; não é Ethereum pública, testnet independente nem consenso descentralizado.
 - O RPC Gateway não tem autenticação; há só um limite por IP (1200 chamadas/min).

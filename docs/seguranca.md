@@ -10,7 +10,7 @@ Revisão estática e documental feita em 2026-10-20 sobre a `v0.20.0`. Este docu
 |---|---|
 | mTLS (P-256) + assinatura Ed25519 por leitura | Calibração metrológica (hoje só de bancada) |
 | Anti-replay (`sequence` persistente e estritamente crescente, imposta on-chain) | Sensor físico de tamper |
-| Vínculo on-chain `deviceId` ↔ `meterId` ↔ chave pública; o URI SAN do certificado precisa coincidir | Secure Boot ativo (hoje só preparado) e Flash Encryption |
+| Vínculo on-chain `deviceId` ↔ `meterId` ↔ chave pública; o URI SAN do certificado precisa coincidir | |
 | Enrollment com token de uso único (só o hash é gravado) + prova de posse + CSR | Integridade do firmware instalado: sem OTA, depende da certificação e da gravação física; nada on-chain verifica o software em execução |
 | Regras e latch de tamper impostos pelo contrato | Atestação da versão do firmware (a versão do cadastro é só informativa e pode ser corrigida pelo owner) |
 | Troca de titular com aviso público de 7 dias (ou aceite do cliente atual) | Proteção contra extração física das chaves (NVS não é secure element) |
@@ -87,14 +87,6 @@ Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de
 
 - **Situação:** era o cliente OTA do firmware (`installFirmware`, espera progressiva de 10 min a 6 h, namespace NVS `ota`), corrigido e validado em bancada em 2026-10-21. O OTA foi removido; o defeito deixou de existir com ele.
 
-### B8 — Caminho local da chave de Secure Boot versionado (Baixa) — corrigido e validado em build local (o CI não compila o env de Secure Boot)
-
-- **Onde:** `firmware/esp32/sdkconfig.defaults` (`CONFIG_SECURE_BOOT_SIGNING_KEY`).
-- **Problema (original):** o arquivo versionado continha o caminho absoluto da chave na máquina do autor, expondo o nome de usuário e a estrutura de diretórios. A chave em si nunca esteve no repositório.
-- **Correção aplicada:** caminho relativo `secure_boot_signing_key.pem`, que o ESP-IDF e o builder do PlatformIO resolvem a partir do diretório do projeto. Cada máquina cria um link simbólico (ou copia a chave) para esse nome; `*.pem` já é ignorado pelo Git e coberto pela verificação de segredos do CI.
-- **Validação:** `pio run -e esp32dev_secureboot` com o `sdkconfig` gerado apagado antes; `bootloader-signed.bin` e `firmware-signed.bin` gerados, e `espsecure.py verify_signature --version 2` confirma o bloco de assinatura 0 com a chave. O `sdkconfig` regenerado não contém mais o caminho absoluto. O CI continua sem compilar esse env (exige a chave).
-- **Limitação:** o caminho antigo continua no histórico do Git; reescrever o histórico não foi feito (exigiria force-push na `main`).
-
 ### B9 — Log do OTA sem escape de caracteres de controle (Info) — componente removido na `v0.24.0`
 
 - **Situação:** o servidor OTA (`services/ota/server.py`) foi removido junto com o OTA. O achado (injeção de sequências de terminal no log pelo caminho requisitado) deixou de existir com ele.
@@ -155,6 +147,5 @@ Em 2026-10-27 (verificado por SSH e RPC público), com autorização do autor:
 ## 5. Situação dos achados
 
 - **Corrigidos e implantados na VPS:** B1, B2, B5, B6, B10 e B11.
-- **Corrigido no firmware:** B8 (só afeta o build com Secure Boot).
 - **Componente removido na `v0.24.0` (OTA):** B3, B4, B7 e B9. Foram corrigidos ou aceitos antes da remoção; o registro fica como histórico da auditoria.
-- **Sem correção planejada nesta etapa:** as observações da §3 e o roadmap da §1 (calibração, Secure Boot ativo, Flash Encryption, atestação, sensor físico de tamper, RPC Gateway sem autenticação).
+- **Sem correção planejada nesta etapa:** as observações da §3 e o roadmap da §1 (calibração, atestação, sensor físico de tamper, RPC Gateway sem autenticação).

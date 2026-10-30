@@ -120,7 +120,7 @@ O `dataHash` (keccak256 ABI) é **diferente** do SHA-256 do texto canônico que 
 
 ### 4.4 Versão do firmware (informativa)
 
-O firmware de cada ESP32 é gravado e certificado antes da instalação, e o contrato não controla atualização: não há catálogo, hash, proposta, aprovação, anti-rollback nem relato de código em execução. A versão do cadastro é uma declaração da distribuidora, usada só para consulta e filtros nos dApps; nada garante que o dispositivo realmente a execute (sem Secure Boot ativo e sem atestação, isso fica fora do que o contrato consegue provar).
+O firmware de cada ESP32 é gravado e certificado antes da instalação, e o contrato não controla atualização: não há catálogo, hash, proposta, aprovação, anti-rollback nem relato de código em execução. A versão do cadastro é uma declaração da distribuidora, usada só para consulta e filtros nos dApps; nada garante que o dispositivo realmente a execute (sem atestação do firmware, isso fica fora do que o contrato consegue provar).
 
 O intervalo de envio da leitura consolidada também não está no contrato: é fixo no firmware (`REPORT_INTERVAL_MS`, 24 h).
 
@@ -243,4 +243,4 @@ Cobertura: `contracts/test/EnergyRegistry.t.sol` (59 testes, positivos e negativ
 - **Armazenamento cresce sem limite** (`readings`, listas de cobranças). Com 1 leitura/dia por medidor é aceitável para o protótipo. Em escala, o histórico deveria ficar em eventos ou num indexador.
 - **`setMeterCustomer` com o mesmo cliente** reemite `CustomerAssigned` sem mudar nada.
 
-Para o roadmap de segurança (Secure Boot, Flash Encryption, proteção das chaves), veja `docs/seguranca.md`.
+Para o roadmap de segurança (proteção das chaves, atestação), veja `docs/seguranca.md`.

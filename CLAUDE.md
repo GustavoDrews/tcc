@@ -14,7 +14,7 @@ Protótipo acadêmico (TCC): um medidor de energia ESP32 assina leituras com Ed2
 
 > **Nota (2026-10-28, orientação do orientador).** A atualização remota de firmware (OTA) e tudo que dependia dela (catálogo e hash de firmware on-chain, proposta e aprovação de versão, rollback, piso de `securityVersion`, código em execução e intervalo de envio ajustável) foram **removidos** na `v0.24.0`. Cada ESP32 sai com um firmware gravado e certificado (Inmetro); a versão fica só como campo **informativo** no cadastro do medidor (`Meter.firmwareVersion`). A pergunta de pesquisa e o objetivo geral acima ainda citam atualização segura de firmware e rastreabilidade de versões: o texto precisa ser revisado com o orientador, e o código não deve ser apresentado como se ainda cumprisse esses trechos.
 
-**Objetivos específicos e estado (`v0.24.0`; interface atual do contrato em `docs/contrato-inteligente.md`):**
+**Objetivos específicos e estado (`v0.25.0`; contrato igual ao da `v0.24.0`; interface atual do contrato em `docs/contrato-inteligente.md`):**
 
 | # | Objetivo | Estado |
 |---|---|---|
@@ -22,7 +22,7 @@ Protótipo acadêmico (TCC): um medidor de energia ESP32 assina leituras com Ed2
 | 2 | Processamento: tensão, corrente, potência, FP e energia acumulada | Implementado (`sensor_math.cpp`, contador persistido na NVS) |
 | 3 | Calibração com instrumento de referência | Parcial: calibração de bancada (multímetro + lâmpada incandescente de 40 W; corrente −0,8 %, potência −2,9 %), não metrológica; ver `firmware/esp32/README.md` |
 | 4 | Atualização remota de firmware (OTA) | **Fora do escopo** (orientador, 2026-10-28): removido na `v0.24.0`. O firmware é gravado e certificado antes da instalação; a versão é informativa |
-| 5 | Integridade do firmware (Secure Boot, assinatura) | Parcial: Secure Boot V2 preparado, **não ativo** em eFuse |
+| 5 | Integridade do firmware (assinatura) | **Fora do escopo** (orientador): sem assinatura nem proteção de imagem |
 | 6 | Rollback e anti-rollback | **Fora do escopo**: sem troca remota de imagem, não há o que reverter (removido com o OTA) |
 | 7 | Identidade por dispositivo | Implementado (Ed25519 + P-256/mTLS, enrollment com token) |
 | 8 | Smart Contract em Solidity | Implementado (`EnergyRegistry.sol`; cancelamento de cobrança não paga, sem estorno) |
@@ -32,7 +32,7 @@ Protótipo acadêmico (TCC): um medidor de energia ESP32 assina leituras com Ed2
 | 12 | Tamper/lacre | Parcial: modelo e latch on-chain; detecção **simulada**, sem sensor físico |
 | 13 | Avaliação de integridade, auditabilidade e limitações | Em andamento: só reporte resultados com evidência e método documentados |
 
-**Dentro do escopo:** medição, assinatura, Oracle, contrato, dApps Client/Distributor, leitura consolidada periódica (intervalo fixo, 24 h), tarifa/fatura/pagamento em ETH como demonstração e o portal autenticado da distribuidora (`services/api`). **Fora do escopo / roadmap:** atualização remota de firmware (OTA), cadastro em duas etapas pelo cliente e configuração de Wi-Fi pelo cliente (adiados, sem especificação; o dApp Client não deve ser alterado sem pedido explícito), calibração metrológica, sensor físico de tamper, ativação de Secure Boot, Flash Encryption, secure element/proteção contra extração física de chaves, blockchain pública ou consenso descentralizado (o Anvil é controlado pelo operador).
+**Dentro do escopo:** medição, assinatura, Oracle, contrato, dApps Client/Distributor, leitura consolidada periódica (intervalo fixo, 24 h), tarifa/fatura/pagamento em ETH como demonstração e o portal autenticado da distribuidora (`services/api`). **Fora do escopo / roadmap:** atualização remota de firmware (OTA), cadastro em duas etapas pelo cliente e configuração de Wi-Fi pelo cliente (adiados, sem especificação; o dApp Client não deve ser alterado sem pedido explícito), calibração metrológica, sensor físico de tamper, secure element/proteção contra extração física de chaves, blockchain pública ou consenso descentralizado (o Anvil é controlado pelo operador).
 
 `docs/tcc/arquitetura_foundry.md` é a proposta/concepção original, **não** o estado implementado; para comportamento real, prevalecem o código e os READMEs de cada componente.
 
@@ -55,7 +55,7 @@ Distributor ──(carteira do owner: tarifa e operadores)──▶ EnergyRegist
 | Client | `apps/client/` | Portal do Cliente: medidores, consumo, faturas, pagamento, aceite de troca de titular | React 19, Vite 7, TS 5.9, viem |
 | Distributor | `apps/distributor/` | Portal da Distribuidora: login, medidores, tarifa, faturas, operações, carteiras de operador, usuários e auditoria conforme o perfil | React 19, Vite 7, TS 5.9, viem |
 | RPC Gateway | `docker/rpc-gateway/` | Proxy com allowlist de métodos JSON-RPC na VPS | Node (`node --test`) |
-| Firmware | `firmware/esp32/` | Medição, assinatura, enrollment, consulta do latch de tamper | PlatformIO (`espressif32@7.1.3`), Arduino + ESP-IDF, Unity (nativo) |
+| Firmware | `firmware/esp32/` | Medição, assinatura, enrollment, consulta do latch de tamper | PlatformIO (`espressif32@7.1.3`), Arduino, Unity (nativo) |
 | Pacotes | `packages/{abi,config,types,ui}` | ABI versionada, config de rede, tipos, design system dos dApps (`@tcc/*`) | TypeScript / JSON / React |
 | Infra | `compose*.yaml`, `docker/`, `.github/workflows/` | Compose local (`compose.api.yaml` = overlay da API, só local) e VPS, Caddy (Cloudflare Tunnel opcional), CI e deploy | Docker Compose, GitHub Actions |
 
@@ -87,7 +87,7 @@ Execute a partir do diretório de cada componente. `contracts/lib/forge-std` é 
 | Integração Oracle | Anvil efêmero, ex.: `anvil --port 18545` | `ORACLE_RPC_URL=http://127.0.0.1:18545 npm run test:integration` | `... -- -t "publishes normal reading"` |
 | Client / Distributor (`apps/*`) | `npm run build` (executa `tsc --noEmit`) | `npm test` | `npx vitest run src/blockchain/config.test.ts` |
 | RPC Gateway (`docker/rpc-gateway`) | — | `npm test` (`node --test`) | `node --test server.test.js` |
-| Firmware (`firmware/esp32`) | `pio run -e esp32dev` (Secure Boot: `-e esp32dev_secureboot`) | `pio test -e native` | `pio test -e native -f test_sensor_math` |
+| Firmware (`firmware/esp32`) | `pio run -e esp32dev` | `pio test -e native` | `pio test -e native -f test_sensor_math` |
 | API (`services/api`) | `uv sync --frozen && uv run ruff check . && uv run mypy src` | `uv run pytest` (integração exige `TEST_DATABASE_URL` e `TEST_ANVIL_RPC_URL`, `docs/testes.md` §3) | `uv run pytest tests/unit/test_passwords.py` |
 | Compose | `docker compose -f compose.yaml config -q`; local com API: `-f compose.yaml -f compose.api.yaml`; VPS: `-f compose.vps.yaml` | — | — |
 
@@ -129,8 +129,7 @@ Execute a partir do diretório de cada componente. `contracts/lib/forge-std` é 
 |---|---|
 | mTLS + assinatura Ed25519 por leitura | Calibração metrológica (hoje só de bancada) |
 | Anti-replay (`sequence` persistente e crescente) | Sensor físico de tamper |
-| Vínculo on-chain `deviceId` ↔ `meterId` ↔ chave pública | Secure Boot ativo (hoje só preparado) e Flash Encryption |
-| Enrollment com token de uso único + prova de posse | Integridade do firmware instalado (sem OTA: depende da certificação e da gravação física; Secure Boot ativo reforçaria) |
+| Enrollment com token de uso único + prova de posse | Integridade do firmware instalado (sem OTA: depende da certificação e da gravação física) |
 | Regras e latch de tamper impostos pelo contrato | Atestação da versão do firmware (hoje só informada no cadastro) |
 | Troca de titular com aviso público de 7 dias (ou aceite do cliente atual) | Proteção contra extração física das chaves (NVS não é secure element) |
 | Portal: Argon2id, sessão opaca, CSRF/origem, RBAC na API, auditoria append-only, operador revogável | MFA; chave do relayer é quente; **chave do owner ainda na VPS** (a API não a recebe) |
