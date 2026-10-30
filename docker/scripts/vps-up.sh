@@ -74,8 +74,9 @@ docker compose up -d --wait anvil
 # Nunca é a chave do owner (conta #0 do Anvil), que não entra na API. Nunca imprime a chave.
 if [[ ! -s "$RELAYER_KEY_FILE" ]]; then
     echo "==> Gerando a chave do relayer (fora do repositório)"
-    generated="$(docker compose exec -T anvil cast wallet new)"
-    relayer_key="$(printf '%s\n' "$generated" | sed -n 's/^Private key: *//p' | head -n 1)"
+    # --json: saída estável do cast (o texto humano vai para o stderr e muda entre versões).
+    generated="$(docker compose exec -T anvil cast wallet new --json 2>/dev/null)"
+    relayer_key="$(printf '%s\n' "$generated" | sed -n 's/.*"private_key":"\(0x[0-9a-fA-F]\{64\}\)".*/\1/p' | head -n 1)"
     [[ "$relayer_key" =~ ^0x[0-9a-fA-F]{64}$ ]] || { echo "Não foi possível gerar a chave do relayer." >&2; exit 1; }
     (umask 077; printf '%s' "$relayer_key" > "$RELAYER_KEY_FILE")
     chmod 400 "$RELAYER_KEY_FILE"
