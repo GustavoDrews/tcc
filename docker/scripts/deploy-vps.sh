@@ -6,7 +6,7 @@ set -euo pipefail
 
 REF="${1:-origin/main}"
 PROJECT_DIR="${TCC_PROJECT_DIR:-$HOME/Projects/tcc}"
-SERVICES=(anvil client distributor rpc-gateway oracle caddy)
+SERVICES=(anvil client distributor rpc-gateway oracle postgres api caddy)
 
 cd "$PROJECT_DIR"
 [[ -f .env ]] || { echo ".env ausente em $PROJECT_DIR (não será criado)." >&2; exit 1; }

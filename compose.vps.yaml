@@ -39,6 +39,9 @@ services:
     environment:
       OUTPUT_FILE: /out/vps.env
       ORACLE_PRIVATE_KEY: ${ORACLE_PRIVATE_KEY:?Defina ORACLE_PRIVATE_KEY no .env da VPS}
+      # Endereço (público) da conta operacional da API; vps-up.sh o deriva da chave em .docker/api/relayer.key.
+      # O Seed o autoriza como operador do contrato novo. Vazio, o Seed não autoriza ninguém.
+      RELAYER_ADDRESS: ${RELAYER_ADDRESS:-}
 
   certs-init:
     environment:
@@ -76,8 +79,89 @@ services:
       timeout: 3s
       retries: 10
     restart: unless-stopped
-    networks: [tcc]
+    # apinet: é por aqui que a API chega ao Anvil (só eth_sendRawTransaction e leituras).
+    networks: [tcc, apinet]
     read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Portal autenticado da distribuidora: PostgreSQL + API. Senhas do banco e chave do relayer ficam só em .docker/
+  # (ignorado pelo git; gerados por vps-up.sh). Descrição das tabelas: docs/banco-de-dados.md.
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: tcc_api
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      API_MIGRATOR_PASSWORD: ${API_MIGRATOR_PASSWORD:-}
+      API_APP_PASSWORD: ${API_APP_PASSWORD:-}
+    volumes:
+      # PostgreSQL 18: os dados ficam em /var/lib/postgresql/18/docker, dentro deste ponto de montagem.
+      - postgres-data:/var/lib/postgresql
+      - ./docker/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d tcc_api"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    networks: [dbnet]
+    security_opt: ["no-new-privileges:true"]
+
+  # Job explícito (profile init): a API nunca migra o banco ao subir. vps-up.sh o executa antes de subir a API.
+  migrate:
+    profiles: [init]
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    image: tcc-api:vps
+    command: ["alembic", "upgrade", "head"]
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      API_MIGRATOR_DATABASE_URL: postgresql+psycopg://tcc_migrator:${API_MIGRATOR_PASSWORD:-}@postgres:5432/tcc_api
+      API_APP_ROLE: tcc_app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [dbnet]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Perfil de produção da API (padrão restritivo): cookie Secure com prefixo __Host-, origem https exata, sem /docs.
+  # Só o Caddy a publica, em https://distributor.<domínio>/api/*. A API não entra na rede `tcc` (onde o Anvil tem
+  # contas desbloqueadas): ela só alcança o RPC Gateway e o PostgreSQL, por redes internas.
+  api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    image: tcc-api:vps
+    # Mesmo UID do dono do arquivo da chave do relayer (0400) em .docker/api/.
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      API_DATABASE_URL: postgresql+psycopg://tcc_app:${API_APP_PASSWORD:-}@postgres:5432/tcc_api
+      API_RPC_URL: http://rpc-gateway:8080
+      API_CHAIN_ID: "31337"
+      API_ENERGY_REGISTRY_ADDRESS: ${ENERGY_REGISTRY_ADDRESS:-}
+      API_RELAYER_PRIVATE_KEY_FILE: /run/secrets/relayer_key
+      API_ALLOWED_ORIGINS: https://distributor.${PUBLIC_DOMAIN:-gustavodrews.dev}
+      # Atrás do Caddy: uma entrada de X-Forwarded-For (a do Caddy) é nossa.
+      API_TRUSTED_PROXY_HOPS: "1"
+    secrets: [relayer_key]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rpc-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=4).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    networks: [apinet, dbnet]
+    read_only: true
+    tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
@@ -104,13 +188,15 @@ services:
         condition: service_healthy
       rpc-gateway:
         condition: service_healthy
+    # Sem depends_on da API: uma API fora do ar derruba só /api/* (502), nunca client, distributor e rpc.
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
       interval: 10s
       timeout: 5s
       retries: 10
     restart: unless-stopped
-    networks: [tcc]
+    # apinet: o Caddy encaminha /api/* do distributor para a API.
+    networks: [tcc, apinet]
     cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE]
     security_opt: ["no-new-privileges:true"]
@@ -144,7 +230,19 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
+networks:
+  # Sem acesso externo: a API só conversa com o gateway e o banco.
+  apinet:
+    internal: true
+  dbnet:
+    internal: true
+
 volumes:
   anvil-state:
   caddy-data:
   caddy-config:
+  postgres-data:
+
+secrets:
+  relayer_key:
+    file: ./.docker/api/relayer.key

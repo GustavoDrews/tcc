@@ -1,6 +1,6 @@
 # Implantação e migração do portal autenticado
 
-> **Nada deste documento foi executado em produção.** A branch `feat/autenticacao-distribuidora` não foi mesclada e nenhum arquivo de deploy da VPS foi alterado. Este roteiro existe para a decisão humana de quando e como migrar.
+> **Nada deste documento foi executado em produção.** A infraestrutura da VPS para o portal (PostgreSQL, API, rota `/api`, geração de segredos, migração e deploy) está **escrita** na branch `feat/infra-vps-api`, mas nunca foi executada na VPS nem numa subida completa do `vps-up.sh` (o `CLAUDE.md` proíbe rodá-lo localmente). Este roteiro existe para a decisão humana de quando e como migrar.
 
 ## 1. Por que um merge em `main` hoje quebraria a VPS
 
@@ -17,9 +17,10 @@ Conclusão: **migrar e mesclar precisam ser um passo planejado**, nesta ordem, c
 |---|---|
 | Imagem da API (`services/api/Dockerfile`), migração Alembic, healthchecks, testes | Pronto; imagem construída e executada na pilha local (`docs/testes.md` §6) |
 | Overlay **local** `compose.api.yaml` (Postgres, API, gateway, migração) e `up.sh` | Pronto e verificado |
-| Serviços da API e do PostgreSQL em `compose.vps.yaml` | **Não escrito** (o arquivo não foi alterado) |
-| Rota `/api/*` para a API no host do Distributor (Caddy) | **Não escrita** (`docker/caddy/Caddyfile` não foi alterado; CSP e hash do script inline precisam continuar conferindo) |
-| Segredos da API na VPS (senhas do banco, chave do relayer) e passos no `deploy-vps.yml` | **Não existem** |
+| Serviços `postgres`, `migrate` (profile `init`) e `api` em `compose.vps.yaml` | **Escrito**: validado com `docker compose config -q` (inclusive `--profile init` e `tunnel`) e pelo CI; **não executado** |
+| Rota `/api/*` para a API no host do Distributor (Caddy) | **Escrita**: `caddy validate` ok; só `/api/*` chega à API (`/healthz` e `/readyz` ficam internos); o resto segue para o dApp com a CSP de sempre (o hash do script inline não mudou). **Não executada** |
+| Segredos da API na VPS (senhas do banco, chave do relayer) | **Gerados pelo `vps-up.sh` na própria VPS**, uma vez, em `.docker/` (ignorado pelo git): `api.env` (0600) e `api/relayer.key` (0400). Nenhum segredo novo no GitHub. O formato do `cast wallet new --json` e a derivação do endereço por stdin foram conferidos com o Anvil local; `anvil_setBalance` e o fluxo completo **não** foram executados |
+| Passos no `deploy-vps.sh` e no `deploy-vps.yml` | **Escritos**: o deploy confere `postgres` e `api` e o workflow testa que `/api/v1/auth/me` responde 401 (rota para a API) e que `/readyz` não é público. **Não executados** |
 | Backup do PostgreSQL | **Não automatizado** (`docs/banco-de-dados.md` §6) |
 | Owner fora da VPS | **Não aplicado** (§5) |
 
@@ -32,16 +33,14 @@ Configuração da API para produção (valores de exemplo): `API_ENVIRONMENT=pro
 1. CI verde na branch (contratos, firmware, Oracle, integração, API, Docker, segurança).
 2. Decidir o destino do histórico de demonstração: ele **não** migra para o contrato novo (o Seed recria o cenário).
 3. Backup da chain atual na VPS, como em 2026-10-22 (`anvil.json` e `vps.env` em um diretório 700/600) e, se já houver, do PostgreSQL.
-4. Escrever e revisar as mudanças de infraestrutura da §2 (Postgres, API, segredos, Caddy, deploy) em uma PR própria, testadas com `docker compose … config -q` e uma subida isolada como a de `docs/testes.md` §6.
+4. Revisar e aprovar a PR de infraestrutura (`feat/infra-vps-api`, §2). Ela foi validada só estaticamente (compose config, `caddy validate`, `bash -n`, CI): **antes de depender dela, faça uma subida isolada** (outra máquina ou clone com outro nome de projeto Compose, como em `docs/testes.md` §6) e confira os passos 5 a 8 abaixo.
 
 **Migração**
 
-5. Gerar a chave do relayer fora do repositório, guardá-la como segredo (0400) na VPS e financiar **só o endereço** com gás (na chain controlada do Anvil, `anvil_setBalance` pelo container basta).
-6. `./docker/scripts/vps-up.sh --fresh` (pede para digitar `apagar`): implanta o contrato novo, roda o Seed e reconstrói Oracle e frontends com o novo `ENERGY_REGISTRY_ADDRESS`. O Seed autoriza um operador **só** se `RELAYER_ADDRESS` chegar ao `contracts-init`, o que o `compose.vps.yaml` atual não faz: portanto, **autorize o relayer depois do deploy**, de uma destas formas:
-   - pela tela **Carteiras** do portal, com a carteira do owner (importe a conta #0 derivada de `ANVIL_MNEMONIC` na carteira do titular), ou
-   - como em 2026-10-27, com `cast send --unlocked` dentro do container do Anvil: `authorizeOperator(<endereço do relayer>)`.
-7. Subir PostgreSQL e rodar o **job de migração** (`alembic upgrade head`); criar o primeiro administrador (`bootstrap-admin`, interativo).
-8. Subir a API e conferir `GET /readyz` = `200` (banco, migrações, papel, RPC, contrato, relayer `ok`).
+5. Na VPS, com o código da branch (`git fetch && git checkout <branch>`; o `deploy-vps.sh` só atualiza `main`), rode `./docker/scripts/vps-up.sh --fresh` (pede para digitar `apagar`). O script faz sozinho: gera as senhas do banco e a **chave do relayer** (0400, só em `.docker/`); deriva o endereço (público); implanta o contrato novo e roda o Seed, que **autoriza o relayer como operador** (`RELAYER_ADDRESS` agora chega ao `contracts-init`); define o saldo de gás do relayer (100 ETH de demonstração, só se estiver zerado); sobe o PostgreSQL e roda o **job de migração**; reconstrói Oracle, frontends e API com o novo `ENERGY_REGISTRY_ADDRESS`.
+6. Se o relayer não ficar autorizado (por exemplo, numa execução sem `--fresh` em que o contrato já existia), o script só **avisa**; a autorização é do owner: tela **Carteiras** do portal (importe a conta #0 derivada de `ANVIL_MNEMONIC` na carteira do titular) ou, como em 2026-10-27, `cast send --unlocked … authorizeOperator(<endereço do relayer>)` dentro do container do Anvil. Um deploy nunca reautoriza em silêncio um relayer revogado.
+7. Criar o primeiro administrador (interativo; a senha é pedida no terminal): `cd ~/Projects/tcc && set -a && . .docker/api.env && set +a && HOST_UID=$(id -u) HOST_GID=$(id -g) COMPOSE_FILE=compose.yaml:compose.vps.yaml docker compose run --rm api python -m tcc_api.cli bootstrap-admin --username <usuario>`.
+8. Conferir a API: `docker compose ps` (api `healthy`; o healthcheck é o `/readyz`) e, de fora, `curl -i https://distributor.<domínio>/api/v1/auth/me` → `401`.
 9. Entrar no portal, criar os usuários (Gerente, Funcionário) e conferir **Carteiras** (relayer autorizado) e **Operações**.
 10. Cadastrar de novo o ESP32-001 pelo portal (medidor, versão informativa do firmware, cliente) e refazer o enrollment (apagar a NVS, token novo). O firmware `1.4.0` já gravado continua compatível com o Oracle.
 
@@ -75,4 +74,4 @@ Enquanto isso não for feito, a afirmação correta é: a API, o banco, o fronte
 
 ## 6. Reversão dos arquivos desta entrega
 
-Nada em `compose.yaml`, `compose.vps.yaml`, `docker/caddy/`, `docker/nginx/default.conf`, `docker/scripts/vps-*.sh`, `docker/scripts/deploy-vps.sh` ou `deploy-vps.yml` foi alterado (`git diff` vazio nesses caminhos). `up.sh` (local) ganhou os passos da API e do PostgreSQL; o `ci.yml` ganhou o job `api` e verificações do overlay e da imagem.
+A entrega do portal (PR #37) não alterou os arquivos de deploy da VPS. A PR de infraestrutura (`feat/infra-vps-api`) alterou `compose.vps.yaml`, `docker/caddy/Caddyfile`, `docker/scripts/vps-up.sh`, `docker/scripts/deploy-vps.sh`, `deploy-vps.yml` e `ci.yml`; `compose.yaml` e `docker/nginx/` ficaram intactos. Reverter é desfazer essa PR: depois disso o `vps-up.sh` volta a subir só Anvil, Oracle, frontends, gateway e Caddy. Os volumes `postgres-data` e os arquivos `.docker/api.env` e `.docker/api/relayer.key` criados na VPS **não** são apagados por isso; remova-os à mão se quiser (`docker volume rm tcc_postgres-data`).
