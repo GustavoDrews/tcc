@@ -302,6 +302,7 @@ jobs:
       - name: Compose config (VPS)
         run: |
           docker compose -f compose.yaml -f compose.vps.yaml config -q
+          docker compose -f compose.yaml -f compose.vps.yaml --profile init config -q
           docker compose -f compose.yaml -f compose.vps.yaml --profile tunnel config -q
       - name: Caddyfile (VPS)
         run: docker run --rm -e PUBLIC_DOMAIN=example.com -v "$PWD/docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10.2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
@@ -312,7 +313,7 @@ jobs:
             grep -qF "sha256-$hash" docker/caddy/Caddyfile || { echo "Atualize o hash da CSP em docker/caddy/Caddyfile: sha256-$hash ($app)"; exit 1; }
           done
       - name: Build images
-        run: docker compose -f compose.yaml -f compose.vps.yaml build client distributor oracle rpc-gateway
+        run: docker compose -f compose.yaml -f compose.vps.yaml build client distributor oracle rpc-gateway api
       # A imagem da API precisa importar o pacote: um erro de caminho ou dependência aparece aqui, não só na subida.
       - name: Imagem da API
         run: |

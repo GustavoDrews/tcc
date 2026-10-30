@@ -34,9 +34,20 @@ client.{$PUBLIC_DOMAIN} {
 	reverse_proxy client:8080
 }
 
+# API do portal na mesma origem do dApp (cookie de sessão sem CORS). Só /api/* chega à API; /healthz e /readyz ficam
+# internos. O Caddy define o X-Forwarded-For (a API usa API_TRUSTED_PROXY_HOPS=1 e lê só a entrada dele).
 distributor.{$PUBLIC_DOMAIN} {
-	import dapp
-	reverse_proxy distributor:8080
+	handle /api/* {
+		import seguranca
+		request_body {
+			max_size 64KB
+		}
+		reverse_proxy api:8000
+	}
+	handle {
+		import dapp
+		reverse_proxy distributor:8080
+	}
 }
 
 # O RPC Gateway limita chamadas por IP a partir do X-Forwarded-For que o Caddy define (o valor enviado pelo
