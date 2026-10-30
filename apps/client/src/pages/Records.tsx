@@ -9,10 +9,12 @@ import {
   Notice,
   PageHeader,
   Section,
+  Skeleton,
   csvDecimal,
   formatBytes32,
   formatDate,
   formatKwh,
+  plural,
   type Column,
   type CsvExport,
   type Tone
@@ -72,7 +74,7 @@ export function Records({ meters, loadRecords }: { meters: Pick<CustomerMeterVie
           </select>
         </label>
       ) : undefined}
-      description="Cada leitura do seu medidor, com o bloco e a transação em que foi gravada."
+      description="Cada leitura do seu medidor e o bloco e a transação em que ela foi gravada, para você conferir."
       title="Registros"
     />
   );
@@ -84,7 +86,7 @@ export function Records({ meters, loadRecords }: { meters: Pick<CustomerMeterVie
   return (
     <>
       {header}
-      {state.phase === "loading" && <Section><p className="ui-muted">Consultando os registros…</p></Section>}
+      {state.phase === "loading" && <Section><Skeleton label="Consultando os registros…" lines={5} /></Section>}
       {state.phase === "error" && (
         <Notice action={<Button onClick={() => setAttempt((value) => value + 1)} size="sm">Tentar novamente</Button>} title="Falha de comunicação com o serviço" tone="danger">
           Não foi possível consultar os registros agora. Isso não indica problema nas leituras. Detalhe: {state.message}
@@ -94,14 +96,14 @@ export function Records({ meters, loadRecords }: { meters: Pick<CustomerMeterVie
         <>
           {result.orphanEvents.length > 0 && (
             <Notice title="Dados inconsistentes" tone="warning">
-              {result.orphanEvents.length} evento(s) de leitura sem leitura correspondente no contrato (sequência {result.orphanEvents.map((event) => event.sequence.toString()).join(", ")}).
+              {plural(result.orphanEvents.length, "evento de leitura", "eventos de leitura")} sem leitura correspondente no registro (nº {result.orphanEvents.map((event) => event.sequence.toString()).join(", ")}).
             </Notice>
           )}
           <Section flush>
             <DataTable
-              caption={`Registros on-chain do medidor #${selected.meter.id.toString()}`}
+              caption={`Registros das leituras do medidor #${selected.meter.id.toString()}`}
               columns={columns}
-              empty={<EmptyState icon={<Blocks size={20} />} title="Ainda não há leituras deste medidor" />}
+              empty={<EmptyState icon={<Blocks size={20} />} title="Ainda não há leituras deste medidor">As leituras aparecem aqui assim que o medidor enviar a primeira.</EmptyState>}
               exportCsv={recordsExport}
               filters={[
                 { label: "Registro", options: Object.entries(recordLabels).map(([value, { label }]) => ({ value, label })), predicate: (record, value) => record.status === value }
@@ -116,8 +118,8 @@ export function Records({ meters, loadRecords }: { meters: Pick<CustomerMeterVie
             />
           </Section>
           <p className="footnote">
-            Horário da medição: informado pelo medidor na leitura. Horário do bloco: atribuído pela rede ao bloco que contém a transação, não o instante exato do envio.
-            Confirmações contam o próprio bloco; nesta rede de demonstração, operada pela distribuidora, não equivalem a consenso descentralizado.
+            Horário da medição: informado pelo medidor. Horário do bloco: definido pela rede ao gravar a transação, não o instante do envio.
+            As confirmações contam o próprio bloco. Esta é uma rede de demonstração operada pela distribuidora: confirmações não equivalem a consenso descentralizado.
           </p>
         </>
       )}
@@ -128,13 +130,13 @@ export function Records({ meters, loadRecords }: { meters: Pick<CustomerMeterVie
 const columns: Array<Column<ReadingRecord>> = [
   // Essencial para auditoria à esquerda: em telas médias a tabela rola e as últimas colunas ficam fora da vista.
   { key: "measured", header: "Medição", render: (record) => formatDate(record.reading.timestamp), sortValue: (record) => record.reading.timestamp },
-  { key: "sequence", header: "Seq.", align: "end", priority: "low", render: (record) => record.reading.sequence.toString(), sortValue: (record) => record.reading.sequence },
+  { key: "sequence", header: "Nº", align: "end", priority: "low", render: (record) => record.reading.sequence.toString(), sortValue: (record) => record.reading.sequence },
   {
     key: "block",
     header: "Bloco",
     align: "end",
     render: (record) => record.event
-      ? <><strong>#{record.event.blockNumber.toString()}</strong>{record.confirmations !== null && <small className="ui-muted"> · {record.confirmations.toString()} confirmação(ões)</small>}</>
+      ? <><strong>#{record.event.blockNumber.toString()}</strong>{record.confirmations !== null && <small className="ui-muted"> · {plural(record.confirmations, "confirmação", "confirmações")}</small>}</>
       : "—",
     sortValue: (record) => record.event?.blockNumber
   },

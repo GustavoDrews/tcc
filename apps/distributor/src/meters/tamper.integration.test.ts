@@ -29,10 +29,10 @@ describe("Distribuidora: regularização de violação no Anvil", () => {
     expect(await failure(ownerSubmit({ functionName: "clearTamper", args: [meterId, ""] }))).toBe("Informe o motivo da regularização.");
 
     // Conta sem permissão: o contrato rejeita (a UI não é a autorização).
-    const notOwner = await failure(submitRegistryWrite(publicClient, chain.config, chain.accounts[1], createAnvilProvider(), {
+    const notOperator = await failure(submitRegistryWrite(publicClient, chain.config, chain.accounts[1], createAnvilProvider(), {
       functionName: "clearTamper", args: [meterId, "tentativa do cliente"]
     }));
-    expect(notOwner).toBe("A carteira conectada não tem permissão de administrador.");
+    expect(notOperator).toBe("Esta conta não está autorizada a operar o registro.");
 
     const { receipt } = await ownerSubmit({ functionName: "clearTamper", args: [meterId, "OS 123: lacre conferido"] });
     const event = receipt.logs

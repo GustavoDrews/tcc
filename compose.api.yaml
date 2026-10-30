@@ -1,0 +1,130 @@
+# Overlay LOCAL do portal da distribuidora autenticado (API FastAPI + PostgreSQL).
+# Uso: COMPOSE_FILE=compose.yaml:compose.api.yaml (feito por ./docker/scripts/up.sh).
+# NÃO combine com compose.vps.yaml: a VPS ainda não tem API (ver docs/implantacao-e-migracao.md).
+#
+# Redes: a API NÃO entra na rede `tcc`, onde o Anvil tem contas desbloqueadas. Ela só alcança o RPC Gateway (que bloqueia
+# eth_sendTransaction e afins) e o PostgreSQL, ambos por redes internas (sem acesso externo).
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: tcc_api
+      # Os valores vêm de .docker/api.env (gerado por up.sh); vazios, o postgres e o script de papéis se recusam a subir.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      API_MIGRATOR_PASSWORD: ${API_MIGRATOR_PASSWORD:-}
+      API_APP_PASSWORD: ${API_APP_PASSWORD:-}
+    volumes:
+      # PostgreSQL 18: os dados ficam em /var/lib/postgresql/18/docker, dentro deste ponto de montagem.
+      - postgres-data:/var/lib/postgresql
+      - ./docker/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d tcc_api"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    networks: [dbnet]
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+
+  # O mesmo gateway da VPS: só métodos de leitura e eth_sendRawTransaction chegam ao Anvil.
+  rpc-gateway:
+    build:
+      context: .
+      dockerfile: docker/rpc-gateway/Dockerfile
+    environment:
+      UPSTREAM_RPC_URL: http://anvil:8545
+    depends_on:
+      anvil:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    networks: [tcc, apinet]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Job explícito (profile init): a API nunca migra o banco ao subir.
+  migrate:
+    profiles: [init]
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    image: tcc-api:local
+    command: ["alembic", "upgrade", "head"]
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      API_MIGRATOR_DATABASE_URL: postgresql+psycopg://tcc_migrator:${API_MIGRATOR_PASSWORD:-}@postgres:5432/tcc_api
+      API_APP_ROLE: tcc_app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [dbnet]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    image: tcc-api:local
+    # Mesmo UID do dono do arquivo da chave do relayer (0400) em .docker/api/.
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      API_ENVIRONMENT: development
+      API_COOKIE_SECURE: "false"
+      API_DATABASE_URL: postgresql+psycopg://tcc_app:${API_APP_PASSWORD:-}@postgres:5432/tcc_api
+      API_RPC_URL: http://rpc-gateway:8080
+      API_CHAIN_ID: "31337"
+      API_ENERGY_REGISTRY_ADDRESS: ${ENERGY_REGISTRY_ADDRESS:-}
+      API_RELAYER_PRIVATE_KEY_FILE: /run/secrets/relayer_key
+      # Origens exatas pelas quais o navegador acessa o portal (a escrita exige o Origin exato).
+      API_ALLOWED_ORIGINS: ${API_ALLOWED_ORIGINS:-http://127.0.0.1:5174,http://localhost:5174}
+      # Atrás do nginx do distributor: uma entrada de X-Forwarded-For é nossa.
+      API_TRUSTED_PROXY_HOPS: "1"
+    secrets: [relayer_key]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rpc-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=4).status == 200 else 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    networks: [apinet, dbnet]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Deploy + Seed autoriza o relayer de desenvolvimento como operador (só quando a variável vem preenchida).
+  contracts-init:
+    environment:
+      RELAYER_ADDRESS: ${RELAYER_ADDRESS:-}
+
+  distributor:
+    volumes:
+      - ./docker/nginx/distributor.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [tcc, apinet]
+
+networks:
+  # Sem acesso externo: a API só conversa com o gateway e o banco.
+  apinet:
+    internal: true
+  dbnet:
+    internal: true
+
+volumes:
+  postgres-data:
+
+secrets:
+  relayer_key:
+    file: ./.docker/api/relayer.key

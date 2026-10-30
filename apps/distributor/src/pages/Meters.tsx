@@ -11,6 +11,7 @@ import {
   Notice,
   PageHeader,
   Section,
+  Skeleton,
   bytes32ToText,
   formatAddress,
   formatBytes32,
@@ -22,6 +23,7 @@ import {
   type CsvExport
 } from "@tcc/ui";
 import type { AdminActions } from "../App";
+import { PERMISSIONS, type Permission } from "../auth/permissions";
 import type { MeterView, RegistrySnapshot } from "../blockchain/registry";
 import { MeterWizard } from "../components/MeterWizard";
 import { formatFirmwareVersion, parseFirmwareVersion } from "../meters/firmware";
@@ -40,7 +42,11 @@ interface MetersProps {
   onClearTamper: (meterId: bigint, reason: string) => void;
   // Correção da versão de firmware informada no cadastro (campo informativo).
   onSetFirmwareVersion: (meterId: bigint, version: bigint) => void;
+  // Esconde o que o perfil não pode fazer (só organiza a tela: a API é quem autoriza). Sem a prop, tudo aparece.
+  can?: (permission: Permission) => boolean;
 }
+
+const allowAll = () => true;
 
 export function deviceLabel(view: MeterView): string {
   return bytes32ToText(view.meter.deviceId) ?? formatBytes32(view.meter.deviceId);
@@ -50,7 +56,7 @@ const statusFilterOptions = [
   { value: "operational", label: "Operacionais" },
   { value: "enrollment", label: "Aguardando ativação" },
   { value: "inactive", label: "Inativos" },
-  { value: "tamper", label: "Com tamper" }
+  { value: "tamper", label: "Com violação" }
 ];
 
 const metersExport: CsvExport<MeterView> = {
@@ -66,7 +72,7 @@ const metersExport: CsvExport<MeterView> = {
   ]
 };
 
-export function Meters({ meters, snapshot, actions, disabled, loading, onAssociate, onSetActive, onCustomerChange, onClearTamper, onSetFirmwareVersion }: MetersProps) {
+export function Meters({ meters, snapshot, actions, disabled, loading, onAssociate, onSetActive, onCustomerChange, onClearTamper, onSetFirmwareVersion, can = allowAll }: MetersProps) {
   const [wizardOpen, setWizardOpen] = useState(false);
   const [detailId, setDetailId] = useState<bigint | null>(null);
   const detail = meters.find((view) => view.meter.id === detailId) ?? null;
@@ -98,12 +104,14 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
   return (
     <>
       <PageHeader
-        actions={
-          <Button disabled={disabled || !snapshot} icon={<Plus aria-hidden size={16} />} onClick={() => setWizardOpen(true)} variant="primary">
-            Cadastrar medidor
-          </Button>
-        }
-        description="Medidores cadastrados, com identidade, versão do firmware informada e cliente associado."
+        actions={can(PERMISSIONS.metersRegister)
+          ? (
+            <Button disabled={disabled || !snapshot} icon={<Plus aria-hidden size={16} />} onClick={() => setWizardOpen(true)} variant="primary">
+              Cadastrar medidor
+            </Button>
+          )
+          : undefined}
+        description="Medidores cadastrados, com o dispositivo, a versão do firmware informada e o cliente associado."
         title="Medidores"
       />
       <Section flush>
@@ -111,9 +119,9 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
           caption="Medidores registrados"
           columns={columns}
           empty={
-            <EmptyState icon={<Gauge size={20} />} title={loading ? "Carregando medidores…" : "Nenhum medidor registrado"}>
-              {loading ? null : "Cadastre o primeiro medidor para começar a receber leituras."}
-            </EmptyState>
+            loading
+              ? <Skeleton label="Carregando medidores…" lines={4} />
+              : <EmptyState icon={<Gauge size={20} />} title="Nenhum medidor registrado">Cadastre o primeiro medidor para começar a receber leituras.</EmptyState>
           }
           filters={[{
             label: "Status",
@@ -135,7 +143,7 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
         />
       </Section>
 
-      {snapshot && (
+      {snapshot && can(PERMISSIONS.metersRegister) && (
         <MeterWizard
           actions={actions}
           disabled={disabled}
@@ -147,6 +155,7 @@ export function Meters({ meters, snapshot, actions, disabled, loading, onAssocia
 
       {detail && (
         <MeterDetail
+          can={can}
           disabled={disabled}
           onAssociate={onAssociate}
           onClose={() => setDetailId(null)}
@@ -171,8 +180,10 @@ function MeterDetail({
   onSetFirmwareVersion,
   onCustomerChange,
   onClearTamper,
+  can,
   now
 }: {
+  can: (permission: Permission) => boolean;
   view: MeterView;
   disabled: boolean;
   now: bigint;
@@ -195,6 +206,10 @@ function MeterDetail({
   const summary = statusSummary(status);
   const { meter, customerChange } = view;
   const changePending = !/^0x0+$/.test(customerChange.customer);
+  // Primeiro cliente e troca de cliente são permissões distintas (como nas rotas da API).
+  const canAssign = can(view.customer ? PERMISSIONS.customerChange : PERMISSIONS.customerAssign);
+  const canSetVersion = can(PERMISSIONS.metersSetFirmwareVersion);
+  const canSetActive = can(PERMISSIONS.metersSetActive);
 
   return (
     <Dialog
@@ -231,11 +246,12 @@ function MeterDetail({
       {meter.tamperDetected && (
         <Notice title="Violação registrada pelo medidor" tone="danger">
           <p>
-            As leituras continuam aceitas, com a marcação. Depois que a equipe de manutenção vistoriar o medidor no local, regularize
-            aqui: leituras sem violação voltam a ser aceitas e o medidor limpa o próprio registro na próxima consulta ao Oracle
-            (até 5 min; reiniciá-lo antecipa). O histórico continua marcado e o motivo fica gravado on-chain.
+            As leituras continuam sendo aceitas, com a marcação de violação. Depois que a manutenção vistoriar o medidor no local,
+            regularize aqui: o medidor volta a enviar leituras sem violação na próxima consulta ao serviço de leituras (até 5 minutos;
+            reiniciá-lo antecipa). O histórico continua marcado e o motivo fica gravado no registro.
           </p>
-          <form
+          {!can(PERMISSIONS.tamperClear) && <p>A regularização é feita por gerente ou administrador.</p>}
+          {can(PERMISSIONS.tamperClear) && <form
             className="inline-form"
             onSubmit={(event: FormEvent<HTMLFormElement>) => {
               event.preventDefault();
@@ -247,7 +263,7 @@ function MeterDetail({
             </Field>
             {confirmTamper ? (
               <div className="confirm-inline" role="group" aria-label="Confirmar regularização">
-                <span>Confirma que a vistoria em campo foi feita? A regularização é registrada on-chain e não pode ser desfeita.</span>
+                <span>Confirma que a vistoria em campo foi feita? A regularização fica gravada no registro e não pode ser desfeita.</span>
                 <Button onClick={() => setConfirmTamper(false)} size="sm" variant="ghost">Cancelar</Button>
                 <Button
                   disabled={disabled}
@@ -264,18 +280,20 @@ function MeterDetail({
             ) : (
               <Button disabled={disabled || !tamperReason.trim()} type="submit">Regularizar após vistoria</Button>
             )}
-          </form>
+          </form>}
         </Notice>
       )}
 
       {changePending && (
         <Notice
-          action={
-            <div className="row-actions">
-              <Button disabled={disabled || now < customerChange.effectiveAt} onClick={() => onCustomerChange(meter.id, "apply")} size="sm">Aplicar troca</Button>
-              <Button disabled={disabled} onClick={() => onCustomerChange(meter.id, "cancel")} size="sm" variant="ghost">Cancelar troca</Button>
-            </div>
-          }
+          action={can(PERMISSIONS.customerChange)
+            ? (
+              <div className="row-actions">
+                <Button disabled={disabled || now < customerChange.effectiveAt} onClick={() => onCustomerChange(meter.id, "apply")} size="sm">Aplicar troca</Button>
+                <Button disabled={disabled} onClick={() => onCustomerChange(meter.id, "cancel")} size="sm" variant="ghost">Cancelar troca</Button>
+              </div>
+            )
+            : undefined}
           title="Troca de cliente em aviso"
         >
           Nova carteira <code title={customerChange.customer}>{formatAddress(customerChange.customer)}</code>. Vale a partir de{" "}
@@ -283,8 +301,8 @@ function MeterDetail({
         </Notice>
       )}
 
-      <div className="detail-actions">
-        <form
+      {(canAssign || canSetVersion || canSetActive) && <div className="detail-actions">
+        {canAssign && <form
           className="inline-form"
           onSubmit={(event: FormEvent<HTMLFormElement>) => {
             event.preventDefault();
@@ -294,8 +312,8 @@ function MeterDetail({
         >
           <Field
             hint={view.customer
-              ? "Com cliente associado, a troca fica pública por 7 dias antes de valer (ou vale antes, se o cliente atual aceitar). Ao valer, cobranças já emitidas não mudam. O consumo até a troca valer fica com o cliente atual e não poderá ser cobrado do novo: emita a cobrança antes."
-              : "Associa o primeiro cliente; a partir daí, trocar a carteira exige proposta e aviso público de 7 dias."}
+              ? "A troca fica em aviso por 7 dias e só vale depois disso, ou antes, se o cliente atual aceitar. Cobranças já emitidas não mudam. O consumo até a troca fica com o cliente atual e não poderá ser cobrado do novo: emita a cobrança antes."
+              : "Associa o primeiro cliente. Depois disso, trocar a carteira exige uma proposta com aviso público de 7 dias."}
             id={`customer-${meter.id}`}
             label="Carteira do cliente"
           >
@@ -320,14 +338,14 @@ function MeterDetail({
           ) : (
             <Button disabled={disabled || !customer.trim()} type="submit">{view.customer ? "Propor troca" : "Associar"}</Button>
           )}
-        </form>
-        <form
+        </form>}
+        {canSetVersion && <form
           className="inline-form"
           onSubmit={(event: FormEvent<HTMLFormElement>) => {
             event.preventDefault();
             const version = parseFirmwareVersion(versionText);
             if (version === null) {
-              setVersionError("Informe a versão no formato 1.2.3 (cada parte após o primeiro ponto vai até 99).");
+              setVersionError("Use o formato 1.2.3 (depois do primeiro ponto, cada parte vai até 99).");
               return;
             }
             setVersionError("");
@@ -336,7 +354,7 @@ function MeterDetail({
         >
           <Field
             error={versionError}
-            hint="Só informativa: corrige o cadastro e não altera o que o medidor executa nem a aceitação de leituras."
+            hint="Só informativa: corrige o cadastro e não muda o que o medidor executa nem a aceitação de leituras."
             id={`firmware-version-${meter.id}`}
             label="Versão do firmware"
             required
@@ -344,8 +362,8 @@ function MeterDetail({
             <input autoComplete="off" onChange={(event) => { setVersionText(event.target.value); setVersionError(""); }} placeholder="1.5.0" value={versionText} />
           </Field>
           <Button disabled={disabled || !versionText.trim() || parseFirmwareVersion(versionText) === meter.firmwareVersion} type="submit">Corrigir versão</Button>
-        </form>
-        <div>
+        </form>}
+        {canSetActive && <div>
           {confirmToggle ? (
             <div className="confirm-inline">
               <span>{meter.active ? "Desativar? O medidor deixará de aceitar novas leituras." : "Ativar o medidor?"}</span>
@@ -367,28 +385,29 @@ function MeterDetail({
               {meter.active ? "Desativar medidor" : "Ativar medidor"}
             </Button>
           )}
-        </div>
-      </div>
+          <small className="ui-field-hint">Desativar só bloqueia o registro de novas leituras; não corta o fornecimento de energia.</small>
+        </div>}
+      </div>}
 
       <h3 className="subheading">Leituras ({view.readings.length})</h3>
       {view.readings.length === 0 ? (
         <p className="ui-muted">Este medidor ainda não tem leituras.</p>
       ) : (
         <div className="ui-table-scroll">
-          <table className="ui-table ui-table-compact">
+          <table className="ui-table ui-table-compact ui-table-responsive">
             <thead>
-              <tr><th>#</th><th>Horário</th><th className="ui-align-end">Contador</th><th className="ui-align-end">Potência</th><th className="ui-align-end">Tensão</th><th className="ui-align-end">FP</th><th>Violação</th></tr>
+              <tr><th>Nº</th><th>Horário</th><th className="ui-align-end">Contador</th><th className="ui-align-end">Potência</th><th className="ui-align-end">Tensão</th><th className="ui-align-end"><abbr title="Fator de potência">FP</abbr></th><th>Violação</th></tr>
             </thead>
             <tbody>
               {view.readings.slice().reverse().slice(0, 20).map((reading) => (
                 <tr key={reading.sequence.toString()}>
-                  <td>{reading.sequence.toString()}</td>
-                  <td className="ui-nowrap">{formatDate(reading.timestamp)}</td>
-                  <td className="ui-align-end">{formatKwh(reading.energyWh)}</td>
-                  <td className="ui-align-end">{formatMilli(reading.activePowerMw, "W")}</td>
-                  <td className="ui-align-end">{formatMilli(reading.voltageMv, "V")}</td>
-                  <td className="ui-align-end">{(reading.powerFactor / 1000).toFixed(3).replace(".", ",")}</td>
-                  <td>{reading.tamperDetected ? <Badge tone="danger">Sim</Badge> : "—"}</td>
+                  <td data-label="Nº">{reading.sequence.toString()}</td>
+                  <td className="ui-nowrap" data-label="Horário">{formatDate(reading.timestamp)}</td>
+                  <td className="ui-align-end" data-label="Contador">{formatKwh(reading.energyWh)}</td>
+                  <td className="ui-align-end" data-label="Potência">{formatMilli(reading.activePowerMw, "W")}</td>
+                  <td className="ui-align-end" data-label="Tensão">{formatMilli(reading.voltageMv, "V")}</td>
+                  <td className="ui-align-end" data-label="Fator de potência">{(reading.powerFactor / 1000).toFixed(3).replace(".", ",")}</td>
+                  <td data-label="Violação">{reading.tamperDetected ? <Badge tone="danger">Sim</Badge> : "—"}</td>
                 </tr>
               ))}
             </tbody>

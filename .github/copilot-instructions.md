@@ -18,6 +18,7 @@ Execute comandos no diretório de cada componente, salvo indicação contrária:
 | Formatação Solidity | `cd contracts && forge fmt --check` | — | — |
 | Serviço Oracle | `cd services/oracle && npm run build` ou `npm run typecheck` | `cd services/oracle && npm test` | `cd services/oracle && npm test -- test/validation.test.ts` |
 | Integração Oracle | `cd contracts && forge build`, depois iniciar Anvil efêmero (ex.: `anvil --port 18545`) | `cd services/oracle && ORACLE_RPC_URL=http://127.0.0.1:18545 npm run test:integration` | `... npm run test:integration -- -t "publishes normal reading"` |
+| API do portal (`services/api`) | `cd services/api && uv sync --frozen && uv run ruff check . && uv run mypy src` | `cd services/api && uv run pytest tests/unit` (integração exige `TEST_DATABASE_URL` e `TEST_ANVIL_RPC_URL`, nunca a porta 8545; ver `docs/testes.md`) | `... uv run pytest tests/unit/test_passwords.py` |
 | Firmware ESP32 | `cd firmware/esp32 && pio run -e esp32dev` | `cd firmware/esp32 && pio test -e native` | `cd firmware/esp32 && pio test -e native -f test_sensor_math` |
 
 Testes de integração do Oracle exigem um Anvil efêmero (`ORACLE_RPC_URL`); eles fazem deploy, avançam o relógio e desligam o automine, então nunca use o Anvil da stack local. Após alterar interface do contrato, regenere ABI versionada: `npm run generate --prefix packages/abi`.
@@ -33,6 +34,7 @@ Não há atualização remota de firmware: cada ESP32 sai com o firmware gravado
 ### Pontos de integração
 
 - Contrato: `contracts/src/EnergyRegistry.sol` aplica autorização, identidade e invariantes finais de cada leitura; `contracts/test/EnergyRegistry.t.sol` define comportamento esperado.
+- API do portal: `services/api/src/tcc_api` autentica os funcionários (Argon2id, sessão por cookie, CSRF/Origin), aplica o RBAC (`security/rbac.py`) e executa as operações on-chain como **operador** (`chain/`, `services/operations.py`); nunca recebe a chave do owner. Interface não é autorização: toda rota declara a permissão. Veja `docs/autenticacao-rbac.md` e `docs/carteiras-e-relayer.md`.
 - Oracle: `services/oracle/src/server.ts` separa bootstrap HTTPS de leituras mTLS e serializa operações por dispositivo; `validation.ts`, `authentication.ts`, `enrollment*.ts` e `blockchain.ts` validam dados, identidades e chamadas on-chain.
 - Protocolo: `firmware/esp32/src/protocol.cpp` e `services/oracle/src/canonical.ts` são implementações pareadas da representação canônica. `contracts/src/EnergyRegistry.sol` é fonte para o hash ABI usado em `recordReading`.
 - Firmware: `main.cpp` orquestra ciclo de medição; `identity.*` e `tls_identity.*` persistem identidades distintas; `sequence_store.*`, `transport.*` e `enrollment_protocol.*` preservam os gates de envio e enrollment.
@@ -48,7 +50,7 @@ Não há atualização remota de firmware: cada ESP32 sai com o firmware gravado
 
 ## Configuração local e artefatos gerados
 
-Mantenha credenciais e arquivos locais gerados fora do controle de versão: `.env` do Oracle, diretórios de certificados/chaves, dados de token/CSR, `src/secrets.h`, `src/tls_ca.h`, `src/tls_ota_ca.h` da ESP32 e `.pio/` são ignorados. Use arquivos de exemplo e somente certificados públicos de CA; nunca use `WiFiClientSecure::setInsecure()`.
+Mantenha credenciais e arquivos locais gerados fora do controle de versão: `.env` do Oracle, diretórios de certificados/chaves, dados de token/CSR, `src/secrets.h`, `src/tls_ca.h` da ESP32 e `.pio/` são ignorados. Use arquivos de exemplo e somente certificados públicos de CA; nunca use `WiFiClientSecure::setInsecure()`.
 
 `packages/abi/EnergyRegistry.json` é gerado e versionado. Atualize-o com comando de geração sempre que ABI pública Solidity mudar; então ajuste chamadas do Oracle, tipos compartilhados e protocolo do firmware somente quando forem afetados.
 

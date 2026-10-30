@@ -51,7 +51,7 @@ export function validateIdentification(draft: RegistrationDraft, registeredDevic
 export function validateFirmware(draft: RegistrationDraft): DraftErrors {
   if (!draft.firmwareVersion.trim()) return { firmwareVersion: "Informe a versão do firmware gravado no dispositivo." };
   if (parseFirmwareVersion(draft.firmwareVersion) === null) {
-    return { firmwareVersion: "Informe a versão no formato 1.2.3 (cada parte após o primeiro ponto vai até 99)." };
+    return { firmwareVersion: "Use o formato 1.2.3 (depois do primeiro ponto, cada parte vai até 99)." };
   }
   return {};
 }

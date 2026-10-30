@@ -15,6 +15,8 @@ flowchart TB
   end
   subgraph Servidor
     O[Oracle<br/>valida e publica]
+    A[API do portal<br/>autentica e opera]
+    P[(PostgreSQL)]
   end
   subgraph Cadeia
     C[EnergyRegistry<br/>registra e impõe regras]
@@ -25,7 +27,11 @@ flowchart TB
   end
   F -- leitura assinada, mTLS --> O
   O -- transações --> C
-  D -- leituras e escritas pela carteira --> C
+  D -- leituras: JSON-RPC --> C
+  D -- login, operações --> A
+  A --> P
+  A -- transações de operador --> C
+  D -- tarifa e operadores: carteira do owner --> C
   K -- leituras e escritas pela carteira --> C
 ```
 
@@ -34,7 +40,9 @@ flowchart TB
 | Firmware | Mede (ou simula), acumula energia, persiste estado na NVS, assina com Ed25519, autentica por mTLS, consulta o latch de tamper | Não se atualiza pela rede; não envia em modo `REAL` sem calibração |
 | Oracle | Autentica (mTLS + Ed25519), valida payload, lê a identidade no contrato, calcula `dataHash`, envia transações idempotentes | Não guarda registro off-chain de dispositivos; não emite certificados (assinatura offline) |
 | Contrato | Impõe permissões, monotonicidade, latch de tamper, aviso público na troca de titular, cobrança e pagamento | Não verifica Ed25519 nem a origem física do dado |
-| dApps | Leem o contrato e montam transações assinadas pela carteira | Não têm backend; verificações de UI não são autorização |
+| API do portal | Autentica funcionários (senha, sessão), aplica os perfis, simula e assina as operações do dia a dia com a chave de **operador**, grava operações e auditoria, confere a evidência das transações do owner | Não tem a chave do owner; não espelha medidores, clientes nem cobranças; não é o Oracle |
+| dApp Client | Lê o contrato e monta transações assinadas pela carteira do cliente | Não tem backend; verificações de UI não são autorização |
+| dApp Distributor | Login, telas por perfil, leitura do contrato pelo RPC; pede as escritas à API; tarifa e operadores na carteira do owner | Não decide permissão: a API e o contrato decidem |
 
 ## 2. Enrollment do dispositivo
 
@@ -212,11 +220,59 @@ stateDiagram-v2
   Pendente --> Pendente: nova proposta substitui a anterior (aceite da antiga reverte com ProposalChanged)
 ```
 
+## 6.1 Portal da distribuidora: login e operação pelo relayer
+
+Estado **implementado** na branch `feat/autenticacao-distribuidora` (não mesclada nem implantada). Detalhes: `docs/autenticacao-rbac.md`, `docs/api.md`, `docs/carteiras-e-relayer.md`.
+
+```mermaid
+sequenceDiagram
+    participant U as Funcionário (navegador)
+    participant A as API
+    participant D as PostgreSQL
+    participant G as RPC Gateway
+    participant R as EnergyRegistry
+    U->>A: POST /auth/login {usuário, senha}
+    A->>D: limite de tentativas; busca; Argon2id (hash fictício se o usuário não existe)
+    A->>D: cria a sessão (só o SHA-256 do token)
+    A-->>U: cookie HttpOnly + permissões + csrfToken
+    U->>A: POST /meters (cookie, X-CSRF-Token, Origin, Idempotency-Key)
+    A->>D: sessão válida? permissão meters.register? chain_operations = pending
+    A->>G: eth_call (simulação)
+    G->>R: simula registerMeter
+    A->>A: assina com a chave do operador (nonce de pending; trava consultiva)
+    A->>D: grava nonce, hash e bytes assinados
+    A->>G: eth_sendRawTransaction
+    G->>R: registerMeter (msg.sender = operador autorizado)
+    A->>G: receipt
+    A->>D: confirmed + evento de auditoria
+    A-->>U: 201 {txHash, result.meterId}
+    U->>G: confere o receipt (RPC público) e segue o fluxo do wizard
+```
+
+Falha parcial: se o receipt não chega a tempo, a operação fica `unknown` (202) e **nunca** é reassinada; `GET /operations/{id}` confere o receipt ou reenvia os mesmos bytes. A governança (tarifa, autorizar/revogar operador) é assinada na carteira do owner e a API só confere a evidência (`POST /governance/transactions`).
+
+Máquina de estados de uma operação:
+
+```mermaid
+stateDiagram-v2
+  [*] --> pending: pedido aceito
+  pending --> failed: simulação recusada (contractError)
+  pending --> submitted: assinada e enviada
+  submitted --> confirmed: receipt com sucesso
+  submitted --> failed: revertida / perdida (dropped, chain_reset)
+  submitted --> unknown: sem receipt a tempo
+  unknown --> confirmed: reconciliação encontra o receipt
+  unknown --> failed: perdida
+```
+
+**Fora do escopo desta entrega (futuro, sem especificação):** configuração de Wi-Fi dos medidores pelo cliente. O mecanismo atual (rede compilada no firmware) não mudou, e o dApp Client também não.
+
 ## 7. Persistência
 
 | Onde | O quê |
 |---|---|
-| Contrato | Medidores (com a versão informativa do firmware), chaves públicas, troca de titular pendente, leituras, cobranças (histórico nunca apagado) |
+| Contrato | Medidores (com a versão informativa do firmware), chaves públicas, Oracles e operadores, troca de titular pendente, leituras, cobranças (histórico nunca apagado) |
+| PostgreSQL (API) | Usuários (hash Argon2id), sessões (SHA-256 do token), rótulos de carteiras, operações pedidas (`chain_operations`) e auditoria *append-only*; **não** espelha dados do contrato |
 | NVS `identity` | Par Ed25519 e estado de provisionamento |
 | NVS `tlsidentity` | Chave P-256 (PEM) e certificado de cliente |
 | NVS `energy` | Sequence, checkpoint do contador (mWh), último envio, notificação de tamper |

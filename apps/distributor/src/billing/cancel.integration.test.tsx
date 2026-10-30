@@ -64,10 +64,10 @@ describe("Distribuidora: cancelamento de cobrança no Anvil", () => {
       (error) => classifyFailure(error).message === "Este período de leituras já foi cobrado.");
 
     // Conta sem permissão: o contrato rejeita (a UI não é a autorização).
-    const notOwner = await submitRegistryWrite(publicClient, chain.config, customer, createAnvilProvider(), {
+    const notOperator = await submitRegistryWrite(publicClient, chain.config, customer, createAnvilProvider(), {
       functionName: "cancelBill", args: [wrong.id, "tentativa do cliente"]
     }).catch((error: unknown) => error);
-    expect(classifyFailure(notOwner).message).toBe("A carteira conectada não tem permissão de administrador.");
+    expect(classifyFailure(notOperator).message).toBe("Esta conta não está autorizada a operar o registro.");
     expect((await getBill(wrong.id)).cancelled).toBe(false);
 
     const { receipt } = await ownerSubmit({ functionName: "cancelBill", args: [wrong.id, "Tarifa errada"] });

@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, LoaderCircle, TriangleAlert } from "lucide-react";
+import { CircleCheck, CircleX, LoaderCircle, TriangleAlert, X } from "lucide-react";
 import { CopyButton } from "./CopyButton";
 import type { Hash } from "viem";
 
@@ -56,7 +56,7 @@ export function TxStatus({ state, labels, onDismiss }: TxStatusProps) {
         )}
       </div>
       {onDismiss && !isTransactionInFlight(state) && (
-        <button aria-label="Fechar aviso" className="ui-icon-button" onClick={onDismiss} type="button">×</button>
+        <button aria-label="Fechar aviso" className="ui-icon-button" onClick={onDismiss} type="button"><X aria-hidden size={16} /></button>
       )}
     </div>
   );

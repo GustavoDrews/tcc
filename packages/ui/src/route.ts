@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 
 // Tela atual = caminho da URL (History API). Sem roteador: as telas são fixas e não têm parâmetros.
 // A rota só escolhe o que renderizar; autorização continua na carteira e no contrato.
@@ -31,4 +31,29 @@ export function usePathRoute<P extends string>(paths: Record<P, string>) {
 
   const page = (Object.keys(paths) as P[]).find((key) => paths[key] === path) ?? null;
   return { page, navigate, link };
+}
+
+/**
+ * A cada troca de tela: título da aba, rolagem ao topo, foco no <h1> (leitor de tela anuncia a nova tela) e
+ * entrada em fade do <main>. Na primeira renderização só o título é aplicado, sem mexer em foco nem rolagem.
+ */
+export function usePageChrome(key: string | null, title: string) {
+  const first = useRef(true);
+  useEffect(() => {
+    document.title = title;
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    document.documentElement.scrollTop = 0;
+    const main = document.querySelector<HTMLElement>("main");
+    main?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
+    if (main) {
+      main.classList.remove("ui-page-enter");
+      void main.offsetWidth;
+      main.classList.add("ui-page-enter");
+    }
+    // O título muda junto com a tela (key); depender só de key evita refocar quando só o texto muda.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
 }

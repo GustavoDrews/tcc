@@ -20,7 +20,8 @@ import {
   formatReferenceMonth,
   monthId,
   type Column,
-  type MonthKey
+  type MonthKey,
+  plural
 } from "@tcc/ui";
 import type { AdminActions } from "../App";
 import type { RegistrySnapshot } from "../blockchain/registry";
@@ -182,7 +183,7 @@ export function BatchBilling({ open, snapshot, actions, disabled, onClose }: Bat
 
   const footer = stage === "select" ? (
     <>
-      <span className="footer-count" aria-live="polite">{selectedPlans.length} selecionado(s) de {eligible.length} elegível(is)</span>
+      <span className="footer-count" aria-live="polite">{plural(selectedPlans.length, "selecionado", "selecionados")} de {plural(eligible.length, "elegível", "elegíveis")}</span>
       <Button onClick={onClose} variant="ghost">Cancelar</Button>
       <Button
         disabled={selectedPlans.length === 0}
@@ -193,19 +194,19 @@ export function BatchBilling({ open, snapshot, actions, disabled, onClose }: Bat
         }}
         variant="primary"
       >
-        Revisar {selectedPlans.length || ""} cobrança(s)
+        Revisar {selectedPlans.length || ""} {selectedPlans.length === 1 ? "cobrança" : "cobranças"}
       </Button>
     </>
   ) : stage === "review" ? (
     <>
       <Button onClick={() => setStage("select")} variant="ghost">Alterar seleção</Button>
-      <Button disabled={disabled} onClick={start} variant="primary">Confirmar e gerar {selectedPlans.length} cobrança(s)</Button>
+      <Button disabled={disabled} onClick={start} variant="primary">Confirmar e gerar {plural(selectedPlans.length, "cobrança", "cobranças")}</Button>
     </>
   ) : (
     <>
       {running && <Button onClick={() => { stopRef.current = true; }} variant="danger">Interromper restantes</Button>}
       {!running && summary.recoverable > 0 && (
-        <Button disabled={disabled} onClick={() => void retry()} variant="primary">Repetir {summary.recoverable} recuperável(is)</Button>
+        <Button disabled={disabled} onClick={() => void retry()} variant="primary">Repetir {plural(summary.recoverable, "falha recuperável", "falhas recuperáveis")}</Button>
       )}
       {!running && <Button onClick={onClose}>Fechar</Button>}
     </>
@@ -213,7 +214,7 @@ export function BatchBilling({ open, snapshot, actions, disabled, onClose }: Bat
 
   return (
     <Dialog
-      description="Uma cobrança por medidor, cada uma com aprovação própria na carteira."
+      description="O portal emite uma cobrança por medidor, em sequência."
       dismissible={!running}
       footer={footer}
       onClose={onClose}
@@ -261,8 +262,8 @@ export function BatchBilling({ open, snapshot, actions, disabled, onClose }: Bat
 
       {stage === "review" && (
         <>
-          <Notice tone="info" title={`${selectedPlans.length} cobrança(s) a emitir`}>
-            A carteira pedirá uma aprovação por medidor, em sequência. Cada cobrança só é considerada emitida após a
+          <Notice tone="info" title={`${plural(selectedPlans.length, "cobrança", "cobranças")} a emitir`}>
+            O portal emite uma cobrança por medidor, em sequência. Cada cobrança só é considerada emitida depois da
             confirmação; falhas individuais não desfazem as já confirmadas.
           </Notice>
           <div className="ui-table-scroll">
@@ -283,7 +284,7 @@ export function BatchBilling({ open, snapshot, actions, disabled, onClose }: Bat
               <tfoot><tr><td colSpan={5}><strong>Total estimado</strong></td><td className="ui-align-end"><strong>{formatValue(totalEstimated)}</strong><BrlEquivalent amountWei={totalEstimated} /></td></tr></tfoot>
             </table>
           </div>
-          <p className="ui-muted">Vencimento: {dueText.replace("T", " ")}</p>
+          <p className="ui-muted">Vencimento: {dueText.slice(0, 10).split("-").reverse().join("/")} {dueText.slice(11)}</p>
           <section aria-label="Equivalente aproximado do lote em reais" className="batch-quote">
             <p>
               Tarifa vigente: {snapshot.tariffWeiPerWh.toString()} wei/Wh
@@ -302,7 +303,7 @@ export function BatchBilling({ open, snapshot, actions, disabled, onClose }: Bat
         <>
           <div className="batch-progress" aria-live="polite">
             <progress max={items.length || 1} value={processed} />
-            <span>{processed} de {items.length} processado(s) · {summary.confirmed} criada(s){summary.alreadyBilled ? ` · ${summary.alreadyBilled} já faturada(s)` : ""}{summary.recoverable ? ` · ${summary.recoverable} recuperável(is)` : ""}{summary.definitive ? ` · ${summary.definitive} com falha definitiva` : ""}</span>
+            <span>{processed} de {plural(items.length, "processado", "processados")} · {plural(summary.confirmed, "criada", "criadas")}{summary.alreadyBilled ? ` · ${plural(summary.alreadyBilled, "já faturada", "já faturadas")}` : ""}{summary.recoverable ? ` · ${plural(summary.recoverable, "falha recuperável", "falhas recuperáveis")}` : ""}{summary.definitive ? ` · ${plural(summary.definitive, "falha definitiva", "falhas definitivas")}` : ""}</span>
           </div>
           <ul className="batch-results">
             {items.map((item) => <ResultRow item={item} key={batchKey(item.plan)} />)}
@@ -315,7 +316,7 @@ export function BatchBilling({ open, snapshot, actions, disabled, onClose }: Bat
 
 const runningLabels = {
   preparing: "Validando…",
-  "awaiting-wallet": "Aguardando aprovação na carteira…",
+  "awaiting-wallet": "Aguardando aprovação…",
   submitted: "Enviada, aguardando confirmação…",
   confirming: "Aguardando confirmação…"
 };

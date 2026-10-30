@@ -31,19 +31,9 @@ export async function detectAuthorizedWallet(provider: InjectedProvider): Promis
   return { address: getAddress(addresses[0]), chainId: await client.getChainId() };
 }
 
-/** Aplica o evento `accountsChanged` da carteira: lista vazia desconecta; senão troca só o endereço. */
-export function applyAccountsChanged(
-  current: ConnectedWallet | null,
-  accounts: readonly string[]
-): ConnectedWallet | null {
-  if (!accounts[0]) return null;
-  const address = getAddress(accounts[0]);
-  return current ? { ...current, address } : current;
-}
-
 /**
  * Indica se a carteira conectada é o owner do contrato na rede esperada.
- * Serve só para a interface: quem autoriza é o contrato (`onlyOwner`).
+ * Serve só para avisar antes de pedir a assinatura: quem autoriza é o contrato (`onlyOwner`).
  */
 export function isOwnerWallet(wallet: ConnectedWallet | null, owner: string | undefined, chainId: number): boolean {
   return Boolean(

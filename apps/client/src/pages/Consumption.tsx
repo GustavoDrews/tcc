@@ -12,6 +12,7 @@ import {
   formatDate,
   formatDay,
   formatKwh,
+  plural,
   type CsvExport,
   type LinePoint
 } from "@tcc/ui";
@@ -65,7 +66,7 @@ export function Consumption({ meters, nowMs = Date.now() }: { meters: Pick<Custo
   if (current?.closing && current.baseline) {
     const base = current.baseline;
     const origin = current.partial ? base.timestamp : current.start;
-    points.push({ key: "origin", x: Number(origin), y: 0, xLabel: current.partial ? `Primeira leitura (${formatDate(base.timestamp)})` : `Início do mês (base: leitura de ${formatDate(base.timestamp)})`, display: formatKwh(0n) });
+    points.push({ key: "origin", x: Number(origin), y: 0, xLabel: current.partial ? `Primeira leitura (${formatDate(base.timestamp)})` : `Início do mês (referência: leitura de ${formatDate(base.timestamp)})`, display: formatKwh(0n) });
     for (const reading of current.readings) {
       if (current.partial && reading === base) continue;
       const delta = reading.energyWh - base.energyWh;
@@ -84,7 +85,7 @@ export function Consumption({ meters, nowMs = Date.now() }: { meters: Pick<Custo
             </select>
           </label>
         ) : undefined}
-        description="Consumo mensal, calculado pela diferença entre as leituras do medidor."
+        description="Quanto você consumiu em cada mês, calculado pela diferença entre as leituras do medidor."
         title="Consumo"
       />
 
@@ -102,7 +103,7 @@ export function Consumption({ meters, nowMs = Date.now() }: { meters: Pick<Custo
               />
               <div className="month-facts">
                 <Metric
-                  hint={comparison ? `${monthLabel(comparison.previous.key, true)}: ${formatKwh(comparison.previous.consumptionWh ?? 0n)}` : "Requer dois meses completos com leitura"}
+                  hint={comparison ? `${monthLabel(comparison.previous.key, true)}: ${formatKwh(comparison.previous.consumptionWh ?? 0n)}` : "Precisa de dois meses completos com leitura"}
                   label="Comparação com o mês anterior"
                   tone={comparison && comparison.deltaWh > 0n ? "warning" : undefined}
                   value={comparison ? `${comparison.deltaWh >= 0n ? "+" : "−"}${formatKwh(comparison.deltaWh < 0n ? -comparison.deltaWh : comparison.deltaWh)}${comparison.deltaPermille !== null ? ` (${formatPermille(comparison.deltaPermille)})` : ""}` : "—"}
@@ -110,7 +111,7 @@ export function Consumption({ meters, nowMs = Date.now() }: { meters: Pick<Custo
                 <Metric
                   hint={current?.baseline && current.closing ? `de ${formatDate(current.baseline.timestamp)} a ${formatDate(current.closing.timestamp)}` : undefined}
                   label="Período considerado"
-                  value={current?.closing ? `${current.readings.length} leitura(s)` : "—"}
+                  value={current?.closing ? plural(current.readings.length, "leitura", "leituras") : "—"}
                 />
                 <Metric label="Última leitura disponível" value={lastReading ? formatDate(lastReading.timestamp) : "—"} hint={lastReading ? `Contador: ${formatKwh(lastReading.energyWh)}` : undefined} />
               </div>
@@ -123,19 +124,19 @@ export function Consumption({ meters, nowMs = Date.now() }: { meters: Pick<Custo
                   startLabel: formatDay(current!.start),
                   endLabel: formatDay(current!.end - 1n)
                 }}
-                legend="Acumulado desde a base do mês, em degraus: só muda quando há leitura (cadência padrão de 24 h)."
+                legend="Consumo acumulado no mês. A linha só sobe quando o medidor envia uma leitura, normalmente uma por dia."
                 points={points}
                 title={`Evolução do consumo em ${current ? monthLabel(current.key, true) : ""}`}
                 unit="kWh"
               />
             ) : (
-              <p className="ui-muted chart-empty">Leituras insuficientes neste mês para desenhar a evolução.</p>
+              <p className="ui-muted chart-empty">Ainda não há leituras suficientes neste mês para mostrar a evolução.</p>
             )}
           </Section>
 
           <Section
             actions={<ExportButton config={historyExport(peak?.id)} rows={history.slice().reverse()} />}
-            description="Meses sem leitura aparecem como lacuna; o consumo do intervalo é contado no mês da leitura seguinte."
+            description="Meses sem leitura aparecem como lacuna. O consumo desse intervalo é contado no mês da leitura seguinte."
             title="Histórico mensal"
           >
             <div className="history-layout">
@@ -157,17 +158,17 @@ export function Consumption({ meters, nowMs = Date.now() }: { meters: Pick<Custo
               <div>
                 <h3 className="subheading">Detalhe por mês</h3>
                 <div className="ui-table-scroll">
-                  <table className="ui-table history-table">
+                  <table className="ui-table ui-table-responsive history-table">
                     <caption className="ui-visually-hidden">Histórico mensal de consumo</caption>
-                    <thead><tr><th>Mês</th><th className="ui-align-end">Consumo</th><th className="ui-col-low">Base</th><th className="ui-col-low">Fechamento</th><th>Observação</th></tr></thead>
+                    <thead><tr><th>Mês</th><th className="ui-align-end">Consumo</th><th className="ui-col-low">Leitura inicial</th><th className="ui-col-low">Leitura final</th><th>Observação</th></tr></thead>
                     <tbody>
                       {history.slice().reverse().map((month) => (
                         <tr key={month.id}>
-                          <td>{monthLabel(month.key, true)}</td>
-                          <td className="ui-align-end">{month.consumptionWh === null ? "—" : formatKwh(month.consumptionWh)}</td>
-                          <td className="ui-col-low">{month.baseline ? `${formatKwh(month.baseline.energyWh)} · ${formatDay(month.baseline.timestamp)}` : "—"}</td>
-                          <td className="ui-col-low">{month.closing ? `${formatKwh(month.closing.energyWh)} · ${formatDay(month.closing.timestamp)}` : "—"}</td>
-                          <td className="ui-muted">{monthNote(month) || (peak?.id === month.id ? "Pico do período" : "")}</td>
+                          <td data-label="Mês">{monthLabel(month.key, true)}</td>
+                          <td className="ui-align-end" data-label="Consumo">{month.consumptionWh === null ? "—" : formatKwh(month.consumptionWh)}</td>
+                          <td className="ui-col-low" data-label="Leitura inicial">{month.baseline ? `${formatKwh(month.baseline.energyWh)} · ${formatDay(month.baseline.timestamp)}` : "—"}</td>
+                          <td className="ui-col-low" data-label="Leitura final">{month.closing ? `${formatKwh(month.closing.energyWh)} · ${formatDay(month.closing.timestamp)}` : "—"}</td>
+                          <td className="ui-muted" data-label="Observação">{monthNote(month) || (peak?.id === month.id ? "Pico do período" : "")}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -189,10 +190,10 @@ function historyExport(peakId: string | undefined): CsvExport<MonthSummary> {
     columns: [
       { header: "Mês", value: (month) => monthLabel(month.key, true) },
       { header: "Consumo (kWh)", value: (month) => (month.consumptionWh === null ? null : csvDecimal(month.consumptionWh, 3)) },
-      { header: "Base (kWh)", value: (month) => (month.baseline ? csvDecimal(month.baseline.energyWh, 3) : null) },
-      { header: "Data da base", value: (month) => (month.baseline ? formatDay(month.baseline.timestamp) : "") },
-      { header: "Fechamento (kWh)", value: (month) => (month.closing ? csvDecimal(month.closing.energyWh, 3) : null) },
-      { header: "Data do fechamento", value: (month) => (month.closing ? formatDay(month.closing.timestamp) : "") },
+      { header: "Leitura inicial (kWh)", value: (month) => (month.baseline ? csvDecimal(month.baseline.energyWh, 3) : null) },
+      { header: "Data da leitura inicial", value: (month) => (month.baseline ? formatDay(month.baseline.timestamp) : "") },
+      { header: "Leitura final (kWh)", value: (month) => (month.closing ? csvDecimal(month.closing.energyWh, 3) : null) },
+      { header: "Data da leitura final", value: (month) => (month.closing ? formatDay(month.closing.timestamp) : "") },
       { header: "Observação", value: (month) => monthNote(month) || (peakId === month.id ? "Pico do período" : "") }
     ]
   };

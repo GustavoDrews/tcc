@@ -71,7 +71,7 @@ describe("Cobranças (distribuidora): filtros e exportação locais", () => {
     expect(screen.getByText("2 de 4")).toBeTruthy();
     await user.selectOptions(screen.getByLabelText("Vencimento"), "7");
     expect(ids()).toEqual(["#2"]);
-    expect(document.querySelector(".ui-table-summary")?.textContent).toContain("1 cobrança(s)");
+    expect(document.querySelector(".ui-table-summary")?.textContent).toContain("1 cobrança");
 
     await user.click(screen.getByRole("button", { name: "Limpar filtros" }));
     expect(ids()).toHaveLength(4);
@@ -126,8 +126,8 @@ describe("Cobranças (distribuidora): cancelamento", () => {
     const { noChainCalls } = renderBills(withCancelled);
     const summary = () => document.querySelector(".ui-table-summary")?.textContent ?? "";
     // Total válido = 10.000 (#1) + 12.345.678.901.234.567 (#2) + 20.000 (#3) + 10.000 (#4); #5 (99.000) fora.
-    expect(summary()).toContain("5 cobrança(s)");
-    expect(summary()).toContain("1 cancelada(s), fora dos totais");
+    expect(summary()).toContain("5 cobranças");
+    expect(summary()).toContain("1 cancelada, fora dos totais");
     expect(summary()).toContain("(3)");
     await user.selectOptions(screen.getByLabelText("Status"), "pending");
     expect(ids()).toEqual(["#3", "#2"]);

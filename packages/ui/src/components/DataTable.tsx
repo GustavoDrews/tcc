@@ -10,7 +10,7 @@ export interface Column<Row> {
   render: (row: Row) => ReactNode;
   sortValue?: (row: Row) => SortValue;
   align?: "start" | "end";
-  // Coluna escondida em telas estreitas (a informação continua no detalhe da linha).
+  // Coluna secundária: a tabela rola na horizontal dentro do quadro e, no celular, ela aparece nos cartões.
   priority?: "low";
 }
 
@@ -208,7 +208,7 @@ export function DataTable<Row>({
           )}
         </div>
       )}
-      <div className="ui-table-scroll">
+      <div className="ui-table-scroll" tabIndex={0}>
         <table className="ui-table ui-table-responsive">
           <caption className="ui-visually-hidden">{caption}</caption>
           <thead>
@@ -260,6 +260,13 @@ export function DataTable<Row>({
                     if ((event.target as HTMLElement).closest("button, input, a, select, label")) return;
                     onRowClick(row);
                   } : undefined}
+                  onKeyDown={onRowClick ? (event) => {
+                    // Só quando o foco está na própria linha: Enter/Espaço dentro de um botão da linha não a aciona.
+                    if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+                    event.preventDefault();
+                    onRowClick(row);
+                  } : undefined}
+                  tabIndex={onRowClick ? 0 : undefined}
                 >
                   {selection && (
                     <td className="ui-col-select" data-label="Selecionar">

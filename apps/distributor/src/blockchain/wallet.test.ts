@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAccountsChanged, connectWalletWithAccountPicker, isOwnerWallet } from "./wallet";
+import { connectWalletWithAccountPicker, isOwnerWallet } from "./wallet";
 import type { InjectedProvider } from "../types/window";
 
 const OWNER = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
@@ -27,14 +27,11 @@ describe("seleção de conta da carteira", () => {
     expect(wallet).toEqual({ address: CLIENT_A, chainId: 31337 });
   });
 
-  it("acompanha accountsChanged entre owner e cliente", () => {
+  it("reconhece o owner só na rede esperada, ignorando a capitalização", () => {
     const owner = { address: OWNER as `0x${string}`, chainId: 31337 };
-    const asClient = applyAccountsChanged(owner, [CLIENT_A.toLowerCase()]);
-    expect(asClient?.address).toBe(CLIENT_A);
-    expect(isOwnerWallet(asClient, OWNER, 31337)).toBe(false);
-    const backToOwner = applyAccountsChanged(asClient, [OWNER.toLowerCase()]);
-    expect(isOwnerWallet(backToOwner, OWNER, 31337)).toBe(true);
-    expect(applyAccountsChanged(owner, [])).toBeNull();
-    expect(applyAccountsChanged(null, [OWNER])).toBeNull();
+    expect(isOwnerWallet(owner, OWNER.toLowerCase(), 31337)).toBe(true);
+    expect(isOwnerWallet({ address: CLIENT_A as `0x${string}`, chainId: 31337 }, OWNER, 31337)).toBe(false);
+    expect(isOwnerWallet({ ...owner, chainId: 1 }, OWNER, 31337)).toBe(false);
+    expect(isOwnerWallet(null, OWNER, 31337)).toBe(false);
   });
 });

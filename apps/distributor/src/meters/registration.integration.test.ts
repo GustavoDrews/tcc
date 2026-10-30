@@ -79,7 +79,7 @@ describe("Cadastro com a versão informativa do firmware contra EnergyRegistry r
       .rejects.toSatisfy((error) => classifyFailure(error).errorName === "ZeroValue");
   });
 
-  it("owner corrige a versão informada mesmo com cliente associado; outra conta não pode", async () => {
+  it("owner corrige a versão informada mesmo com cliente associado; conta sem papel de operador não pode", async () => {
     const meterId = (await loadRegistrySnapshot(publicClient, chain.config)).meters.find((entry) => entry.customer === chain.accounts[1])!.meter.id;
     await write({ functionName: "setMeterFirmwareVersion", args: [meterId, 10_600n] });
     expect((await viewOf(meterId)).meter.firmwareVersion).toBe(10_600n);
@@ -88,7 +88,7 @@ describe("Cadastro com a versão informativa do firmware contra EnergyRegistry r
       .rejects.toSatisfy((error) => classifyFailure(error).errorName === "ZeroValue");
     await expect(
       submitRegistryWrite(publicClient, chain.config, chain.accounts[3], createAnvilProvider(), { functionName: "setMeterFirmwareVersion", args: [meterId, 10_700n] })
-    ).rejects.toSatisfy((error) => classifyFailure(error).errorName === "NotOwner");
+    ).rejects.toSatisfy((error) => classifyFailure(error).errorName === "NotOperator");
   });
 
   it("a versão informativa não bloqueia leituras: o contrato aceita a leitura de um medidor recém-cadastrado", async () => {

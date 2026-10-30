@@ -74,6 +74,16 @@ jobs:
             [ "$code" = "200" ]
           done
 
+      # Sem sessão a API responde 401: prova que o Caddy encaminha /api/* à API (e não ao dApp, que devolveria 200 com HTML).
+      - name: Smoke test API do portal
+        run: |
+          code="$(curl -sS -o /dev/null -w '%{http_code}' --retry 5 --retry-delay 3 --retry-all-errors https://distributor.gustavodrews.dev/api/v1/auth/me)"
+          echo "/api/v1/auth/me -> $code"
+          [ "$code" = "401" ]
+          # /readyz e /healthz são internos: pelo domínio público caem no dApp (HTML), nunca na API.
+          out="$(curl -sS https://distributor.gustavodrews.dev/readyz)"
+          echo "$out" | grep -qi '<!doctype html' || { echo "/readyz não deveria chegar à API"; exit 1; }
+
       - name: Cleanup SSH
         if: always()
         run: rm -f ~/.ssh/id_deploy

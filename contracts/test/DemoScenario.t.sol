@@ -97,15 +97,29 @@ contract DemoScenarioTest is Test, SeedScript {
         registry.createBill(1, 4, 5, block.timestamp + 1 days);
     }
 
+    function test_SeedAuthorizesTheRelayerOnlyWhenAnAddressIsGiven() public {
+        address account = address(0x4E1A7E);
+        _authorizeRelayer(registry, address(0));
+        assertFalse(registry.authorizedOperators(account));
+        assertFalse(registry.authorizedOperators(address(0)));
+
+        _authorizeRelayer(registry, account);
+        assertTrue(registry.authorizedOperators(account));
+        // O operador de desenvolvimento não ganha nada do owner: tarifa continua só dele.
+        vm.prank(account);
+        vm.expectRevert(EnergyRegistry.NotOwner.selector);
+        registry.setTariff(1);
+    }
+
     function test_ClientCannotAdministrate() public {
         vm.startPrank(DEFAULT_CLIENT_A);
         vm.expectRevert(EnergyRegistry.NotOwner.selector);
         registry.setTariff(1);
-        vm.expectRevert(EnergyRegistry.NotOwner.selector);
+        vm.expectRevert(EnergyRegistry.NotOperator.selector);
         registry.createBill(3, 4, 5, block.timestamp + 1 days);
-        vm.expectRevert(EnergyRegistry.NotOwner.selector);
+        vm.expectRevert(EnergyRegistry.NotOperator.selector);
         registry.setMeterCustomer(1, DEFAULT_CLIENT_A);
-        vm.expectRevert(EnergyRegistry.NotOwner.selector);
+        vm.expectRevert(EnergyRegistry.NotOperator.selector);
         registry.deactivateMeter(1);
         vm.stopPrank();
     }

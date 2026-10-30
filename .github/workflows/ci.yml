@@ -213,6 +213,68 @@ jobs:
           ORACLE_RPC_URL: http://127.0.0.1:8545
         run: npm run test:integration
 
+  api:
+    name: API (FastAPI + PostgreSQL)
+    runs-on: ubuntu-latest
+    # PostgreSQL efêmero do job: o nome do banco termina em _test, exigido pela guarda dos testes (tests/support.py).
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci-postgres
+          POSTGRES_DB: tcc_api_ci_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tcc_api_ci_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+      # Os testes de integração implantam o contrato a partir do artefato compilado.
+      - name: Build contracts
+        working-directory: contracts
+        run: |
+          forge build
+          test -f out/EnergyRegistry.sol/EnergyRegistry.json
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.3"
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: services/api/uv.lock
+      - name: Dependências (uv.lock congelado)
+        working-directory: services/api
+        run: uv sync --frozen
+      - name: Lint, formatação e tipos
+        working-directory: services/api
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy src
+      - name: Testes unitários
+        working-directory: services/api
+        run: uv run pytest tests/unit -q
+      - name: Anvil efêmero (porta fora da 8545)
+        run: |
+          anvil --port 18545 --silent > "$RUNNER_TEMP/anvil.log" 2>&1 &
+          for _ in $(seq 1 60); do cast block-number --rpc-url http://127.0.0.1:18545 >/dev/null 2>&1 && exit 0; sleep 0.5; done
+          cat "$RUNNER_TEMP/anvil.log" >&2; exit 1
+      # Integração real: PostgreSQL e Anvil deste job. Sem as variáveis a suíte FALHA (nunca aparece como pulada).
+      - name: Testes de integração (PostgreSQL + Anvil)
+        working-directory: services/api
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://postgres:ci-postgres@127.0.0.1:5432/tcc_api_ci_test
+          TEST_ANVIL_RPC_URL: http://127.0.0.1:18545
+        run: uv run pytest tests/integration -q --cov=tcc_api --cov-report=term-missing
+
   docker:
     name: Docker
     runs-on: ubuntu-latest
@@ -223,6 +285,9 @@ jobs:
       CLOUDFLARE_TUNNEL_TOKEN: ci-placeholder
       BROWSER_RPC_URL: https://rpc.gustavodrews.dev
       ENERGY_REGISTRY_ADDRESS: "0x0000000000000000000000000000000000000001"
+      POSTGRES_PASSWORD: ci-placeholder
+      API_MIGRATOR_PASSWORD: ci-placeholder
+      API_APP_PASSWORD: ci-placeholder
     steps:
       - uses: actions/checkout@v6
         with:
@@ -230,9 +295,14 @@ jobs:
           submodules: recursive
       - name: Compose config (local)
         run: docker compose -f compose.yaml config -q
+      - name: Compose config (local com API e PostgreSQL)
+        run: |
+          docker compose -f compose.yaml -f compose.api.yaml config -q
+          docker compose -f compose.yaml -f compose.api.yaml --profile init config -q
       - name: Compose config (VPS)
         run: |
           docker compose -f compose.yaml -f compose.vps.yaml config -q
+          docker compose -f compose.yaml -f compose.vps.yaml --profile init config -q
           docker compose -f compose.yaml -f compose.vps.yaml --profile tunnel config -q
       - name: Caddyfile (VPS)
         run: docker run --rm -e PUBLIC_DOMAIN=example.com -v "$PWD/docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10.2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
@@ -243,7 +313,12 @@ jobs:
             grep -qF "sha256-$hash" docker/caddy/Caddyfile || { echo "Atualize o hash da CSP em docker/caddy/Caddyfile: sha256-$hash ($app)"; exit 1; }
           done
       - name: Build images
-        run: docker compose -f compose.yaml -f compose.vps.yaml build client distributor oracle rpc-gateway
+        run: docker compose -f compose.yaml -f compose.vps.yaml build client distributor oracle rpc-gateway api
+      # A imagem da API precisa importar o pacote: um erro de caminho ou dependência aparece aqui, não só na subida.
+      - name: Imagem da API
+        run: |
+          docker build -f services/api/Dockerfile -t tcc-api:ci .
+          docker run --rm tcc-api:ci python -c "import tcc_api.main"
 
   security:
     name: Security
@@ -260,7 +335,7 @@ jobs:
         run: git check-ignore .env .docker/vps.env >/dev/null
       - name: Valores de segredos
         run: |
-          if git grep -nE '(ANVIL_MNEMONIC|ORACLE_PRIVATE_KEY|CLOUDFLARE_TUNNEL_TOKEN|TUNNEL_TOKEN)=[^[:space:]$"]{8,}' -- . ':!.github/workflows/ci.yml' | sed -E 's/=.*/=<redigido>/' | grep .; then
+          if git grep -nE '(ANVIL_MNEMONIC|ORACLE_PRIVATE_KEY|CLOUDFLARE_TUNNEL_TOKEN|TUNNEL_TOKEN|API_RELAYER_PRIVATE_KEY|POSTGRES_PASSWORD|API_APP_PASSWORD|API_MIGRATOR_PASSWORD)=[^[:space:]$"]{8,}' -- . ':!.github/workflows/ci.yml' | sed -E 's/=.*/=<redigido>/' | grep .; then
             echo "Possível valor de segredo versionado" >&2; exit 1
           fi
           if git grep -nE -e '-----BEGIN [A-Z ]*PRIVATE KEY-----$' -- . ':!.github/workflows/ci.yml' | sed -E 's/:.*/: chave privada/' | grep .; then
