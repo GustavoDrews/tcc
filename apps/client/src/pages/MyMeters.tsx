@@ -30,16 +30,16 @@ function TransferCard({ view, now, busy, onAccept }: { view: CustomerMeterView; 
         ]}
       />
       <Notice tone="warning">
-        A distribuidora propôs transferir este medidor. Sem a sua anuência, a transferência só vale após o aviso
-        {now < view.customerChange.effectiveAt ? ` (faltam ${timeUntil(view.customerChange.effectiveAt, now)})` : ""}. Se você não
-        reconhece esta mudança, entre em contato com a distribuidora antes do prazo. Depois dela, as cobranças deste medidor passam
-        a ser emitidas para a nova carteira.
+        A distribuidora propôs passar este medidor para outra carteira. Sem a sua aceitação, a mudança só vale depois do aviso público
+        {now < view.customerChange.effectiveAt ? ` (faltam ${timeUntil(view.customerChange.effectiveAt, now)})` : ""}.
+        Se você não reconhece a mudança, fale com a distribuidora antes do prazo. Depois dele, as cobranças deste medidor passam a ser
+        emitidas para a nova carteira.
       </Notice>
       {confirming ? (
         <div className="confirm-inline">
-          <span>Confirmar a transferência? A mudança vale assim que a operação for confirmada.</span>
+          <span>Confirmar a transferência? Ela vale assim que a operação for confirmada.</span>
           <Button onClick={() => setConfirming(false)} size="sm" variant="ghost">Voltar</Button>
-          <Button disabled={busy} onClick={() => { setConfirming(false); onAccept(); }} size="sm" variant="primary">Confirmar aprovação</Button>
+          <Button disabled={busy} onClick={() => { setConfirming(false); onAccept(); }} size="sm" variant="primary">Confirmar transferência</Button>
         </div>
       ) : (
         <div className="row-actions">
@@ -55,7 +55,7 @@ export function MyMeters({ meters, now, busy, onAcceptTransfer }: MyMetersProps)
     <>
       <PageHeader description="Dados do seu medidor e leituras recentes." title="Medidor" />
       {meters.length === 0 && (
-        <Section><EmptyState icon={<Gauge size={20} />} title="Nenhum medidor associado a esta carteira" /></Section>
+        <Section><EmptyState icon={<Gauge size={20} />} title="Nenhum medidor associado a esta carteira">A distribuidora precisa associar um medidor à sua carteira.</EmptyState></Section>
       )}
       {meters.map((view) => {
         const { meter, readings } = view;
@@ -88,14 +88,14 @@ export function MyMeters({ meters, now, busy, onAcceptTransfer }: MyMetersProps)
               />
               {readings.length > 0 && (
                 <div className="ui-table-scroll">
-                  <table className="ui-table ui-table-compact">
+                  <table className="ui-table ui-table-compact ui-table-responsive">
                     <caption className="ui-visually-hidden">Códigos de autenticação das leituras recentes</caption>
                     <thead><tr><th>Horário</th><th>Código de autenticação</th></tr></thead>
                     <tbody>
                       {readings.slice().reverse().slice(0, 10).map((reading) => (
                         <tr key={reading.sequence.toString()}>
-                          <td className="ui-nowrap">{formatDate(reading.timestamp)}</td>
-                          <td><code title={reading.dataHash}>{formatBytes32(reading.dataHash)}</code></td>
+                          <td className="ui-nowrap" data-label="Horário">{formatDate(reading.timestamp)}</td>
+                          <td data-label="Código de autenticação"><code title={reading.dataHash}>{formatBytes32(reading.dataHash)}</code></td>
                         </tr>
                       ))}
                     </tbody>
@@ -107,15 +107,15 @@ export function MyMeters({ meters, now, busy, onAcceptTransfer }: MyMetersProps)
               <>
                 <h3 className="subheading">Leituras recentes</h3>
                 <div className="ui-table-scroll">
-                  <table className="ui-table ui-table-compact">
+                  <table className="ui-table ui-table-compact ui-table-responsive">
                     <thead><tr><th>Horário</th><th className="ui-align-end">Contador</th><th className="ui-align-end ui-col-low">Potência</th><th className="ui-align-end ui-col-low">Tensão</th></tr></thead>
                     <tbody>
                       {readings.slice().reverse().slice(0, 10).map((reading) => (
                         <tr key={reading.sequence.toString()}>
-                          <td className="ui-nowrap">{formatDate(reading.timestamp)}</td>
-                          <td className="ui-align-end">{formatKwh(reading.energyWh)}</td>
-                          <td className="ui-align-end ui-col-low">{formatMilli(reading.activePowerMw, "W")}</td>
-                          <td className="ui-align-end ui-col-low">{formatMilli(reading.voltageMv, "V")}</td>
+                          <td className="ui-nowrap" data-label="Horário">{formatDate(reading.timestamp)}</td>
+                          <td className="ui-align-end" data-label="Contador">{formatKwh(reading.energyWh)}</td>
+                          <td className="ui-align-end ui-col-low" data-label="Potência">{formatMilli(reading.activePowerMw, "W")}</td>
+                          <td className="ui-align-end ui-col-low" data-label="Tensão">{formatMilli(reading.voltageMv, "V")}</td>
                         </tr>
                       ))}
                     </tbody>

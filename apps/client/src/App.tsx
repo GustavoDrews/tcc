@@ -29,7 +29,7 @@ import { pendingTransferCount } from "./transfer/transfer";
 import type { Bill } from "@tcc/types/src/index";
 import type { Address, Hash } from "viem";
 import { Blocks, ChartColumn, Gauge, House, ReceiptText, RefreshCw, Wallet } from "lucide-react";
-import { Button, EmptyState, LumenMark, ThemeToggle, Notice, TxStatus, formatAddress, isTransactionInFlight, nowSeconds, usePathRoute, type TransactionState } from "@tcc/ui";
+import { Button, EmptyState, LumenMark, Skeleton, ThemeToggle, Notice, TxStatus, formatAddress, isTransactionInFlight, nowSeconds, plural, usePageChrome, usePathRoute, type TransactionState } from "@tcc/ui";
 
 type Page = "home" | "consumption" | "bills" | "meter" | "records";
 
@@ -45,7 +45,9 @@ const navigation = [
 
 type TxLabels = Partial<Record<"awaiting-wallet" | "preparing" | "submitted" | "confirming" | "confirmed", string>>;
 
-const paymentLabels: TxLabels = { "awaiting-wallet": "Aguardando aprovação do pagamento na carteira…", confirmed: "Pagamento confirmado." };
+const pageTitles: Record<Page, string> = { home: "Início", consumption: "Consumo", bills: "Cobranças", meter: "Medidor", records: "Registros" };
+
+const paymentLabels: TxLabels = { "awaiting-wallet": "Confirme o pagamento na sua carteira…", confirmed: "Pagamento confirmado." };
 
 const transferLabels: TxLabels & { failure: string } = {
   "awaiting-wallet": "Confirme a transferência na sua carteira…",
@@ -54,9 +56,17 @@ const transferLabels: TxLabels & { failure: string } = {
   failure: "Não foi possível registrar a transferência."
 };
 
+// A carteira recusar a operação é um caminho normal, não uma falha: o texto do viem/MetaMask vem em inglês.
+function isWalletRejection(error: unknown): boolean {
+  const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+  const text = error instanceof Error ? error.message : "";
+  return code === 4001 || /user rejected|user denied/i.test(text);
+}
+
 function messageFromError(error: unknown): string {
   const contract = contractErrorMessage(error);
   if (contract) return contract;
+  if (isWalletRejection(error)) return "Você cancelou a operação na carteira.";
   if (error && typeof error === "object" && "shortMessage" in error && typeof error.shortMessage === "string") {
     return error.shortMessage;
   }
@@ -77,6 +87,7 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [transaction, setTransaction] = useState<TransactionState>({ phase: "idle" });
   const [transactionLabels, setTransactionLabels] = useState<TxLabels>(paymentLabels);
+  usePageChrome(page, `${page ? pageTitles[page] : "Página não encontrada"} · Lumen Cliente`);
 
   const walletRef = useRef<ConnectedWallet | null>(null);
   const loadSequence = useRef(0);
@@ -161,7 +172,7 @@ export default function App() {
   async function connectWallet() {
     const provider = window.ethereum;
     if (!provider) {
-      setWalletError("Nenhuma carteira digital encontrada no navegador. Instale ou habilite uma extensão de carteira.");
+      setWalletError("Nenhuma carteira encontrada neste navegador. Instale uma extensão de carteira, como a MetaMask, e tente de novo.");
       return;
     }
     try {
@@ -178,11 +189,11 @@ export default function App() {
     const provider = window.ethereum;
     if (paying) return;
     if (!config || !publicClient || !payer || !provider) {
-      setTransaction({ phase: "error", message: "Não foi possível realizar o pagamento. Conecte sua carteira." });
+      setTransaction({ phase: "error", message: "Não foi possível pagar. Conecte sua carteira e tente de novo." });
       return;
     }
     if (payer.chainId !== CHAIN_ID) {
-      setTransaction({ phase: "error", message: "Conecte sua carteira à rede do sistema para pagar." });
+      setTransaction({ phase: "error", message: "Troque a carteira para a rede do sistema para pagar." });
       return;
     }
 
@@ -213,10 +224,10 @@ export default function App() {
     } catch (error) {
       if (stillPayer()) {
         setTransaction(error instanceof TransactionRevertedError
-          ? { phase: "reverted", hash: error.hash, message: "O pagamento não foi aceito." }
+          ? { phase: "reverted", hash: error.hash, message: "O registro não aceitou o pagamento. O valor não foi transferido." }
           : {
               phase: "error",
-              message: `Não foi possível realizar o pagamento. ${messageFromError(error)}`,
+              message: `Não foi possível pagar. ${messageFromError(error)}`,
               ...(submittedHash ? { hash: submittedHash } : {})
             });
       }
@@ -230,7 +241,7 @@ export default function App() {
     const provider = window.ethereum;
     if (isTransactionInFlight(transaction)) return;
     if (!config || !publicClient || !owner || !provider || owner.chainId !== CHAIN_ID) {
-      setTransaction({ phase: "error", message: "Conecte sua carteira à rede do sistema para continuar." });
+      setTransaction({ phase: "error", message: "Troque a carteira para a rede do sistema para continuar." });
       return;
     }
     const stillOwner = () => sameAddress(walletRef.current?.address, owner.address);
@@ -290,7 +301,7 @@ export default function App() {
               <a {...link(id)} aria-current={page === id ? "page" : undefined} className="topnav-item" key={id}>
                 <Icon aria-hidden size={18} strokeWidth={1.75} />
                 <span>{label}</span>
-                {id === "meter" && pending > 0 && <span aria-label={`${pending} pendente(s)`} className="nav-count">{pending}</span>}
+                {id === "meter" && pending > 0 && <span aria-label={plural(pending, "pendente", "pendentes")} className="nav-count">{pending}</span>}
               </a>
             ))}
           </nav>}
@@ -306,7 +317,7 @@ export default function App() {
                   size="sm"
                   variant="ghost"
                 />
-                <button className="wallet-chip" onClick={() => void connectWallet()} title={`${wallet.address} · clique para trocar de conta`} type="button">
+                <button className="wallet-chip" onClick={() => void connectWallet()} title={`${wallet.address} · toque para trocar de conta`} type="button">
                   <span className={`network-dot ${onLocalNetwork ? "network-ok" : "network-bad"}`} aria-hidden />
                   <code>{formatAddress(wallet.address)}</code>
                 </button>
@@ -318,10 +329,15 @@ export default function App() {
 
       <main className="content">
         <div className="notices">
-          {configError && <Notice title="Configuração inválida" tone="danger">{configError}</Notice>}
+          {configError && (
+            <Notice title="Portal indisponível" tone="danger">
+              O portal não está configurado corretamente. Avise a distribuidora.
+              <details><summary>Detalhes técnicos</summary>{configError}</details>
+            </Notice>
+          )}
           {walletError && <Notice tone="danger">{walletError}</Notice>}
           {wallet && !onLocalNetwork && (
-            <Notice title="Rede incorreta" tone="warning">A carteira está conectada a outra rede. Selecione a rede do sistema (#{CHAIN_ID}) na sua carteira.</Notice>
+            <Notice title="Rede incorreta" tone="warning">Sua carteira está em outra rede. Troque para a rede do sistema (#{CHAIN_ID}) no seletor de redes da carteira.</Notice>
           )}
           {loadError && (
             <Notice action={<Button onClick={() => void loadContext()} size="sm">Tentar novamente</Button>} title="Não foi possível carregar seus dados" tone="danger">
@@ -331,12 +347,14 @@ export default function App() {
           {visibleContext && pending > 0 && page !== "meter" && (
             <Notice
               action={<Button onClick={() => navigate("meter")} size="sm">Ver medidor</Button>}
-              title={`${pending} transferência(s) de medidor aguardando você`}
+              title={pending === 1 ? "1 transferência de medidor aguarda a sua resposta" : `${pending} transferências de medidor aguardam a sua resposta`}
               tone="info"
             >
-              A distribuidora propôs transferir um medidor para outra carteira. Sem a sua anuência, a transferência só vale após o aviso público.
+              A distribuidora propôs passar um medidor para outra carteira. Sem a sua aceitação, a mudança só vale depois do prazo do aviso público.
             </Notice>
           )}
+        </div>
+        <div className="ui-tx-dock">
           <TxStatus
             labels={transactionLabels}
             onDismiss={() => setTransaction({ phase: "idle" })}
@@ -352,17 +370,17 @@ export default function App() {
                 <div><strong>Lumen</strong><span>Portal do Cliente</span></div>
               </div>
               <p className="ui-entry-claim">Sua energia, medida e registrada.</p>
-              <p className="ui-entry-note">Cada leitura do medidor é assinada pelo próprio dispositivo e fica registrada para conferência.</p>
+              <p className="ui-entry-note">Cada leitura é assinada pelo medidor e registrada para você conferir.</p>
             </section>
             <section className="ui-entry-main">
               <h1>Conecte a carteira associada ao seu medidor</h1>
-              <p>Acompanhe seu consumo, consulte cobranças e faça pagamentos com segurança.</p>
+              <p>Acompanhe seu consumo, veja suas cobranças e pague pelo portal. A carteira (por exemplo, a MetaMask) é o aplicativo que identifica você no sistema.</p>
               <Button icon={<Wallet aria-hidden size={16} />} onClick={() => void connectWallet()} variant="primary">Conectar carteira</Button>
             </section>
           </div>
         )}
         {wallet && onLocalNetwork && !visibleContext && !loadError && (
-          <p aria-live="polite" className="ui-muted loading-line">Carregando seus dados…</p>
+          <div className="loading-line"><Skeleton label="Carregando seus dados…" lines={5} /></div>
         )}
         {wallet && onLocalNetwork && visibleContext && (
           <>
@@ -406,7 +424,7 @@ export default function App() {
         paymentTx={paymentTx?.billId === statementBill?.id ? paymentTx?.hash : null}
         statement={statement}
       />
-      {config && <footer className="appfoot">Registro <code title={config.registryAddress}>{formatAddress(config.registryAddress)}</code> · Rede #{CHAIN_ID}</footer>}
+      {config && <footer className="appfoot">Ambiente de demonstração · Registro <code title={config.registryAddress}>{formatAddress(config.registryAddress)}</code> (rede #{CHAIN_ID})</footer>}
     </div>
   );
 }

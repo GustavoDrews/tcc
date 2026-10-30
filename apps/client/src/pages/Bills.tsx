@@ -54,7 +54,7 @@ export function Bills({ bills, meters = [], wallet, chainId, paying, onPay, onSt
         return (
           <>
             <Badge tone={state.tone}>{state.label}</Badge>
-            {billTampered(bill, meters) && <> <Badge tone="danger">Violação</Badge></>}
+            {billTampered(bill, meters) && <> <Badge title="O medidor registrou violação durante este período." tone="danger">Violação</Badge></>}
           </>
         );
       },
@@ -80,14 +80,14 @@ export function Bills({ bills, meters = [], wallet, chainId, paying, onPay, onSt
   return (
     <>
       <PageHeader
-        description="Cobranças vinculadas à sua carteira. O pagamento é feito em ETH, no valor exato da cobrança; o equivalente em R$ é apenas informativo."
+        description="Suas cobranças. O pagamento é feito em ETH, pelo valor exato da cobrança; o valor em R$ é só uma referência."
         title="Cobranças"
       />
       <Section flush>
         <DataTable
           caption="Minhas cobranças"
           columns={columns}
-          empty={<EmptyState icon={<Receipt size={20} />} title="Nenhuma cobrança para esta carteira" />}
+          empty={<EmptyState icon={<Receipt size={20} />} title="Nenhuma cobrança para esta carteira">Quando a distribuidora emitir uma cobrança para a sua carteira, ela aparece aqui.</EmptyState>}
           exportCsv={exportBills(now)}
           filters={[
             {
@@ -109,7 +109,7 @@ export function Bills({ bills, meters = [], wallet, chainId, paying, onPay, onSt
         />
       </Section>
       <p className="footnote">
-        A cobrança aparece como paga assim que o pagamento é confirmado. Cobranças vencidas continuam podendo ser pagas.
+        A cobrança passa a constar como paga assim que o pagamento é confirmado. Cobranças vencidas continuam podendo ser pagas.
       </p>
     </>
   );

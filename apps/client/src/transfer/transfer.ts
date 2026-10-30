@@ -14,7 +14,7 @@ export function timeUntil(target: bigint, now: bigint): string {
   const remaining = target - now;
   const days = remaining / 86_400n;
   const hours = (remaining % 86_400n) / 3_600n;
-  if (days > 0n) return `${days} dia(s)${hours > 0n ? ` e ${hours} h` : ""}`;
+  if (days > 0n) return `${days} ${days === 1n ? "dia" : "dias"}${hours > 0n ? ` e ${hours} h` : ""}`;
   const minutes = (remaining % 3_600n) / 60n;
   return hours > 0n ? `${hours} h e ${minutes} min` : `${minutes > 0n ? minutes : 1n} min`;
 }

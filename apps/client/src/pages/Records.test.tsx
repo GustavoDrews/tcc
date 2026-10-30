@@ -36,7 +36,7 @@ describe("Registros on-chain", () => {
     await screen.findByText("#10");
 
     const first = within(row("#10"));
-    expect(first.getByText("· 31 confirmação(ões)")).toBeTruthy();
+    expect(first.getByText("· 31 confirmações")).toBeTruthy();
     expect(first.getByText("Registrado")).toBeTruthy();
     expect(first.getByText("—", { selector: "span" })).toBeTruthy(); // primeira leitura: sem período anterior
     expect(first.getAllByTitle(TX).length).toBe(1);

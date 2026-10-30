@@ -16,7 +16,8 @@ import {
   formatValue,
   formatKwh,
   isBillOpen,
-  nowSeconds
+  nowSeconds,
+  plural
 } from "@tcc/ui";
 import { canOfferPayment, summarizeBills } from "../blockchain/customer";
 import type { CustomerContext } from "../blockchain/registry";
@@ -53,7 +54,7 @@ export function Home({ context, wallet, chainId, paying, onPay, onStatement, onN
 
   return (
     <>
-      <PageHeader description={`${context.meters.length} medidor(es) associado(s) a esta carteira.`} title="Início" />
+      <PageHeader description={`${plural(context.meters.length, "medidor associado", "medidores associados")} a esta carteira.`} title="Início" />
       <div className="home-summary">
         <section aria-labelledby="home-consumption" className="summary-block">
           <h2 id="home-consumption"><ChartColumn aria-hidden size={18} strokeWidth={1.75} />Consumo em {monthLabel(month, true)}</h2>
@@ -64,7 +65,7 @@ export function Home({ context, wallet, chainId, paying, onPay, onStatement, onN
               <p className="hero-value">{withValue.length ? <Quantity value={formatKwh(monthTotal)} /> : "—"}</p>
               <p className="ui-muted">
                 {withValue.length
-                  ? `${monthly.some((entry) => entry.partial) ? "Parcial · " : ""}diferença entre contadores no mês${context.meters.length > 1 ? ", todos os medidores" : ""}`
+                  ? `${monthly.some((entry) => entry.partial) ? "Parcial · " : ""}diferença entre as leituras do mês${context.meters.length > 1 ? " (todos os medidores)" : ""}`
                   : "Nenhuma leitura registrada neste mês até agora."}
               </p>
               <div className="summary-actions">
@@ -100,7 +101,7 @@ export function Home({ context, wallet, chainId, paying, onPay, onStatement, onN
               </p>
             </>
           ) : (
-            <EmptyState title="Nenhuma cobrança em aberto" />
+            <EmptyState title="Nenhuma cobrança em aberto">Quando a distribuidora emitir uma cobrança, ela aparece aqui.</EmptyState>
           )}
         </section>
 
@@ -109,7 +110,7 @@ export function Home({ context, wallet, chainId, paying, onPay, onStatement, onN
           <dl className="summary-facts">
             <div><dt>Ativos</dt><dd>{activeMeters} de {context.meters.length}</dd></div>
             <div><dt>Última leitura</dt><dd>{lastReading ? formatDate(lastReading) : "Sem leituras"}</dd></div>
-            <div><dt>Transferência aguardando você</dt><dd>{pending === 0 ? "Nenhuma" : `${pending} medidor(es)`}</dd></div>
+            <div><dt>Transferência aguardando sua resposta</dt><dd>{pending === 0 ? "Nenhuma" : plural(pending, "medidor", "medidores")}</dd></div>
           </dl>
           <div className="summary-actions">
             <Button onClick={() => onNavigate("meter")} size="sm">{pending > 0 ? "Ver transferência" : "Ver medidor"}</Button>
@@ -134,7 +135,7 @@ export function Home({ context, wallet, chainId, paying, onPay, onStatement, onN
           />
         </Section>
       )}
-      <p className="home-facts">{summary.paidCount} cobrança(s) paga(s), {formatValue(summary.paidTotalWei)}</p>
+      <p className="ui-muted home-paid">Já pagas: {plural(summary.paidCount, "cobrança", "cobranças")}, {formatValue(summary.paidTotalWei)}.</p>
     </>
   );
 }
