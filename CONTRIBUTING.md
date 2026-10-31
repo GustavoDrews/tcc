@@ -14,10 +14,10 @@ Padrões e procedimentos para alterar este repositório sem quebrar as integraç
 
 ## Idioma e estilo
 
-- Documentação, comentários, docstrings e mensagens de commit em português brasileiro.
-- Identificadores públicos ficam como estão, mesmo em inglês: funções, eventos, erros e structs do contrato (ABI), campos JSON, rotas HTTP, variáveis de ambiente, chaves e namespaces NVS, comandos seriais e tipos exportados. Renomeá-los exige migração.
-- Mensagens de erro HTTP do Oracle, logs `Serial` do firmware e mensagens do RPC Gateway ficam em inglês: testes, scripts, o smoke test do deploy e a documentação as citam literalmente.
-- Comente o **porquê** (decisão, restrição, segurança, concorrência, persistência, recuperação), não o que o código já diz.
+- Tudo em português brasileiro: documentação, comentários, docstrings, commits, identificadores, logs e mensagens de erro. Regra, exceções e correspondência com os nomes antigos: [ADR 0012](docs/adr/0012-identificadores-em-portugues.md).
+- Nomes: prefixos técnicos em inglês (`get`, `set`, `is`, `has`, `use`, `on`, `handle`, `to`, `from`) e o resto em pt-BR, sem acento nem ç: `getCarteira`, `setTarifa`, `registrarMedidor`. Ficam em inglês hash, nonce, token, payload, gas, wei, CSR, mTLS, bytes32, timestamp, Oracle, relayer, owner, chain, firmware, blockchain, gateway, login, cookie, proxy e o que o framework exige.
+- Nomes que cruzam componentes (ABI, protocolo do firmware, rotas e campos da API, banco, variáveis de ambiente, NVS) só mudam com migração planejada.
+- Comente o **porquê** (decisão, restrição, segurança, concorrência, persistência, recuperação) em uma ou duas linhas, não o que o código já diz. Sem parágrafos, listas, travessões ou ênfase em maiúsculas dentro de comentários.
 - Documentação idiomática por linguagem: NatSpec (Solidity), TSDoc (TypeScript), docstrings (Python), `///` (C++ do firmware).
 - Formatação: `forge fmt` nos contratos; nos demais componentes, siga o estilo do arquivo vizinho (não há formatador automático configurado).
 
