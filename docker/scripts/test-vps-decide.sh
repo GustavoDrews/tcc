@@ -44,8 +44,8 @@ check "C contrato ausente" "deploy:no-bytecode" "$(decide 0x00000000000000000000
 check "C endereço inválido" "deploy:invalid-address" "$(decide not-an-address)"
 
 # D. contrato presente, owner diferente (deploy feito pela conta #1)
-other_addr="$(cd "$root/contracts" && forge script script/Deploy.s.sol --broadcast --unlocked --sender "$other" --rpc-url "$rpc" 2>&1 \
-    | sed -n 's/^registry: contract EnergyRegistry \(0x[0-9a-fA-F]\{40\}\).*/\1/p' | head -n 1)"
+other_addr="$(cd "$root/contracts" && forge script script/Implantacao.s.sol --broadcast --unlocked --sender "$other" --rpc-url "$rpc" 2>&1 \
+    | sed -n 's/^registro: contract RegistroEnergia \(0x[0-9a-fA-F]\{40\}\).*/\1/p' | head -n 1)"
 [[ -n "$other_addr" ]] || { echo "FAIL  D: não foi possível preparar contrato com outro owner"; exit 1; }
 check "D owner diferente" "deploy:owner-mismatch" "$(decide "$other_addr")"
 

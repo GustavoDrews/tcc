@@ -15,8 +15,8 @@ WORKDIR /app
 COPY --from=build /app /app
 COPY services/api/alembic.ini ./alembic.ini
 COPY services/api/migrations ./migrations
-COPY packages/abi/EnergyRegistry.json ./abi/EnergyRegistry.json
-ENV PATH="/app/.venv/bin:$PATH" API_ABI_PATH=/app/abi/EnergyRegistry.json PYTHONUNBUFFERED=1
+COPY packages/abi/RegistroEnergia.json ./abi/RegistroEnergia.json
+ENV PATH="/app/.venv/bin:$PATH" API_ABI_PATH=/app/abi/RegistroEnergia.json PYTHONUNBUFFERED=1
 USER api
 EXPOSE 8000
 # O IP do cliente é lido por `API_TRUSTED_PROXY_HOPS` (X-Forwarded-For), não pelo uvicorn.

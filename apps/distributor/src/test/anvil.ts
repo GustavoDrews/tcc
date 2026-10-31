@@ -61,7 +61,7 @@ export function createAnvilProvider(options: { rejectSend?: (sendIndex: number) 
 
 // import.meta.glob (Vite) em vez de node:fs: o glob vazio indica artefato ausente sem quebrar o typecheck do app.
 const artifacts = import.meta.glob<{ abi: Abi; bytecode: { object: Hex } }>(
-  "../../../../contracts/out/EnergyRegistry.sol/EnergyRegistry.json",
+  "../../../../contracts/out/RegistroEnergia.sol/RegistroEnergia.json",
   { import: "default" }
 );
 

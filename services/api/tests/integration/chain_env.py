@@ -16,7 +16,7 @@ from web3 import HTTPProvider, Web3
 
 from tests.support import REPO_ROOT
 
-ARTIFACT = REPO_ROOT / "contracts" / "out" / "EnergyRegistry.sol" / "EnergyRegistry.json"
+ARTIFACT = REPO_ROOT / "contracts" / "out" / "RegistroEnergia.sol" / "RegistroEnergia.json"
 TARIFF = 10**12
 DAY = 24 * 3600
 

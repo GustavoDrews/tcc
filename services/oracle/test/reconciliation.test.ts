@@ -1,4 +1,4 @@
-import energyRegistryAbiJson from "@tcc/abi/EnergyRegistry.json" with { type: "json" };
+import energyRegistryAbiJson from "@tcc/abi/RegistroEnergia.json" with { type: "json" };
 import {
     ContractFunctionExecutionError,
     ContractFunctionRevertedError,

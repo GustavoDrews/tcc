@@ -135,9 +135,9 @@ def test_values_are_read_from_the_environment(monkeypatch: pytest.MonkeyPatch) -
 
 def test_default_abi_path_points_to_the_repository_abi() -> None:
     path = default_abi_path(Path("/repo/services/api/src/tcc_api/config.py"))
-    assert path == Path("/repo/packages/abi/EnergyRegistry.json")
+    assert path == Path("/repo/packages/abi/RegistroEnergia.json")
 
 
 def test_default_abi_path_does_not_fail_inside_the_container_image() -> None:
     # Na imagem o módulo fica em /app/src/tcc_api: não há raiz de repositório e o import não pode quebrar.
-    assert default_abi_path(Path("/app/src/tcc_api/config.py")).name == "EnergyRegistry.json"
+    assert default_abi_path(Path("/app/src/tcc_api/config.py")).name == "RegistroEnergia.json"

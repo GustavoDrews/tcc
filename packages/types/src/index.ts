@@ -1,52 +1,51 @@
-export interface EnergyReading {
+export interface Leitura {
     timestamp: bigint;
-    voltageMv: bigint;
-    currentMa: bigint;
-    activePowerMw: bigint;
-    energyWh: bigint;
-    powerFactor: number;
-    sequence: bigint;
-    tamperDetected: boolean;
-    dataHash: `0x${string}`;
+    tensaoMv: bigint;
+    correnteMa: bigint;
+    potenciaAtivaMw: bigint;
+    energiaWh: bigint;
+    fatorPotencia: number;
+    sequencia: bigint;
+    violacaoDetectada: boolean;
+    hashDados: `0x${string}`;
 }
 
-export interface Meter {
+export interface Medidor {
     id: bigint;
-    deviceId: `0x${string}`;
-    deviceIdentity: `0x${string}`;
-    publicKey: `0x${string}`;
-    active: boolean;
-    registeredAt: bigint;
-    // Informativa (major * 10000 + minor * 100 + patch); não condiciona leituras.
-    firmwareVersion: bigint;
-    tamperDetected: boolean;
-    lastSequence: bigint;
-    lastTimestamp: bigint;
-    lastEnergyWh: bigint;
+    idDispositivo: `0x${string}`;
+    identidadeDispositivo: `0x${string}`;
+    chavePublica: `0x${string}`;
+    ativo: boolean;
+    registradoEm: bigint;
+    // Só informativa (major * 10000 + minor * 100 + patch).
+    versaoFirmware: bigint;
+    violacaoDetectada: boolean;
+    ultimaSequencia: bigint;
+    ultimoTimestamp: bigint;
+    ultimaEnergiaWh: bigint;
 }
 
-// Troca de cliente proposta pela distribuidora: vale em `effectiveAt` ou antes, se o cliente atual aceitar.
-// `customer` zero = nenhuma troca pendente.
-export interface CustomerChange {
-    customer: `0x${string}`;
-    proposedAt: bigint;
-    effectiveAt: bigint;
+// Vale em `efetivaEm`, ou antes se o cliente atual aceitar. `cliente` zero = nenhuma troca pendente.
+export interface TrocaCliente {
+    cliente: `0x${string}`;
+    propostaEm: bigint;
+    efetivaEm: bigint;
 }
 
-export interface Bill {
+export interface Cobranca {
     id: bigint;
-    meterId: bigint;
-    customer: `0x${string}`;
-    periodStart: bigint;
-    periodEnd: bigint;
-    startReadingIndex: bigint;
-    endReadingIndex: bigint;
-    consumptionWh: bigint;
-    tariffWeiPerWh: bigint;
-    amountWei: bigint;
-    dueDate: bigint;
-    paid: boolean;
-    createdAt: bigint;
-    paidAt: bigint;
-    cancelled: boolean;
+    idMedidor: bigint;
+    cliente: `0x${string}`;
+    inicioPeriodo: bigint;
+    fimPeriodo: bigint;
+    indiceLeituraInicial: bigint;
+    indiceLeituraFinal: bigint;
+    consumoWh: bigint;
+    tarifaWeiPorWh: bigint;
+    valorWei: bigint;
+    vencimento: bigint;
+    paga: boolean;
+    criadaEm: bigint;
+    pagaEm: bigint;
+    cancelada: boolean;
 }

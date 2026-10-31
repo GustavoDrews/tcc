@@ -1,4 +1,4 @@
-import energyRegistryAbiJson from "@tcc/abi/EnergyRegistry.json";
+import energyRegistryAbiJson from "@tcc/abi/RegistroEnergia.json";
 import {
   createPublicClient,
   createWalletClient,

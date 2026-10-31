@@ -27,7 +27,7 @@ def default_abi_path(source: Path) -> Path:
     """
     parents = source.resolve().parents
     root = parents[4] if len(parents) > 4 else Path("/")
-    return root / "packages" / "abi" / "EnergyRegistry.json"
+    return root / "packages" / "abi" / "RegistroEnergia.json"
 
 
 DEFAULT_ABI_PATH = default_abi_path(Path(__file__))
