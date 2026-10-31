@@ -165,12 +165,13 @@ export function BatchBilling({ open, snapshot, actions, disabled, onClose }: Bat
     { key: "meter", header: "Medidor", render: (plan) => <strong>#{plan.meterId.toString()}</strong>, sortValue: (plan) => plan.meterId },
     { key: "customer", header: "Cliente", render: (plan) => plan.customer ? <code title={plan.customer}>{formatAddress(plan.customer)}</code> : <span className="ui-muted">—</span>, sortValue: (plan) => plan.customer ?? "" },
     { key: "reference", header: "Referência", render: (plan) => <ReferenceCell plan={plan} />, sortValue: (plan) => plan.end?.timestamp ?? 0n },
-    { key: "readings", header: "Leituras", priority: "low", render: (plan) => plan.endIndex > plan.startIndex ? `${plan.startIndex} → ${plan.endIndex}` : "—" },
+    { key: "readings", header: "Leituras", info: "Posição da leitura inicial e da final do período na lista de leituras do medidor.", priority: "low", render: (plan) => plan.endIndex > plan.startIndex ? `${plan.startIndex} → ${plan.endIndex}` : "—" },
     { key: "consumption", header: "Consumo", align: "end", render: (plan) => plan.consumptionWh === null ? "—" : formatKwh(plan.consumptionWh), sortValue: (plan) => plan.consumptionWh },
-    { key: "amount", header: "Valor estimado", align: "end", render: (plan) => plan.estimatedAmountWei === null ? "—" : formatValue(plan.estimatedAmountWei), sortValue: (plan) => plan.estimatedAmountWei },
+    { key: "amount", header: "Valor estimado", info: "Consumo × tarifa vigente. O valor oficial é calculado pelo registro na emissão.", align: "end", render: (plan) => plan.estimatedAmountWei === null ? "—" : formatValue(plan.estimatedAmountWei), sortValue: (plan) => plan.estimatedAmountWei },
     {
       key: "eligibility",
       header: "Elegibilidade",
+      info: "Elegível: tem cliente e leitura nova no mês. Sem leitura nova: nada foi medido depois da última cobrança. Avisos como medidor inativo ou violação não impedem a cobrança.",
       render: (plan) => (
         <div className="badge-stack">
           {plan.eligible ? <Badge tone="success">Elegível</Badge> : <Badge title={plan.reason === "insufficient-readings" ? "Não há leitura posterior à leitura final da última cobrança." : undefined} tone="neutral">{ineligibilityLabels[plan.reason!]}</Badge>}
@@ -227,7 +228,7 @@ export function BatchBilling({ open, snapshot, actions, disabled, onClose }: Bat
       {stage === "select" && (
         <>
           <div className="batch-head">
-            <Field hint="Mês da leitura atual de cada cobrança." id="batch-month" label="Mês de referência" required>
+            <Field id="batch-month" info="Cada medidor é cobrado da leitura final da última cobrança (ou da primeira leitura) até a última leitura deste mês." label="Mês de referência" required>
               <select
                 onChange={(event) => { setMonth(months.find((key) => monthId(key) === event.target.value) ?? null); setSelected(new Set()); }}
                 value={month ? monthId(month) : ""}
@@ -236,13 +237,11 @@ export function BatchBilling({ open, snapshot, actions, disabled, onClose }: Bat
                 {months.map((key) => <option key={monthId(key)} value={monthId(key)}>{formatReferenceMonth(key)}</option>)}
               </select>
             </Field>
-            <Field error={dueError} hint="Aplicado a todas as cobranças deste lote." id="batch-due" label="Vencimento" required>
+            <Field error={dueError} hint="Vale para todo o lote." id="batch-due" info="Data limite de pagamento mostrada ao cliente. Depois dela, a cobrança aparece como vencida." label="Vencimento" required>
               <input onChange={(event) => { setDueText(event.target.value); setDueError(""); }} type="datetime-local" value={dueText} />
             </Field>
             <p className="ui-muted">
-              Cada medidor é cobrado da leitura final da última cobrança (ou da primeira leitura) até a última leitura do mês de
-              referência{month ? ` (${formatReferenceMonth(month)})` : ""}.
-              Valores estimados com a tarifa vigente ({snapshot.tariffWeiPerWh.toString()} wei/Wh); o valor oficial é calculado na emissão.
+              Valores estimados com a tarifa vigente, {snapshot.tariffWeiPerWh.toString()} wei/Wh; o valor oficial é calculado na emissão.
               <BrlEquivalent amountWei={snapshot.tariffWeiPerWh * 1000n} unit="/kWh" />
             </p>
           </div>

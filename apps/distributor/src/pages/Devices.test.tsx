@@ -69,7 +69,7 @@ describe("Medidores: proposta de troca de cliente só após confirmação", () =
   async function openDetail(user: ReturnType<typeof userEvent.setup>, id: string) {
     const row = screen.getAllByRole("row").find((entry) => within(entry).queryByText(id))!;
     await user.click(within(row).getAllByRole("cell")[0]);
-    const field = screen.getByLabelText(/Carteira do cliente/);
+    const field = screen.getByLabelText(/carteira do cliente/i);
     await user.clear(field);
     await user.type(field, NEW);
     await user.click(screen.getByRole("button", { name: /^(Associar|Propor troca)$/ }));

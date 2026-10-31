@@ -6,6 +6,7 @@ import {
   Button,
   EmptyState,
   BarChart,
+  InfoTip,
   PageHeader,
   Section,
   Quantity,
@@ -63,10 +64,15 @@ export function Home({ context, wallet, chainId, paying, onPay, onStatement, onN
           ) : (
             <>
               <p className="hero-value">{withValue.length ? <Quantity value={formatKwh(monthTotal)} /> : "—"}</p>
-              <p className="ui-muted">
+              <p className="ui-muted ui-with-tip">
                 {withValue.length
-                  ? `${monthly.some((entry) => entry.partial) ? "Parcial · " : ""}diferença entre as leituras do mês${context.meters.length > 1 ? " (todos os medidores)" : ""}`
+                  ? `${monthly.some((entry) => entry.partial) ? "Parcial · " : ""}${context.meters.length > 1 ? "Soma de todos os medidores" : "Até a última leitura"}`
                   : "Nenhuma leitura registrada neste mês até agora."}
+                {withValue.length > 0 && (
+                  <InfoTip label="Consumo do mês">
+                    A última leitura do mês menos a última leitura antes dele. “Parcial”: o medidor começou a medir neste mês, sem leitura anterior para comparar.
+                  </InfoTip>
+                )}
               </p>
               <div className="summary-actions">
                 <Button onClick={() => onNavigate("consumption")} size="sm">Ver consumo mensal</Button>
@@ -84,7 +90,12 @@ export function Home({ context, wallet, chainId, paying, onPay, onStatement, onN
                 <Badge tone={billStateLabels[billState(next, now)].tone}>{billStateLabels[billState(next, now)].label}</Badge>
               </div>
               <p className="hero-value"><Quantity value={formatValue(next.amountWei)} /></p>
-              <BrlEquivalent amountWei={next.amountWei} />
+              <p className="ui-muted ui-with-tip">
+                <BrlEquivalent amountWei={next.amountWei} />
+                <InfoTip label="Valor da cobrança">
+                  O valor devido é em ETH, a moeda usada neste sistema de demonstração. O valor em reais é só uma referência, calculado pela cotação do momento.
+                </InfoTip>
+              </p>
               <p className="ui-muted">Período de {formatDay(next.periodStart)} a {formatDay(next.periodEnd)} · {formatKwh(next.consumptionWh)}</p>
               <div className="summary-actions">
                 <Button disabled={paying || !canOfferPayment(next, wallet, chainId)} onClick={() => onPay(next)} variant="primary">Pagar esta cobrança</Button>
@@ -110,7 +121,7 @@ export function Home({ context, wallet, chainId, paying, onPay, onStatement, onN
           <dl className="summary-facts">
             <div><dt>Ativos</dt><dd>{activeMeters} de {context.meters.length}</dd></div>
             <div><dt>Última leitura</dt><dd>{lastReading ? formatDate(lastReading) : "Sem leituras"}</dd></div>
-            <div><dt>Transferência aguardando sua resposta</dt><dd>{pending === 0 ? "Nenhuma" : plural(pending, "medidor", "medidores")}</dd></div>
+            <div><dt>Transferência aguardando sua resposta<InfoTip label="Transferência">A distribuidora pode propor passar o medidor para outra carteira. Você pode aceitar no portal; sem aceite, a troca só vale depois de 7 dias de aviso.</InfoTip></dt><dd>{pending === 0 ? "Nenhuma" : plural(pending, "medidor", "medidores")}</dd></div>
           </dl>
           <div className="summary-actions">
             <Button onClick={() => onNavigate("meter")} size="sm">{pending > 0 ? "Ver transferência" : "Ver medidor"}</Button>

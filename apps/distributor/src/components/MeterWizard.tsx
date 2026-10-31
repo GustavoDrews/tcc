@@ -187,20 +187,47 @@ export function MeterWizard({ open, snapshot, actions, disabled, onClose }: Mete
 
       {!progress && step === "identification" && (
         <div className="ui-form-grid">
-          <Field error={errors.deviceId} hint="Até 32 caracteres. Precisa ser único e igual ao configurado no dispositivo." id="wizard-device-id" label="ID do dispositivo" required>
-            <input autoComplete="off" data-autofocus onChange={(event) => update("deviceId", event.target.value)} value={draft.deviceId} />
+          <Field
+            error={errors.deviceId}
+            hint="Letras, números, “.”, “_” ou “-”; até 32 caracteres."
+            id="wizard-device-id"
+            info="Nome gravado no firmware do medidor (ex.: ESP32-001). Aparece no monitor serial ao ligar o aparelho e no certificado dele. Precisa ser idêntico e único: com outro valor, as leituras são recusadas."
+            label="ID do dispositivo"
+            required
+          >
+            <input autoComplete="off" data-autofocus onChange={(event) => update("deviceId", event.target.value)} placeholder="ESP32-001" value={draft.deviceId} />
           </Field>
-          <Field error={errors.deviceIdentity} hint="Identificador do dispositivo (até 32 caracteres)." id="wizard-identity" label="Identidade do dispositivo" required>
+          <Field
+            error={errors.deviceIdentity}
+            hint="Até 32 caracteres."
+            id="wizard-identity"
+            info="Campo administrativo livre, como número de série ou patrimônio. Não autentica o medidor: a chave dele é registrada depois, na ativação."
+            label="Identidade do dispositivo"
+            required
+          >
             <input autoComplete="off" onChange={(event) => update("deviceIdentity", event.target.value)} value={draft.deviceIdentity} />
           </Field>
-          <Field error={errors.firmwareVersion} hint="Versão do firmware gravado no dispositivo, no formato 1.2.3. É só informativa: o registro não a usa para aceitar leituras." id="wizard-firmware" label="Versão do firmware" required>
+          <Field
+            error={errors.firmwareVersion}
+            hint="Formato 1.2.3."
+            id="wizard-firmware"
+            info="Versão gravada e certificada no medidor antes da instalação. É só informativa: o registro não a usa para aceitar leituras."
+            label="Versão do firmware"
+            required
+          >
             <input autoComplete="off" onChange={(event) => update("firmwareVersion", event.target.value)} placeholder="1.5.0" value={draft.firmwareVersion} />
           </Field>
         </div>
       )}
 
       {!progress && step === "customer" && (
-        <Field error={errors.customer} hint="Sem cliente o medidor pode receber leituras, mas não pode ser cobrado." id="wizard-customer" label="Carteira do cliente">
+        <Field
+          error={errors.customer}
+          hint="Sem cliente, o medidor recebe leituras, mas não pode ser cobrado."
+          id="wizard-customer"
+          info="Endereço da carteira do cliente: começa com 0x e tem 42 caracteres. O cliente copia da própria carteira (ex.: MetaMask). As cobranças do medidor vão para este endereço."
+          label="Carteira do cliente"
+        >
           <input autoComplete="off" data-autofocus onChange={(event) => update("customer", event.target.value)} placeholder="0x…" value={draft.customer} />
         </Field>
       )}

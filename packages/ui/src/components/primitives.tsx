@@ -5,6 +5,7 @@ import {
   type ReactNode
 } from "react";
 import { Check, CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
+import { InfoTip } from "./InfoTip";
 
 export type Tone = "neutral" | "brand" | "success" | "warning" | "danger" | "info";
 
@@ -66,19 +67,21 @@ export function Metric({
   label,
   value,
   hint,
+  info,
   tone,
   size = "md"
 }: {
   label: string;
   value: ReactNode;
   hint?: ReactNode;
+  info?: ReactNode;
   tone?: Tone;
   // "hero": o número que responde à pergunta principal da tela.
   size?: "md" | "hero";
 }) {
   return (
     <div className={`ui-metric${tone ? ` ui-metric-${tone}` : ""}${size === "hero" ? " ui-metric-hero" : ""}`}>
-      <span className="ui-metric-label">{label}</span>
+      <span className="ui-metric-label">{label}{info && <InfoTip label={label}>{info}</InfoTip>}</span>
       <strong className="ui-metric-value">{value}</strong>
       {hint && <span className="ui-metric-hint">{hint}</span>}
     </div>
@@ -119,12 +122,14 @@ export function PageHeader({
 
 export function Section({
   title,
+  info,
   description,
   actions,
   children,
   flush = false
 }: {
   title?: string;
+  info?: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
@@ -135,7 +140,8 @@ export function Section({
       {(title || actions) && (
         <div className="ui-section-header">
           <div>
-            {title && <h2>{title}</h2>}
+            {/* Ícone fora do h2: o nome do título continua só o texto. */}
+            {title && <div className="ui-heading-row"><h2>{title}</h2>{info && <InfoTip label={title}>{info}</InfoTip>}</div>}
             {description && <p>{description}</p>}
           </div>
           {actions && <div className="ui-section-actions">{actions}</div>}
@@ -159,6 +165,7 @@ export function Field({
   label,
   required = false,
   hint,
+  info,
   error,
   children
 }: {
@@ -166,6 +173,8 @@ export function Field({
   label: string;
   required?: boolean;
   hint?: ReactNode;
+  // Explicação que não precisa ficar sempre à vista (o que é, onde encontrar); regra de formato fica no hint.
+  info?: ReactNode;
   error?: string;
   children: ReactElement<FieldControlProps>;
 }) {
@@ -180,10 +189,13 @@ export function Field({
     : children;
   return (
     <div className={`ui-field${error ? " ui-field-invalid" : ""}`}>
-      <label htmlFor={id}>
-        {label}
-        {required ? <span className="ui-required" aria-hidden> *</span> : <span className="ui-optional"> (opcional)</span>}
-      </label>
+      <div className="ui-field-label">
+        <label htmlFor={id}>
+          {label}
+          {required ? <span className="ui-required" aria-hidden> *</span> : <span className="ui-optional"> opcional</span>}
+        </label>
+        {info && <InfoTip label={label}>{info}</InfoTip>}
+      </div>
       {control}
       {hint && <small className="ui-field-hint" id={`${id}-hint`}>{hint}</small>}
       {error && <small className="ui-field-error" id={`${id}-error`}>{error}</small>}
@@ -209,12 +221,12 @@ export function Stepper({ steps, current }: { steps: string[]; current: number }
   );
 }
 
-export function KeyValueList({ items }: { items: Array<{ label: string; value: ReactNode; mono?: boolean }> }) {
+export function KeyValueList({ items }: { items: Array<{ label: string; value: ReactNode; mono?: boolean; info?: ReactNode }> }) {
   return (
     <dl className="ui-kv">
       {items.map((item) => (
         <div key={item.label}>
-          <dt>{item.label}</dt>
+          <dt>{item.label}{item.info && <InfoTip label={item.label}>{item.info}</InfoTip>}</dt>
           <dd className={item.mono ? "ui-mono" : undefined}>{item.value}</dd>
         </div>
       ))}

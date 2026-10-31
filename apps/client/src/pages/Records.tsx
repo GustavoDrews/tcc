@@ -134,13 +134,14 @@ const columns: Array<Column<ReadingRecord>> = [
   {
     key: "block",
     header: "Bloco",
+    info: "O registro (blockchain) grava as leituras em blocos numerados, em ordem. Confirmações são os blocos gravados depois deste.",
     align: "end",
     render: (record) => record.event
       ? <><strong>#{record.event.blockNumber.toString()}</strong>{record.confirmations !== null && <small className="ui-muted"> · {plural(record.confirmations, "confirmação", "confirmações")}</small>}</>
       : "—",
     sortValue: (record) => record.event?.blockNumber
   },
-  { key: "status", header: "Registro", render: (record) => <Badge title={recordTitle(record)} tone={recordLabels[record.status].tone}>{recordLabels[record.status].label}</Badge>, sortValue: (record) => record.status },
+  { key: "status", header: "Registro", info: "Registrado: a leitura foi encontrada no registro. Não localizado: a consulta não achou o evento, o que não prova que falte. Inconsistente: o registrado não confere com a leitura.", render: (record) => <Badge title={recordTitle(record)} tone={recordLabels[record.status].tone}>{recordLabels[record.status].label}</Badge>, sortValue: (record) => record.status },
   {
     key: "consumption",
     header: "Consumo",
@@ -150,7 +151,7 @@ const columns: Array<Column<ReadingRecord>> = [
       : <span title={record.consumption.kind === "first" ? "Primeira leitura: não há leitura anterior para comparar." : undefined}>{consumptionText(record.consumption)}</span>,
     sortValue: (record) => (record.consumption.kind === "ok" ? record.consumption.wh : null)
   },
-  { key: "counter", header: "Contador", align: "end", render: (record) => formatKwh(record.reading.energyWh), sortValue: (record) => record.reading.energyWh },
+  { key: "counter", header: "Contador", info: "Energia total medida desde a instalação. O consumo de cada linha é a diferença para a leitura anterior.", align: "end", render: (record) => formatKwh(record.reading.energyWh), sortValue: (record) => record.reading.energyWh },
   { key: "blockTime", header: "Horário do bloco", priority: "low", render: (record) => (record.event ? formatDate(record.event.blockTimestamp) : "—"), sortValue: (record) => record.event?.blockTimestamp },
   { key: "tamper", header: "Violação", priority: "low", render: (record) => (record.reading.tamperDetected ? <Badge tone="danger">Detectada</Badge> : "—"), sortValue: (record) => record.reading.tamperDetected },
   { key: "dataHash", header: "Código", priority: "low", render: (record) => <><code title={record.reading.dataHash}>{formatBytes32(record.reading.dataHash)}</code> <CopyButton label="Copiar" value={record.reading.dataHash} /></> },

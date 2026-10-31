@@ -97,6 +97,7 @@ export function Consumption({ meters, nowMs = Date.now() }: { meters: Pick<Custo
             <div className="month-summary">
               <Metric
                 hint={current && current.consumptionWh !== null ? monthNote(current) || undefined : "Nenhuma leitura registrada neste mês até agora"}
+                info="A última leitura do mês menos a última leitura antes dele. O medidor envia uma leitura por dia, então o consumo de hoje aparece após o próximo envio."
                 label="Consumo acumulado no mês"
                 size="hero"
                 value={current && current.consumptionWh !== null ? formatKwh(current.consumptionWh) : "—"}
@@ -104,12 +105,14 @@ export function Consumption({ meters, nowMs = Date.now() }: { meters: Pick<Custo
               <div className="month-facts">
                 <Metric
                   hint={comparison ? `${monthLabel(comparison.previous.key, true)}: ${formatKwh(comparison.previous.consumptionWh ?? 0n)}` : "Precisa de dois meses completos com leitura"}
+                  info="Diferença em kWh e em porcentagem para o mês anterior. Só aparece quando os dois meses estão completos."
                   label="Comparação com o mês anterior"
                   tone={comparison && comparison.deltaWh > 0n ? "warning" : undefined}
                   value={comparison ? `${comparison.deltaWh >= 0n ? "+" : "−"}${formatKwh(comparison.deltaWh < 0n ? -comparison.deltaWh : comparison.deltaWh)}${comparison.deltaPermille !== null ? ` (${formatPermille(comparison.deltaPermille)})` : ""}` : "—"}
                 />
                 <Metric
                   hint={current?.baseline && current.closing ? `de ${formatDate(current.baseline.timestamp)} a ${formatDate(current.closing.timestamp)}` : undefined}
+                  info="Quantas leituras entraram no cálculo deste mês, da leitura de referência até a mais recente."
                   label="Período considerado"
                   value={current?.closing ? plural(current.readings.length, "leitura", "leituras") : "—"}
                 />
@@ -136,7 +139,7 @@ export function Consumption({ meters, nowMs = Date.now() }: { meters: Pick<Custo
 
           <Section
             actions={<ExportButton config={historyExport(peak?.id)} rows={history.slice().reverse()} />}
-            description="Meses sem leitura aparecem como lacuna. O consumo desse intervalo é contado no mês da leitura seguinte."
+            info="Meses sem leitura aparecem como lacuna; o consumo desse intervalo entra no mês da leitura seguinte. “Parcial” indica o primeiro mês do medidor, sem leitura anterior para comparar."
             title="Histórico mensal"
           >
             <div className="history-layout">

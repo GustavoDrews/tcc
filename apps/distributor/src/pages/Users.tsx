@@ -145,13 +145,13 @@ function CreateUserDialog({ open, onClose, onCreated }: { open: boolean; onClose
     >
       <form className="stack" id="create-user" onSubmit={(event) => void submit(event)}>
         {error && <Notice tone="danger">{error}</Notice>}
-        <Field hint="3 a 64 caracteres: letras minúsculas, dígitos, '.', '_' ou '-'." id="new-username" label="Usuário" required>
-          <input autoComplete="off" onChange={(event) => setUsername(event.target.value)} value={username} />
+        <Field hint="3 a 64 caracteres: letras minúsculas, dígitos, “.”, “_” ou “-”." id="new-username" label="Usuário" required>
+          <input autoComplete="off" onChange={(event) => setUsername(event.target.value)} placeholder="ex.: maria.souza" value={username} />
         </Field>
         <Field id="new-display-name" label="Nome" required>
           <input autoComplete="off" maxLength={120} onChange={(event) => setDisplayName(event.target.value)} value={displayName} />
         </Field>
-        <Field id="new-role" label="Perfil" required>
+        <Field id="new-role" info="Administrador: tudo, inclusive usuários, carteiras, tarifa e auditoria. Gerente: relatórios e correções (cancelar cobrança, ativar/desativar, regularizar violação, trocar cliente). Funcionário: cadastrar medidor, associar o primeiro cliente e gerar cobranças." label="Perfil" required>
           <select onChange={(event) => setRole(event.target.value as Role)} value={role}>
             {roles.map((value) => <option key={value} value={value}>{roleLabels[value]}</option>)}
           </select>
@@ -235,7 +235,7 @@ function UserDetail({ user, self, onClose, onChanged, onSecret }: {
         <Field id={`display-name-${user.id}`} label="Nome">
           <input maxLength={120} onChange={(event) => setDisplayName(event.target.value)} value={displayName} />
         </Field>
-        <Field hint="Mudar o perfil encerra as sessões abertas do usuário." id={`role-${user.id}`} label="Perfil">
+        <Field hint="Mudar o perfil encerra as sessões abertas do usuário." id={`role-${user.id}`} info="Administrador: tudo, inclusive usuários, carteiras, tarifa e auditoria. Gerente: relatórios e correções (cancelar cobrança, ativar/desativar, regularizar violação, trocar cliente). Funcionário: cadastrar medidor, associar o primeiro cliente e gerar cobranças." label="Perfil">
           <select disabled={self} onChange={(event) => setRole(event.target.value as Role)} value={role}>
             {roles.map((value) => <option key={value} value={value}>{roleLabels[value]}</option>)}
           </select>

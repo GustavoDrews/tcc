@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { ExportButton, type CsvExport } from "./ExportButton";
+import { InfoTip } from "./InfoTip";
 
 export type SortValue = string | number | bigint | boolean | null | undefined;
 
 export interface Column<Row> {
   key: string;
   header: string;
+  // Dica ao lado do cabeçalho (só na tabela; no cartão do celular o rótulo vem do CSS e fica sem ícone).
+  info?: ReactNode;
   render: (row: Row) => ReactNode;
   sortValue?: (row: Row) => SortValue;
   align?: "start" | "end";
@@ -243,6 +246,7 @@ export function DataTable<Row>({
                         <SortIcon aria-hidden size={13} />
                       </button>
                     ) : column.header}
+                    {column.info && <InfoTip label={column.header}>{column.info}</InfoTip>}
                   </th>
                 );
               })}

@@ -64,11 +64,11 @@ export function Dashboard({ meters, bills, snapshot, loading, onNavigate }: Dash
       </Section>
 
       <div className="metric-strip">
-        <Metric label="Medidores operacionais" value={show(`${operational} de ${meters.length}`)} hint="Ativos e prontos para enviar leituras" />
-        <Metric label="Requerem atenção" tone={attention.length ? "warning" : undefined} value={show(attention.length)} hint="Inativo, aguardando ativação ou com violação" />
+        <Metric info="Ativos e com a chave de assinatura registrada: as leituras deles são aceitas." label="Medidores operacionais" value={show(`${operational} de ${meters.length}`)} hint="Leituras aceitas" />
+        <Metric info="Inativo: desativado, recusa leituras. Aguardando ativação: o dispositivo ainda não registrou a chave. Violação: o medidor avisou adulteração e precisa de vistoria." label="Requerem atenção" tone={attention.length ? "warning" : undefined} value={show(attention.length)} hint="Inativo, aguardando ativação ou com violação" />
         <Metric label="Cobranças em aberto" value={show(pending.length)} hint={<>{formatValue(pendingWei)}{overdue.length ? ` · ${plural(overdue.length, "vencida", "vencidas")}` : ""}{!loading && <BrlEquivalent amountWei={pendingWei} />}</>} tone={overdue.length ? "danger" : undefined} />
         <Metric label="Recebido" value={show(formatValue(paidWei))} hint={<>{plural(paid.length, "cobrança paga", "cobranças pagas")}{!loading && <BrlEquivalent amountWei={paidWei} />}</>} />
-        <Metric label="Tarifa vigente" value={show(snapshot ? snapshot.tariffWeiPerWh.toLocaleString("pt-BR") : "")} hint="wei por Wh, vale para as próximas cobranças" />
+        <Metric info="Preço por Wh em wei, a menor fração do ETH (1 ETH = 10¹⁸ wei). Vale para as próximas cobranças; as já emitidas não mudam." label="Tarifa vigente" value={show(snapshot ? snapshot.tariffWeiPerWh.toLocaleString("pt-BR") : "")} hint="wei/Wh" />
       </div>
     </>
   );

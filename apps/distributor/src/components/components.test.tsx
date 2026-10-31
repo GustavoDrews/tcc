@@ -76,6 +76,19 @@ describe("MeterWizard", () => {
     expect(screen.queryByRole("radio")).toBeNull();
   });
 
+  it("dicas dos campos explicam de onde vem cada valor, e Esc fecha só a dica", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(<MeterWizard actions={actionsWith().actions} disabled={false} onClose={onClose} open snapshot={snapshotWith()} />);
+    await user.click(screen.getByRole("button", { name: "Mais sobre: ID do dispositivo" }));
+    expect(screen.getByRole("tooltip").textContent).toMatch(/gravado no firmware.*monitor serial/);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    // A regra de formato continua visível, sem depender da dica.
+    expect(screen.getByText(/até 32 caracteres/)).toBeTruthy();
+  });
+
   it("revisa e executa registro + cliente; clique duplo envia uma única vez", async () => {
     const user = userEvent.setup();
     const { actions, calls } = actionsWith();
@@ -503,7 +516,7 @@ describe("Mês de referência na geração de cobranças", () => {
     expect(within(screen.getByRole("table")).getByText("09/2026")).toBeTruthy();
     expect(within(screen.getByRole("table")).getByText("Sem leitura nova")).toBeTruthy(); // medidor 1 já faturado até setembro
     expect(screen.getByText("0 selecionados de 1 elegível")).toBeTruthy();
-    expect(screen.getByText(/última leitura do mês de\s+referência \(09\/2026\)/)).toBeTruthy();
+    expect(monthSelect.value).toBe("2026-09");
   });
 
   it("cobrança individual: escolhe medidor e mês e envia o período resolvido", async () => {

@@ -42,13 +42,14 @@ export function Bills({ bills, meters = [], wallet, chainId, paying, onPay, onSt
   const columns: Array<Column<Bill>> = [
     { key: "id", header: "Cobrança", render: (bill) => <strong>#{bill.id.toString()}</strong>, sortValue: (bill) => bill.id },
     { key: "meter", header: "Medidor", priority: "low", render: (bill) => `#${bill.meterId}`, sortValue: (bill) => bill.meterId },
-    { key: "reference", header: "Referência", render: (bill) => <span title={`${formatDay(bill.periodStart)} – ${formatDay(bill.periodEnd)}`}>{formatReferenceMonth(bill.periodEnd)}</span>, sortValue: (bill) => bill.periodEnd },
+    { key: "reference", header: "Referência", info: "Mês da leitura que fechou a cobrança. O período exato aparece na segunda via.", render: (bill) => <span title={`${formatDay(bill.periodStart)} – ${formatDay(bill.periodEnd)}`}>{formatReferenceMonth(bill.periodEnd)}</span>, sortValue: (bill) => bill.periodEnd },
     { key: "consumption", header: "Consumo", align: "end", render: (bill) => formatKwh(bill.consumptionWh), sortValue: (bill) => bill.consumptionWh },
-    { key: "amount", header: "Valor", align: "end", render: (bill) => <><span title={formatEth(bill.amountWei)}>{formatValue(bill.amountWei)}</span><BrlEquivalent amountWei={bill.amountWei} /></>, sortValue: (bill) => bill.amountWei },
+    { key: "amount", header: "Valor", align: "end", info: "Consumo do período × tarifa, cobrado em ETH, a moeda deste sistema de demonstração. O valor em reais é só uma referência pela cotação do momento.", render: (bill) => <><span title={formatEth(bill.amountWei)}>{formatValue(bill.amountWei)}</span><BrlEquivalent amountWei={bill.amountWei} /></>, sortValue: (bill) => bill.amountWei },
     { key: "due", header: "Vencimento", render: (bill) => formatDay(bill.dueDate), sortValue: (bill) => bill.dueDate },
     {
       key: "status",
       header: "Status",
+      info: "Em aberto: aguardando pagamento. Vencida: passou do vencimento sem pagamento. Cancelada: não há valor a pagar. “Violação” indica que o medidor registrou adulteração no período.",
       render: (bill) => {
         const state = billStateLabels[billState(bill, now)];
         return (

@@ -2,6 +2,7 @@ export { Button } from "./components/Button";
 export { DataTable, compareSortValues, type Column, type SortValue, type TableFilter, type TableSelection } from "./components/DataTable";
 export { CopyButton } from "./components/CopyButton";
 export { Dialog } from "./components/Dialog";
+export { InfoTip, placeTip, type TipPlacement } from "./components/InfoTip";
 export { Skeleton } from "./components/Skeleton";
 export { ExportButton, type CsvExport } from "./components/ExportButton";
 export { csvDecimal, csvFileName, downloadCsv, toCsv, type CsvColumn, type CsvDecimal, type CsvValue } from "./csv";
