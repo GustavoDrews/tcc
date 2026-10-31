@@ -16,8 +16,8 @@ COPY --from=build /app /app
 COPY services/api/alembic.ini ./alembic.ini
 COPY services/api/migrations ./migrations
 COPY packages/abi/RegistroEnergia.json ./abi/RegistroEnergia.json
-ENV PATH="/app/.venv/bin:$PATH" API_ABI_PATH=/app/abi/RegistroEnergia.json PYTHONUNBUFFERED=1
+ENV PATH="/app/.venv/bin:$PATH" API_CAMINHO_ABI=/app/abi/RegistroEnergia.json PYTHONUNBUFFERED=1
 USER api
 EXPOSE 8000
-# O IP do cliente é lido por `API_TRUSTED_PROXY_HOPS` (X-Forwarded-For), não pelo uvicorn.
-CMD ["uvicorn", "tcc_api.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers", "--no-server-header"]
+# O IP do cliente vem de `API_SALTOS_PROXY_CONFIAVEIS` (X-Forwarded-For), não do uvicorn.
+CMD ["uvicorn", "tcc_api.main:criar_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers", "--no-server-header"]

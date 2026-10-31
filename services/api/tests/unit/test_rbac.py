@@ -2,69 +2,69 @@
 
 from __future__ import annotations
 
-from tcc_api.models import Role
-from tcc_api.security.rbac import ROLE_PERMISSIONS, Permission, permissions_for
+from tcc_api.modelos import Perfil
+from tcc_api.security.rbac import PERMISSOES_POR_PERFIL, Permissao, permissoes_de
 
 ADMIN_ONLY = {
-    Permission.USERS_MANAGE,
-    Permission.AUDIT_READ,
-    Permission.WALLETS_MANAGE,
-    Permission.GOVERNANCE_CONFIRM,
-    Permission.TARIFF_SET,
+    Permissao.USUARIOS_GERENCIAR,
+    Permissao.AUDITORIA_LER,
+    Permissao.CARTEIRAS_GERENCIAR,
+    Permissao.GOVERNANCA_CONFIRMAR,
+    Permissao.TARIFA_DEFINIR,
 }
 MANAGER_AND_ABOVE = {
-    Permission.REPORTS_READ,
-    Permission.OPERATIONS_READ_ALL,
-    Permission.BILLS_CANCEL,
-    Permission.METERS_SET_ACTIVE,
-    Permission.METERS_SET_FIRMWARE_VERSION,
-    Permission.TAMPER_CLEAR,
-    Permission.CUSTOMER_CHANGE,
+    Permissao.RELATORIOS_LER,
+    Permissao.OPERACOES_LER_TODAS,
+    Permissao.COBRANCAS_CANCELAR,
+    Permissao.MEDIDORES_DEFINIR_ATIVO,
+    Permissao.MEDIDORES_DEFINIR_VERSAO_FIRMWARE,
+    Permissao.VIOLACAO_REGULARIZAR,
+    Permissao.CLIENTE_TROCAR,
 }
-EMPLOYEE = {
-    Permission.METERS_READ,
-    Permission.BILLS_READ,
-    Permission.OPERATIONS_READ_OWN,
-    Permission.METERS_REGISTER,
-    Permission.CUSTOMER_ASSIGN,
-    Permission.BILLS_CREATE,
+FUNCIONARIO = {
+    Permissao.MEDIDORES_LER,
+    Permissao.COBRANCAS_LER,
+    Permissao.OPERACOES_LER_PROPRIAS,
+    Permissao.MEDIDORES_REGISTRAR,
+    Permissao.CLIENTE_ASSOCIAR,
+    Permissao.COBRANCAS_CRIAR,
 }
 
 
-def test_each_role_has_exactly_the_documented_permissions() -> None:
-    assert permissions_for(Role.EMPLOYEE) == EMPLOYEE
-    assert permissions_for(Role.MANAGER) == EMPLOYEE | MANAGER_AND_ABOVE
-    assert permissions_for(Role.ADMIN) == EMPLOYEE | MANAGER_AND_ABOVE | ADMIN_ONLY
+def test_cada_perfil_tem_exatamente_as_permissoes_documentadas() -> None:
+    assert permissoes_de(Perfil.FUNCIONARIO) == FUNCIONARIO
+    assert permissoes_de(Perfil.GERENTE) == FUNCIONARIO | MANAGER_AND_ABOVE
+    assert permissoes_de(Perfil.ADMINISTRADOR) == FUNCIONARIO | MANAGER_AND_ABOVE | ADMIN_ONLY
 
 
-def test_every_role_is_covered_and_nothing_is_orphaned() -> None:
-    assert set(ROLE_PERMISSIONS) == set(Role)
-    granted = set().union(*ROLE_PERMISSIONS.values())
-    assert granted == set(Permission)
+def test_todo_perfil_esta_coberto_e_nada_fica_orfao() -> None:
+    assert set(PERMISSOES_POR_PERFIL) == set(Perfil)
+    granted = set().union(*PERMISSOES_POR_PERFIL.values())
+    assert granted == set(Permissao)
 
 
-def test_employee_cannot_administer_or_run_manager_only_operations() -> None:
-    employee = permissions_for(Role.EMPLOYEE)
-    assert not employee & ADMIN_ONLY
-    assert not employee & MANAGER_AND_ABOVE
+def test_funcionario_nao_administra_nem_faz_operacoes_de_gerente() -> None:
+    funcionario = permissoes_de(Perfil.FUNCIONARIO)
+    assert not funcionario & ADMIN_ONLY
+    assert not funcionario & MANAGER_AND_ABOVE
 
 
-def test_manager_cannot_administer() -> None:
-    assert not permissions_for(Role.MANAGER) & ADMIN_ONLY
+def test_gerente_nao_administra() -> None:
+    assert not permissoes_de(Perfil.GERENTE) & ADMIN_ONLY
 
 
-def test_registering_a_meter_always_comes_with_assigning_its_customer() -> None:
-    # O cadastro tem dois passos: sem `customer.assign` o segundo daria 403 e o medidor ficaria sem cliente.
-    for role, permissions in ROLE_PERMISSIONS.items():
-        if Permission.METERS_REGISTER in permissions:
-            assert Permission.CUSTOMER_ASSIGN in permissions, role
+def test_cadastrar_medidor_sempre_vem_com_associar_cliente() -> None:
+    # O cadastro tem dois passos: sem `cliente.associar` o segundo daria 403 e o medidor ficaria sem cliente.
+    for perfil, permissoes in PERMISSOES_POR_PERFIL.items():
+        if Permissao.MEDIDORES_REGISTRAR in permissoes:
+            assert Permissao.CLIENTE_ASSOCIAR in permissoes, perfil
 
 
-def test_unknown_role_gets_nothing() -> None:
-    assert permissions_for("estagiario") == frozenset()  # type: ignore[arg-type]
+def test_perfil_desconhecido_nao_recebe_nada() -> None:
+    assert permissoes_de("estagiario") == frozenset()  # type: ignore[arg-type]
 
 
-def test_tariff_and_user_management_are_admin_only() -> None:
-    for role in (Role.EMPLOYEE, Role.MANAGER):
-        assert Permission.TARIFF_SET not in permissions_for(role)
-        assert Permission.USERS_MANAGE not in permissions_for(role)
+def test_tarifa_e_usuarios_sao_so_do_administrador() -> None:
+    for perfil in (Perfil.FUNCIONARIO, Perfil.GERENTE):
+        assert Permissao.TARIFA_DEFINIR not in permissoes_de(perfil)
+        assert Permissao.USUARIOS_GERENCIAR not in permissoes_de(perfil)

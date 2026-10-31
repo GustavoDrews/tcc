@@ -1,6 +1,6 @@
 """Ambiente do Alembic.
 
-A URL vem de API_MIGRATOR_DATABASE_URL, o papel dono do esquema. Não existe valor padrão: sem a variável o comando
+A URL vem de API_URL_BANCO_MIGRADOR, o papel dono do esquema. Não existe valor padrão: sem a variável o comando
 para, para nunca migrar um banco por engano.
 """
 
@@ -11,15 +11,15 @@ import os
 from alembic import context
 from sqlalchemy import create_engine, pool
 
-from tcc_api.models import Base
+from tcc_api.modelos import Base
 
 target_metadata = Base.metadata
 
 
 def run_migrations_online() -> None:
-    url = os.environ.get("API_MIGRATOR_DATABASE_URL")
+    url = os.environ.get("API_URL_BANCO_MIGRADOR")
     if not url:
-        raise RuntimeError("API_MIGRATOR_DATABASE_URL não definida: as migrações usam o papel dono do esquema.")
+        raise RuntimeError("API_URL_BANCO_MIGRADOR não definida: as migrações usam o papel dono do esquema.")
     engine = create_engine(url, poolclass=pool.NullPool)
     with engine.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)

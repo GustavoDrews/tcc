@@ -156,7 +156,8 @@ Campos de evento: `previousEnergyWh` â†’ `energiaAnteriorWh`, `consumptionWh` â†
 | `/meters`, `/meters/{id}/customer`, `/firmware-version`, `/activate`, `/deactivate`, `/tamper/clear`, `/customer-change`, `/customer-change/apply` | `/medidores`, `/medidores/{id}/cliente`, `/versao-firmware`, `/ativar`, `/desativar`, `/violacao/regularizar`, `/troca-cliente`, `/troca-cliente/aplicar` |
 | `/bills`, `/bills/{id}/cancel` | `/cobrancas`, `/cobrancas/{id}/cancelar` |
 | `/governance/transactions`, `/operations`, `/wallets`, `/audit-events`, `/chain/status` | `/governanca/transacoes`, `/operacoes`, `/carteiras`, `/eventos-auditoria`, `/blockchain/estado` |
-| Query `requestedBy, eventType, actorUserId, beforeId, isActive, includeRevoked, limit, offset` | `solicitadoPor, tipoEvento, idUsuarioAtor, antesDoId, ativo, incluirRevogadas, limite, deslocamento` |
+| Query `requestedBy, eventType, actorUserId, beforeId, isActive, includeRevoked, limit, offset, kind, state, role, outcome, since, until, before` | `solicitadoPor, tipoEvento, idUsuarioAtor, antesDoId, ativo, incluirRevogadas, limite, deslocamento, tipo, estado, perfil, resultado, desde, ate, antes` |
+| `/healthz` `{status: "ok"}`; `/readyz` `{status, checks: {database, migrations, database_role, rpc, contract, relayer}}` | `{estado: "ok"}`; `{estado: "pronta" \| "indisponivel", verificacoes: {banco, migracoes, papel_banco, rpc, contrato, relayer}}` (valores `ok`, `desatualizada`, `superusuario`, `indisponivel`, `desconhecido`, `invalido`, `nao_configurado`, `e_owner`, `nao_autorizado`) |
 | Envelope `{error: {code, message, requestId, details}}` | `{erro: {codigo, mensagem, idRequisicao, detalhes}}` |
 | Cookie `__Host-session` / `session` | `__Host-sessao` / `sessao` |
 | CLI `bootstrap-admin --username --display-name`, `print-rbac-matrix`, `print-openapi` | `criar-administrador --usuario --nome-exibicao`, `imprimir-matriz-rbac`, `imprimir-openapi` |

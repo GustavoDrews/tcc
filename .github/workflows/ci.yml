@@ -216,7 +216,7 @@ jobs:
   api:
     name: API (FastAPI + PostgreSQL)
     runs-on: ubuntu-latest
-    # PostgreSQL efêmero do job: o nome do banco termina em _test, exigido pela guarda dos testes (tests/support.py).
+    # PostgreSQL efêmero do job: o nome do banco termina em _test, exigido pela guarda dos testes (tests/suporte.py).
     services:
       postgres:
         image: postgres:18
@@ -271,8 +271,8 @@ jobs:
       - name: Testes de integração (PostgreSQL + Anvil)
         working-directory: services/api
         env:
-          TEST_DATABASE_URL: postgresql+psycopg://postgres:ci-postgres@127.0.0.1:5432/tcc_api_ci_test
-          TEST_ANVIL_RPC_URL: http://127.0.0.1:18545
+          TESTE_URL_BANCO: postgresql+psycopg://postgres:ci-postgres@127.0.0.1:5432/tcc_api_ci_test
+          TESTE_URL_RPC_ANVIL: http://127.0.0.1:18545
         run: uv run pytest tests/integration -q --cov=tcc_api --cov-report=term-missing
 
   docker:

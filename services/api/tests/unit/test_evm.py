@@ -4,19 +4,19 @@ from __future__ import annotations
 
 import pytest
 
-from tcc_api.evm import checksum_address
+from tcc_api.evm import endereco_checksum
 
 GOOD = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
 
 
-def test_accepts_a_correct_checksum_and_all_lower_or_upper_case() -> None:
-    assert checksum_address(GOOD) == GOOD
-    assert checksum_address(GOOD.lower()) == GOOD
-    assert checksum_address("0x" + GOOD[2:].upper()) == GOOD
+def test_aceita_checksum_certo_e_tudo_minusculo_ou_maiusculo() -> None:
+    assert endereco_checksum(GOOD) == GOOD
+    assert endereco_checksum(GOOD.lower()) == GOOD
+    assert endereco_checksum("0x" + GOOD[2:].upper()) == GOOD
 
 
 @pytest.mark.parametrize(
-    ("value", "fragment"),
+    ("value", "trecho"),
     [
         ("0x70997970c51812dc3A010C7d01b50e0d17dc79C8", "checksum"),  # um 'C' virou 'c'
         ("0xAbCdEf0123456789aBcDeF0123456789AbCdEf01", "checksum"),
@@ -29,6 +29,6 @@ def test_accepts_a_correct_checksum_and_all_lower_or_upper_case() -> None:
         (123, "inválido"),
     ],
 )
-def test_rejects_typos_and_non_addresses(value: object, fragment: str) -> None:
-    with pytest.raises(ValueError, match=fragment):
-        checksum_address(value)
+def test_recusa_erro_de_digitacao_e_nao_endereco(value: object, trecho: str) -> None:
+    with pytest.raises(ValueError, match=trecho):
+        endereco_checksum(value)

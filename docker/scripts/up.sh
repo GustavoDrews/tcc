@@ -86,6 +86,6 @@ cat <<MSG
 
 Portal da distribuidora: http://127.0.0.1:5174 (entra com usuário e senha, sem carteira).
 Primeiro acesso (cria o administrador; a senha é pedida no terminal, nunca em argumento):
-  COMPOSE_FILE=compose.yaml:compose.api.yaml docker compose run --rm api python -m tcc_api.cli bootstrap-admin --username <usuario>
+  COMPOSE_FILE=compose.yaml:compose.api.yaml docker compose run --rm api python -m tcc_api.cli criar-administrador --usuario <usuario>
 Operador autorizado no contrato (relayer de desenvolvimento): $RELAYER_ADDRESS
 MSG

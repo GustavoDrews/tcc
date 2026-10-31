@@ -1,101 +1,101 @@
 """Matriz de permissões por papel. Negar por padrão: o que não está na lista do papel não é permitido.
 
 As três listas são explícitas (sem herança em código); um teste confere que admin ⊇ gerente ⊇ funcionário e que a
-tabela de `docs/autenticacao-rbac.md` é gerada daqui (`python -m tcc_api.cli print-rbac-matrix`).
+tabela de `docs/autenticacao-rbac.md` é gerada daqui (`python -m tcc_api.cli imprimir-matriz-rbac`).
 """
 
 from __future__ import annotations
 
 import enum
 
-from tcc_api.models import Role
+from tcc_api.modelos import Perfil
 
 
-class Permission(enum.StrEnum):
+class Permissao(enum.StrEnum):
     # Administração (API)
-    USERS_MANAGE = "users.manage"
-    AUDIT_READ = "audit.read"
-    WALLETS_MANAGE = "wallets.manage"
-    GOVERNANCE_CONFIRM = "governance.confirm"
+    USUARIOS_GERENCIAR = "usuarios.gerenciar"
+    AUDITORIA_LER = "auditoria.ler"
+    CARTEIRAS_GERENCIAR = "carteiras.gerenciar"
+    GOVERNANCA_CONFIRMAR = "governanca.confirmar"
     # Operações do dia a dia (executadas pelo relayer)
-    METERS_REGISTER = "meters.register"
-    CUSTOMER_ASSIGN = "customer.assign"
-    BILLS_CREATE = "bills.create"
-    BILLS_CANCEL = "bills.cancel"
-    METERS_SET_ACTIVE = "meters.set_active"
-    METERS_SET_FIRMWARE_VERSION = "meters.set_firmware_version"
-    TAMPER_CLEAR = "tamper.clear"
-    CUSTOMER_CHANGE = "customer.change"
+    MEDIDORES_REGISTRAR = "medidores.registrar"
+    CLIENTE_ASSOCIAR = "cliente.associar"
+    COBRANCAS_CRIAR = "cobrancas.criar"
+    COBRANCAS_CANCELAR = "cobrancas.cancelar"
+    MEDIDORES_DEFINIR_ATIVO = "medidores.definir_ativo"
+    MEDIDORES_DEFINIR_VERSAO_FIRMWARE = "medidores.definir_versao_firmware"
+    VIOLACAO_REGULARIZAR = "violacao.regularizar"
+    CLIENTE_TROCAR = "cliente.trocar"
     # Histórico de operações
-    OPERATIONS_READ_ALL = "operations.read_all"
-    OPERATIONS_READ_OWN = "operations.read_own"
+    OPERACOES_LER_TODAS = "operacoes.ler_todas"
+    OPERACOES_LER_PROPRIAS = "operacoes.ler_proprias"
     # Só interface: os dados são públicos na cadeia, então estas permissões organizam telas e não protegem dados.
-    METERS_READ = "meters.read"
-    BILLS_READ = "bills.read"
-    REPORTS_READ = "reports.read"
+    MEDIDORES_LER = "medidores.ler"
+    COBRANCAS_LER = "cobrancas.ler"
+    RELATORIOS_LER = "relatorios.ler"
     # Assinada pelo owner no navegador; aqui só diz quem vê o formulário de tarifa.
-    TARIFF_SET = "tariff.set"
+    TARIFA_DEFINIR = "tarifa.definir"
 
 
-_EMPLOYEE = frozenset(
+_FUNCIONARIO = frozenset(
     {
-        Permission.METERS_READ,
-        Permission.BILLS_READ,
-        Permission.OPERATIONS_READ_OWN,
-        Permission.METERS_REGISTER,
-        Permission.CUSTOMER_ASSIGN,
-        Permission.BILLS_CREATE,
+        Permissao.MEDIDORES_LER,
+        Permissao.COBRANCAS_LER,
+        Permissao.OPERACOES_LER_PROPRIAS,
+        Permissao.MEDIDORES_REGISTRAR,
+        Permissao.CLIENTE_ASSOCIAR,
+        Permissao.COBRANCAS_CRIAR,
     }
 )
 
-_MANAGER = frozenset(
+_GERENTE = frozenset(
     {
-        Permission.METERS_READ,
-        Permission.BILLS_READ,
-        Permission.OPERATIONS_READ_OWN,
-        Permission.METERS_REGISTER,
-        Permission.CUSTOMER_ASSIGN,
-        Permission.BILLS_CREATE,
-        Permission.REPORTS_READ,
-        Permission.OPERATIONS_READ_ALL,
-        Permission.BILLS_CANCEL,
-        Permission.METERS_SET_ACTIVE,
-        Permission.METERS_SET_FIRMWARE_VERSION,
-        Permission.TAMPER_CLEAR,
-        Permission.CUSTOMER_CHANGE,
+        Permissao.MEDIDORES_LER,
+        Permissao.COBRANCAS_LER,
+        Permissao.OPERACOES_LER_PROPRIAS,
+        Permissao.MEDIDORES_REGISTRAR,
+        Permissao.CLIENTE_ASSOCIAR,
+        Permissao.COBRANCAS_CRIAR,
+        Permissao.RELATORIOS_LER,
+        Permissao.OPERACOES_LER_TODAS,
+        Permissao.COBRANCAS_CANCELAR,
+        Permissao.MEDIDORES_DEFINIR_ATIVO,
+        Permissao.MEDIDORES_DEFINIR_VERSAO_FIRMWARE,
+        Permissao.VIOLACAO_REGULARIZAR,
+        Permissao.CLIENTE_TROCAR,
     }
 )
 
-_ADMIN = frozenset(
+_ADMINISTRADOR = frozenset(
     {
-        Permission.METERS_READ,
-        Permission.BILLS_READ,
-        Permission.OPERATIONS_READ_OWN,
-        Permission.METERS_REGISTER,
-        Permission.CUSTOMER_ASSIGN,
-        Permission.BILLS_CREATE,
-        Permission.REPORTS_READ,
-        Permission.OPERATIONS_READ_ALL,
-        Permission.BILLS_CANCEL,
-        Permission.METERS_SET_ACTIVE,
-        Permission.METERS_SET_FIRMWARE_VERSION,
-        Permission.TAMPER_CLEAR,
-        Permission.CUSTOMER_CHANGE,
-        Permission.USERS_MANAGE,
-        Permission.AUDIT_READ,
-        Permission.WALLETS_MANAGE,
-        Permission.GOVERNANCE_CONFIRM,
-        Permission.TARIFF_SET,
+        Permissao.MEDIDORES_LER,
+        Permissao.COBRANCAS_LER,
+        Permissao.OPERACOES_LER_PROPRIAS,
+        Permissao.MEDIDORES_REGISTRAR,
+        Permissao.CLIENTE_ASSOCIAR,
+        Permissao.COBRANCAS_CRIAR,
+        Permissao.RELATORIOS_LER,
+        Permissao.OPERACOES_LER_TODAS,
+        Permissao.COBRANCAS_CANCELAR,
+        Permissao.MEDIDORES_DEFINIR_ATIVO,
+        Permissao.MEDIDORES_DEFINIR_VERSAO_FIRMWARE,
+        Permissao.VIOLACAO_REGULARIZAR,
+        Permissao.CLIENTE_TROCAR,
+        Permissao.USUARIOS_GERENCIAR,
+        Permissao.AUDITORIA_LER,
+        Permissao.CARTEIRAS_GERENCIAR,
+        Permissao.GOVERNANCA_CONFIRMAR,
+        Permissao.TARIFA_DEFINIR,
     }
 )
 
-ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
-    Role.EMPLOYEE: _EMPLOYEE,
-    Role.MANAGER: _MANAGER,
-    Role.ADMIN: _ADMIN,
+PERMISSOES_POR_PERFIL: dict[Perfil, frozenset[Permissao]] = {
+    Perfil.FUNCIONARIO: _FUNCIONARIO,
+    Perfil.GERENTE: _GERENTE,
+    Perfil.ADMINISTRADOR: _ADMINISTRADOR,
 }
 
 
-def permissions_for(role: Role) -> frozenset[Permission]:
+def permissoes_de(perfil: Perfil) -> frozenset[Permissao]:
     """Permissões do papel; papel desconhecido não recebe nada."""
-    return ROLE_PERMISSIONS.get(role, frozenset())
+    return PERMISSOES_POR_PERFIL.get(perfil, frozenset())

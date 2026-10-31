@@ -12,8 +12,8 @@ class Relayer:
     account: LocalAccount
 
     @property
-    def address(self) -> str:
+    def endereco(self) -> str:
         return str(self.account.address)
 
     def __repr__(self) -> str:
-        return f"Relayer(address={self.address})"
+        return f"Relayer(endereco={self.endereco})"

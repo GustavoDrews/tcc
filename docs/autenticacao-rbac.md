@@ -79,28 +79,28 @@ Três perfis, com listas **explícitas** de permissões no código (`security/rb
 - **Gerente**: relatórios, consulta de clientes e medidores, e as operações corretivas já suportadas (cancelar cobrança, ativar/desativar, regularizar violação, trocar cliente com aviso, corrigir a versão informativa do firmware).
 - **Funcionário**: cadastrar medidor, associar o primeiro cliente e gerar cobranças (individual e em lote). Vê só as próprias operações.
 
-<!-- rbac-matrix:start -->
+<!-- matriz-rbac:inicio -->
 | Permissão | Administrador | Gerente | Funcionário |
 |---|---|---|---|
-| `users.manage` | ✔ | — | — |
-| `audit.read` | ✔ | — | — |
-| `wallets.manage` | ✔ | — | — |
-| `governance.confirm` | ✔ | — | — |
-| `meters.register` | ✔ | ✔ | ✔ |
-| `customer.assign` | ✔ | ✔ | ✔ |
-| `bills.create` | ✔ | ✔ | ✔ |
-| `bills.cancel` | ✔ | ✔ | — |
-| `meters.set_active` | ✔ | ✔ | — |
-| `meters.set_firmware_version` | ✔ | ✔ | — |
-| `tamper.clear` | ✔ | ✔ | — |
-| `customer.change` | ✔ | ✔ | — |
-| `operations.read_all` | ✔ | ✔ | — |
-| `operations.read_own` | ✔ | ✔ | ✔ |
-| `meters.read` | ✔ | ✔ | ✔ |
-| `bills.read` | ✔ | ✔ | ✔ |
-| `reports.read` | ✔ | ✔ | — |
-| `tariff.set` | ✔ | — | — |
-<!-- rbac-matrix:end -->
+| `usuarios.gerenciar` | ✔ | — | — |
+| `auditoria.ler` | ✔ | — | — |
+| `carteiras.gerenciar` | ✔ | — | — |
+| `governanca.confirmar` | ✔ | — | — |
+| `medidores.registrar` | ✔ | ✔ | ✔ |
+| `cliente.associar` | ✔ | ✔ | ✔ |
+| `cobrancas.criar` | ✔ | ✔ | ✔ |
+| `cobrancas.cancelar` | ✔ | ✔ | — |
+| `medidores.definir_ativo` | ✔ | ✔ | — |
+| `medidores.definir_versao_firmware` | ✔ | ✔ | — |
+| `violacao.regularizar` | ✔ | ✔ | — |
+| `cliente.trocar` | ✔ | ✔ | — |
+| `operacoes.ler_todas` | ✔ | ✔ | — |
+| `operacoes.ler_proprias` | ✔ | ✔ | ✔ |
+| `medidores.ler` | ✔ | ✔ | ✔ |
+| `cobrancas.ler` | ✔ | ✔ | ✔ |
+| `relatorios.ler` | ✔ | ✔ | — |
+| `tarifa.definir` | ✔ | — | — |
+<!-- matriz-rbac:fim -->
 
 A tabela acima é gerada por `uv run python -m tcc_api.cli print-rbac-matrix` e **conferida por teste** (`tests/unit/test_docs_sync.py`): se o código mudar e este bloco não, o teste falha. O dApp tem uma cópia em `apps/distributor/src/test/rolePermissions.json`, conferida do mesmo modo.
 
