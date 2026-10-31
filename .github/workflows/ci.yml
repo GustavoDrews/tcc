@@ -168,9 +168,9 @@ jobs:
           path: ~/.platformio
           key: platformio-${{ hashFiles('firmware/esp32/platformio.ini') }}
       - run: pip install platformio==6.2.0
-      - name: Testes nativos (scheduler, energia, tamper, enrollment)
+      - name: Testes nativos (agendador, energia, violação, ativação)
         run: pio test -e native
-      # Sem secrets.h/tls_ca.h: config.h usa os placeholders e os *.example.h.
+      # Sem segredos.h/ca_tls.h: config.h usa os valores de exemplo e os *.example.h.
       - name: Build esp32dev
         run: pio run -e esp32dev
 
@@ -210,8 +210,8 @@ jobs:
       - name: Oracle (integração com Anvil)
         working-directory: services/oracle
         env:
-          ORACLE_RPC_URL: http://127.0.0.1:8545
-        run: npm run test:integration
+          ORACLE_URL_RPC: http://127.0.0.1:8545
+        run: npm run test:integracao
 
   api:
     name: API (FastAPI + PostgreSQL)

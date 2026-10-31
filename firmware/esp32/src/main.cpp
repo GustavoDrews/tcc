@@ -2,235 +2,235 @@
 #include <time.h>
 #include <WiFi.h>
 
+#include "agendador_envio.h"
+#include "armazenamento_sequencia.h"
 #include "config.h"
-#include "crypto.h"
-#include "enrollment_protocol.h"
-#include "identity.h"
-#include "measurement.h"
-#include "protocol.h"
-#include "report_scheduler.h"
-#include "sequence_store.h"
-#include "sensors.h"
-#include "tamper_simulator.h"
-#include "tls_identity.h"
-#include "transport.h"
+#include "cripto.h"
+#include "identidade.h"
+#include "identidade_tls.h"
+#include "medicao.h"
+#include "protocolo.h"
+#include "protocolo_ativacao.h"
+#include "sensores.h"
+#include "simulador_violacao.h"
+#include "transporte.h"
 #include <ArduinoJson.h>
 #include <mbedtls/sha256.h>
 #include <string>
 
 namespace {
-Identity identity;
-TlsIdentity tlsIdentity;
-SequenceStore sequenceStore;
-TamperSimulator tamperSimulator;
-TamperSource &tamperSource = tamperSimulator;
-ReportScheduler reportScheduler(sequenceStore, {
-    Config::energyCheckpointIntervalMs,
-    Config::reportIntervalMs / 1000,
-    Config::reportRetryIntervalMs,
-    Config::reportRejectedRetryIntervalMs,
+Identidade identidade;
+IdentidadeTls identidadeTls;
+ArmazenamentoSequencia armazenamentoSequencia;
+SimuladorViolacao simuladorViolacao;
+FonteViolacao &fonteViolacao = simuladorViolacao;
+AgendadorEnvio agendadorEnvio(armazenamentoSequencia, {
+    Config::intervaloGravacaoEnergiaMs,
+    Config::intervaloEnvioMs / 1000,
+    Config::intervaloReenvioMs,
+    Config::intervaloReenvioRecusadoMs,
 });
-uint32_t nextMeasurementAt = 0;
-uint32_t lastMeasurementAt = 0;
-uint32_t nextEnrollmentAttemptAt = 0;
-uint32_t nextConfigSyncAt = 0;
-bool configSyncRequested = false;
-String serialLine;
-String pendingEnrollmentToken;
-Measurement latestMeasurement = {};
-bool hasMeasurement = false;
+uint32_t proximaMedicaoEm = 0;
+uint32_t ultimaMedicaoEm = 0;
+uint32_t proximaTentativaAtivacaoEm = 0;
+uint32_t proximaSincronizacaoConfigEm = 0;
+bool sincronizacaoConfigPedida = false;
+String linhaSerial;
+String tokenAtivacaoPendente;
+Medicao ultimaMedicao = {};
+bool hasMedicao = false;
 
-void printTamperState() {
-    Serial.printf("[TAMPER] State: %s\n", tamperSource.read() ? "DETECTED" : "NORMAL");
+void imprimirEstadoViolacao() {
+    Serial.printf("[VIOLACAO] Estado: %s\n", fonteViolacao.ler() ? "DETECTADA" : "NORMAL");
 }
 
-// Monta e envia a leitura consolidada; o payload é mantido para reenvios até o resultado ser conhecido.
-class OracleReadingSender final : public ReadingSender {
+// O payload fica guardado para os reenvios até o resultado ser conhecido.
+class EnviadorLeituraOracle final : public EnviadorLeitura {
 public:
-    bool prepare(uint64_t epoch, uint64_t energyWh, bool tamperDetected) override {
-        if (!hasMeasurement) return false;
-        uint64_t sequence;
-        if (!sequenceStore.reserveNext(sequence)) {
-            Serial.println("[SEQUENCE] Unable to reserve next sequence");
+    bool preparar(uint64_t epoch, uint64_t energiaWh, bool violacaoDetectada) override {
+        if (!hasMedicao) return false;
+        uint64_t sequencia;
+        if (!armazenamentoSequencia.reservarProxima(sequencia)) {
+            Serial.println("[SEQUENCIA] Não foi possível reservar a próxima sequência");
             return false;
         }
-        Measurement measurement = latestMeasurement;
-        measurement.timestamp = epoch;
-        measurement.energyWh = energyWh;
-        measurement.tamperDetected = tamperDetected;
-        uint8_t signature[64] = {};
-        if (!signReading(sequence, measurement, identity.privateKey(), identity.publicKey(), signature)) {
-            Serial.println("[CRYPTO] Signature failed");
+        Medicao medicao = ultimaMedicao;
+        medicao.timestamp = epoch;
+        medicao.energiaWh = energiaWh;
+        medicao.violacaoDetectada = violacaoDetectada;
+        uint8_t assinatura[64] = {};
+        if (!assinarLeitura(sequencia, medicao, identidade.chavePrivada(), identidade.chavePublica(), assinatura)) {
+            Serial.println("[CRIPTO] Falha na assinatura");
             return false;
         }
-        payload_ = buildPayload(sequence, measurement, signature);
-        Serial.printf("[REPORT] sequence=%llu energyWh=%llu tamperDetected=%s\n",
-                      sequence, energyWh, tamperDetected ? "true" : "false");
+        payload_ = montarPayload(sequencia, medicao, assinatura);
+        Serial.printf("[ENVIO] sequencia=%llu energiaWh=%llu violacaoDetectada=%s\n",
+                      sequencia, energiaWh, violacaoDetectada ? "true" : "false");
         return true;
     }
 
-    int send() override {
-        if (!connectWiFi()) return -1001;
-        const int status = postReading(payload_, tlsIdentity);
-        Serial.printf("[ORACLE] Response: %d\n", status);
-        return status;
+    int enviar() override {
+        if (!conectarWiFi()) return -1001;
+        const int codigo = postarLeitura(payload_, identidadeTls);
+        Serial.printf("[ORACLE] Resposta: %d\n", codigo);
+        return codigo;
     }
 
 private:
     String payload_;
 };
 
-OracleReadingSender readingSender;
+EnviadorLeituraOracle enviadorLeitura;
 
-// Consulta o Oracle via mTLS (POST /device-config, corpo vazio) e limpa o latch local de tamper quando a distribuidora
-// regularizou o medidor on-chain. Retorna true quando o Oracle respondeu 200.
-bool syncDeviceConfig() {
-    if (!connectWiFi()) return false;
-    String body;
-    const int status = postDeviceConfig("{}", tlsIdentity, body);
-    if (status != 200) {
-        Serial.printf("[CONFIG] Sync failed: %d\n", status);
+// POST /config-dispositivo por mTLS, corpo vazio. Solta a trava local de violação quando a distribuidora regularizou o
+// medidor on-chain. True quando o Oracle respondeu 200.
+bool sincronizarConfigDispositivo() {
+    if (!conectarWiFi()) return false;
+    String corpo;
+    const int codigo = postarConfigDispositivo("{}", identidadeTls, corpo);
+    if (codigo != 200) {
+        Serial.printf("[CONFIG] Falha na sincronização: %d\n", codigo);
         return false;
     }
 
     JsonDocument config;
-    if (deserializeJson(config, body) != DeserializationError::Ok) {
-        Serial.println("[CONFIG] Invalid configuration response");
+    if (deserializeJson(config, corpo) != DeserializationError::Ok) {
+        Serial.println("[CONFIG] Resposta de configuração inválida");
         return true;
     }
-    // Campo ausente mantém o latch local.
-    if (!(config["tamperDetected"] | true) && reportScheduler.clearConfirmedTamper()) {
-        Serial.println("[TAMPER] Cleared on-chain by the distributor; reporting local sensor state again");
+    // Campo ausente mantém a trava local.
+    if (!(config["violacaoDetectada"] | true) && agendadorEnvio.limparViolacaoConfirmada()) {
+        Serial.println("[VIOLACAO] Regularizada on-chain pela distribuidora; voltando a enviar o estado do sensor local");
     }
     return true;
 }
 
-bool measurementAllowed() {
-    return Config::firmwareMode == Config::FirmwareMode::SIMULATION
-        || calibrationAllowsRealTransmission(Config::calibration);
+bool isMedicaoPermitida() {
+    return Config::modoFirmware == Config::ModoFirmware::SIMULACAO
+        || calibracaoPermiteEnvioReal(Config::calibracao);
 }
 
-// Aquisição local: roda a cada measurementIntervalMs, independentemente de rede, enrollment ou período de envio.
-void measureIfDue() {
-    const uint32_t nowMs = millis();
-    if (static_cast<int32_t>(nowMs - nextMeasurementAt) < 0) return;
-    nextMeasurementAt = nowMs + Config::measurementIntervalMs;
-    const double elapsedHours = static_cast<double>(nowMs - lastMeasurementAt) / 3600000.0;
-    lastMeasurementAt = nowMs;
+// Roda a cada intervaloMedicaoMs, com ou sem rede, ativação ou período de envio.
+void medirSeVencido() {
+    const uint32_t agoraMs = millis();
+    if (static_cast<int32_t>(agoraMs - proximaMedicaoEm) < 0) return;
+    proximaMedicaoEm = agoraMs + Config::intervaloMedicaoMs;
+    const double horasDecorridas = static_cast<double>(agoraMs - ultimaMedicaoEm) / 3600000.0;
+    ultimaMedicaoEm = agoraMs;
 
-    Measurement measurement;
-    if (Config::firmwareMode == Config::FirmwareMode::SIMULATION) {
-        measurement = createSimulatedMeasurement(0, 0);
+    Medicao medicao;
+    if (Config::modoFirmware == Config::ModoFirmware::SIMULACAO) {
+        medicao = criarMedicaoSimulada(0, 0);
     } else {
-        RawMeasurement raw;
-        if (!captureRawMeasurement(0, raw) || !convertRawMeasurement(raw, Config::calibration, measurement)) {
-            Serial.println("[MEASUREMENT] Calibration not validated");
+        MedicaoBruta bruta;
+        if (!capturarMedicaoBruta(0, bruta) || !converterMedicaoBruta(bruta, Config::calibracao, medicao)) {
+            Serial.println("[MEDICAO] Calibração não validada");
             return;
         }
     }
-    reportScheduler.addEnergy(static_cast<double>(measurement.activePowerMw) / 1000.0, elapsedHours);
-    latestMeasurement = measurement;
-    hasMeasurement = true;
+    agendadorEnvio.adicionarEnergia(static_cast<double>(medicao.potenciaAtivaMw) / 1000.0, horasDecorridas);
+    ultimaMedicao = medicao;
+    hasMedicao = true;
 }
 
-uint64_t validEpoch() {
-    const time_t now = time(nullptr);
-    return now < Config::minimumValidEpoch ? 0 : static_cast<uint64_t>(now);
+uint64_t epochValido() {
+    const time_t agora = time(nullptr);
+    return agora < Config::epochMinimoValido ? 0 : static_cast<uint64_t>(agora);
 }
 
-void processSerialCommands() {
+void processarComandosSerial() {
     while (Serial.available() > 0) {
-        const char command = static_cast<char>(Serial.read());
-        if (command == '\r') continue;
-        if (command == '\n') {
-            if (serialLine.startsWith("e:")) {
-                if (identity.isTlsProvisioned()) {
-                    Serial.println("[ENROLLMENT] TLS identity is already provisioned");
+        const char comando = static_cast<char>(Serial.read());
+        if (comando == '\r') continue;
+        if (comando == '\n') {
+            if (linhaSerial.startsWith("e:")) {
+                if (identidade.isTlsProvisionado()) {
+                    Serial.println("[ATIVACAO] A identidade TLS já está provisionada");
                 } else {
-                    std::string normalized;
-                    const std::string token = serialLine.substring(2).c_str();
-                    if (normalizeEnrollmentToken(token, normalized)) {
-                        pendingEnrollmentToken = normalized.c_str();
-                        Serial.println("[ENROLLMENT] Token accepted into volatile memory");
+                    std::string normalizado;
+                    const std::string token = linhaSerial.substring(2).c_str();
+                    if (normalizarTokenAtivacao(token, normalizado)) {
+                        tokenAtivacaoPendente = normalizado.c_str();
+                        Serial.println("[ATIVACAO] Token aceito, só na memória volátil");
                     } else {
-                        Serial.println("[ENROLLMENT] Invalid token; expected 64 hex characters");
+                        Serial.println("[ATIVACAO] Token inválido; esperava 64 caracteres hex");
                     }
                 }
-            } else if (serialLine.startsWith("c:")) {
-                if (!identity.isProvisioned()) {
-                    Serial.println("[TLS] Complete Ed25519 enrollment before importing certificate");
-                } else if (!tlsIdentity.installCertificateBase64(Config::deviceId, serialLine.substring(2))) {
-                    Serial.println("[TLS] Client certificate rejected");
-                } else if (!identity.markTlsProvisioned()) {
-                    Serial.println("[TLS] Certificate stored but TLS state persistence failed");
+            } else if (linhaSerial.startsWith("c:")) {
+                if (!identidade.isProvisionado()) {
+                    Serial.println("[TLS] Conclua a ativação Ed25519 antes de importar o certificado");
+                } else if (!identidadeTls.instalarCertificadoBase64(Config::idDispositivo, linhaSerial.substring(2))) {
+                    Serial.println("[TLS] Certificado de cliente recusado");
+                } else if (!identidade.marcarTlsProvisionado()) {
+                    Serial.println("[TLS] Certificado gravado, mas falhou a gravação do estado TLS");
                 } else {
-                    Serial.printf("[TLS] Client identity: %s\n", Config::deviceId);
-                    Serial.printf("[TLS] Certificate fingerprint: %s\n", tlsIdentity.certificateFingerprint().c_str());
-                    Serial.println("[TLS] TLS_PROVISIONED");
+                    Serial.printf("[TLS] Identidade do cliente: %s\n", Config::idDispositivo);
+                    Serial.printf("[TLS] Impressão digital do certificado: %s\n", identidadeTls.impressaoDigitalCertificado().c_str());
+                    Serial.println("[TLS] TLS_PROVISIONADO");
                 }
             }
-            serialLine = "";
+            linhaSerial = "";
             continue;
         }
-        if (serialLine.length() == 0 && command == 'o') {
-            configSyncRequested = true;
+        if (linhaSerial.length() == 0 && comando == 'o') {
+            sincronizacaoConfigPedida = true;
             continue;
         }
-        if (serialLine.length() == 0 && (command == 't' || command == 'r')) {
-            if (tamperSource.processCommand(command)) printTamperState();
+        if (linhaSerial.length() == 0 && (comando == 't' || comando == 'r')) {
+            if (fonteViolacao.processarComando(comando)) imprimirEstadoViolacao();
             continue;
         }
-        if (serialLine.length() < 6000) {
-            serialLine += command;
+        if (linhaSerial.length() < 6000) {
+            linhaSerial += comando;
         } else {
-            serialLine = "";
+            linhaSerial = "";
         }
     }
 }
 
-void attemptEnrollment() {
-    if (identity.isTlsProvisioned() || pendingEnrollmentToken.isEmpty()) return;
-    if (static_cast<int32_t>(millis() - nextEnrollmentAttemptAt) < 0) return;
-    nextEnrollmentAttemptAt = millis() + Config::measurementIntervalMs;
-    if (time(nullptr) < Config::minimumValidEpoch) {
-        Serial.println("[NTP] Time unavailable; waiting before enrollment TLS");
+void tentarAtivacao() {
+    if (identidade.isTlsProvisionado() || tokenAtivacaoPendente.isEmpty()) return;
+    if (static_cast<int32_t>(millis() - proximaTentativaAtivacaoEm) < 0) return;
+    proximaTentativaAtivacaoEm = millis() + Config::intervaloMedicaoMs;
+    if (time(nullptr) < Config::epochMinimoValido) {
+        Serial.println("[NTP] Sem hora certa; aguardando antes do TLS da ativação");
         return;
     }
 
-    const std::string publicKey = "0x" + bytesToHex(identity.publicKey(), 32);
-    String tlsCsr;
-    if (!tlsIdentity.createCsr(Config::deviceId, tlsCsr)) {
-        Serial.println("[TLS] CSR generation failed");
+    const std::string chavePublica = "0x" + bytesParaHex(identidade.chavePublica(), 32);
+    String csrTls;
+    if (!identidadeTls.criarCsr(Config::idDispositivo, csrTls)) {
+        Serial.println("[TLS] Falha ao gerar o CSR");
         return;
     }
-    const std::string token = pendingEnrollmentToken.c_str();
-    uint8_t tlsCsrDigest[32];
-    mbedtls_sha256(reinterpret_cast<const uint8_t *>(tlsCsr.c_str()), tlsCsr.length(), tlsCsrDigest, 0);
-    const std::string canonical = canonicalEnrollment(
-        Config::meterId,
-        Config::deviceId,
-        publicKey,
+    const std::string token = tokenAtivacaoPendente.c_str();
+    uint8_t hashCsrTls[32];
+    mbedtls_sha256(reinterpret_cast<const uint8_t *>(csrTls.c_str()), csrTls.length(), hashCsrTls, 0);
+    const std::string canonico = textoCanonicoAtivacao(
+        Config::idMedidor,
+        Config::idDispositivo,
+        chavePublica,
         token,
-        bytesToHex(tlsCsrDigest, sizeof(tlsCsrDigest)));
-    uint8_t digest[32];
-    mbedtls_sha256(reinterpret_cast<const uint8_t *>(canonical.data()), canonical.size(), digest, 0);
-    uint8_t proof[64] = {};
-    if (!signDigest(digest, sizeof(digest), identity.privateKey(), identity.publicKey(), proof)) {
-        Serial.println("[ENROLLMENT] Proof signature failed");
+        bytesParaHex(hashCsrTls, sizeof(hashCsrTls)));
+    uint8_t hash[32];
+    mbedtls_sha256(reinterpret_cast<const uint8_t *>(canonico.data()), canonico.size(), hash, 0);
+    uint8_t prova[64] = {};
+    if (!assinarHash(hash, sizeof(hash), identidade.chavePrivada(), identidade.chavePublica(), prova)) {
+        Serial.println("[ATIVACAO] Falha ao assinar a prova");
         return;
     }
 
-    const std::string proofHex = "0x" + bytesToHex(proof, sizeof(proof));
-    const std::string payload = buildEnrollmentPayload(Config::meterId, Config::deviceId, publicKey, token, proofHex, tlsCsr.c_str());
-    const int status = postEnrollment(String(payload.c_str()));
-    if (status == 201) {
-        pendingEnrollmentToken = "";
-        if (!identity.markProvisioned()) {
-            Serial.println("[ENROLLMENT] Chain accepted identity but NVS state write failed");
+    const std::string provaHex = "0x" + bytesParaHex(prova, sizeof(prova));
+    const std::string payload = montarPayloadAtivacao(Config::idMedidor, Config::idDispositivo, chavePublica, token, provaHex, csrTls.c_str());
+    const int codigo = postarAtivacao(String(payload.c_str()));
+    if (codigo == 201) {
+        tokenAtivacaoPendente = "";
+        if (!identidade.marcarProvisionado()) {
+            Serial.println("[ATIVACAO] A chain aceitou a identidade, mas falhou a gravação do estado na NVS");
             return;
         }
-        Serial.println("[ENROLLMENT] Device state: PROVISIONED");
-        Serial.println("[TLS] CSR accepted; waiting for administrator-issued client certificate");
+        Serial.println("[ATIVACAO] Estado do dispositivo: PROVISIONADO");
+        Serial.println("[TLS] CSR aceito; aguardando o certificado de cliente emitido pelo administrador");
     }
 }
 }
@@ -238,108 +238,108 @@ void attemptEnrollment() {
 void setup() {
     Serial.begin(115200);
     delay(500);
-    Serial.println("[BOOT] ESP32 starting");
-    Serial.printf("[BOOT] Firmware version: %s\n", Config::firmwareVersion);
-    printTamperState();
+    Serial.println("[BOOT] Iniciando o ESP32");
+    Serial.printf("[BOOT] Versão do firmware: %s\n", Config::versaoFirmware);
+    imprimirEstadoViolacao();
 
-    if (!identity.begin()) {
-        Serial.println("[IDENTITY] Initialization failed");
+    if (!identidade.iniciar()) {
+        Serial.println("[IDENTIDADE] Falha ao iniciar");
         return;
     }
-    if (!tlsIdentity.begin()) {
-        Serial.println("[TLS] TLS identity initialization failed");
+    if (!identidadeTls.iniciar()) {
+        Serial.println("[TLS] Falha ao iniciar a identidade TLS");
         return;
     }
-    Serial.printf("[TLS] Client private key loaded; state: %s\n",
-                  identity.isTlsProvisioned() && tlsIdentity.hasCertificate() ? "TLS_PROVISIONED" : "TLS_UNPROVISIONED");
-    if (tlsIdentity.hasCertificate()) {
-        Serial.println("[TLS] Client certificate loaded");
-        Serial.printf("[TLS] Certificate fingerprint: %s\n", tlsIdentity.certificateFingerprint().c_str());
+    Serial.printf("[TLS] Chave privada do cliente carregada; estado: %s\n",
+                  identidade.isTlsProvisionado() && identidadeTls.hasCertificado() ? "TLS_PROVISIONADO" : "TLS_NAO_PROVISIONADO");
+    if (identidadeTls.hasCertificado()) {
+        Serial.println("[TLS] Certificado de cliente carregado");
+        Serial.printf("[TLS] Impressão digital do certificado: %s\n", identidadeTls.impressaoDigitalCertificado().c_str());
     } else {
-        Serial.println("[TLS] Client certificate missing");
+        Serial.println("[TLS] Falta o certificado de cliente");
     }
-    identity.printPublicIdentity();
-    Serial.printf("[IDENTITY] Provisioning state: %s\n", identity.isProvisioned() ? "PROVISIONED" : "UNPROVISIONED");
+    identidade.imprimirIdentidadePublica();
+    Serial.printf("[IDENTIDADE] Estado do provisionamento: %s\n", identidade.isProvisionado() ? "PROVISIONADO" : "NAO_PROVISIONADO");
 
-    if (!sequenceStore.begin()) {
-        Serial.println("[SEQUENCE] NVS initialization failed");
+    if (!armazenamentoSequencia.iniciar()) {
+        Serial.println("[SEQUENCIA] Falha ao iniciar a NVS");
         return;
     }
-    Serial.println("[SEQUENCE] Persistent store ready");
-    if (!reportScheduler.begin(millis())) {
-        Serial.println("[ENERGY] Unable to restore persisted report state");
+    Serial.println("[SEQUENCIA] Armazenamento persistente pronto");
+    if (!agendadorEnvio.iniciar(millis())) {
+        Serial.println("[ENERGIA] Não foi possível restaurar o estado de envio gravado");
         return;
     }
-    const ReportState &restored = reportScheduler.state();
-    Serial.printf("[ENERGY] Restored counter: %.3f Wh\n", reportScheduler.energyWh());
-    Serial.printf("[REPORT] Interval: %llu s, last report epoch: %llu\n",
-                  reportScheduler.reportIntervalSeconds(), restored.lastReportAtEpoch);
-    Serial.printf("[TAMPER] Pending notification: %s, confirmed on-chain: %s\n",
-                  restored.tamperPending ? "yes" : "no", restored.tamperConfirmed ? "yes" : "no");
+    const EstadoEnvio &restaurado = agendadorEnvio.estado();
+    Serial.printf("[ENERGIA] Contador restaurado: %.3f Wh\n", agendadorEnvio.energiaWh());
+    Serial.printf("[ENVIO] Intervalo: %llu s, epoch do último envio: %llu\n",
+                  agendadorEnvio.intervaloEnvioSegundos(), restaurado.ultimoEnvioEmEpoch);
+    Serial.printf("[VIOLACAO] Aviso pendente: %s, confirmada on-chain: %s\n",
+                  restaurado.violacaoPendente ? "sim" : "não", restaurado.violacaoConfirmada ? "sim" : "não");
 
-    // SENSOR_TEST fica no caminho de diagnóstico; nunca pode chegar ao enrollment nem ao envio de leituras.
-    if (Config::firmwareMode == Config::FirmwareMode::SENSOR_TEST) {
-        beginSensorTest();
-    } else if (Config::firmwareMode == Config::FirmwareMode::REAL) {
-        beginSensors();
-        if (!Config::calibration.calibrationValid) {
-            Serial.println("[MEASUREMENT] Calibration not validated");
-            Serial.println("[MEASUREMENT] Real measurement transmission disabled");
+    // TESTE_SENSOR fica só no diagnóstico; nunca pode chegar à ativação nem ao envio de leituras.
+    if (Config::modoFirmware == Config::ModoFirmware::TESTE_SENSOR) {
+        iniciarTesteSensor();
+    } else if (Config::modoFirmware == Config::ModoFirmware::REAL) {
+        iniciarSensores();
+        if (!Config::calibracao.calibracaoValida) {
+            Serial.println("[MEDICAO] Calibração não validada");
+            Serial.println("[MEDICAO] Envio de medição real desativado");
         }
     }
 
-    if (Config::firmwareMode == Config::FirmwareMode::SENSOR_TEST) return;
+    if (Config::modoFirmware == Config::ModoFirmware::TESTE_SENSOR) return;
 
     configTime(0, 0, "pool.ntp.org", "time.nist.gov");
-    if (Config::firmwareMode == Config::FirmwareMode::SIMULATION
-        || !identity.isTlsProvisioned()
-        || Config::calibration.calibrationValid) {
-        connectWiFi();
+    if (Config::modoFirmware == Config::ModoFirmware::SIMULACAO
+        || !identidade.isTlsProvisionado()
+        || Config::calibracao.calibracaoValida) {
+        conectarWiFi();
     }
-    nextMeasurementAt = millis();
-    lastMeasurementAt = millis();
-    nextEnrollmentAttemptAt = millis();
-    // Logo após o boot, com tempo para o NTP sincronizar o relógio.
-    nextConfigSyncAt = millis() + 30000;
+    proximaMedicaoEm = millis();
+    ultimaMedicaoEm = millis();
+    proximaTentativaAtivacaoEm = millis();
+    // Logo depois do boot, com tempo para o NTP acertar o relógio.
+    proximaSincronizacaoConfigEm = millis() + 30000;
 }
 
 void loop() {
-    processSerialCommands();
+    processarComandosSerial();
 
-    if (Config::firmwareMode == Config::FirmwareMode::SENSOR_TEST) {
-        runSensorTest();
+    if (Config::modoFirmware == Config::ModoFirmware::TESTE_SENSOR) {
+        executarTesteSensor();
         return;
     }
 
-    if (measurementAllowed()) measureIfDue();
+    if (isMedicaoPermitida()) medirSeVencido();
 
-    if (!identity.isTlsProvisioned() || !tlsIdentity.hasCertificate()) {
-        // epoch 0: persiste notificações de tamper e checkpoints de energia, mas nunca envia antes do provisionamento.
-        if (measurementAllowed()) reportScheduler.service(millis(), 0, tamperSource.read(), readingSender);
+    if (!identidade.isTlsProvisionado() || !identidadeTls.hasCertificado()) {
+        // epoch 0: grava avisos de violação e o contador de energia, mas nunca envia antes do provisionamento.
+        if (isMedicaoPermitida()) agendadorEnvio.atender(millis(), 0, fonteViolacao.ler(), enviadorLeitura);
         if (WiFi.status() != WL_CONNECTED) {
-            connectWiFi();
+            conectarWiFi();
             delay(1000);
             return;
         }
-        attemptEnrollment();
+        tentarAtivacao();
         delay(10);
         return;
     }
 
-    // Roda antes do bloqueio de calibração, para que o latch de tamper regularizado on-chain seja limpo mesmo sem envio de leituras.
-    if (configSyncRequested || static_cast<int32_t>(millis() - nextConfigSyncAt) >= 0) {
-        configSyncRequested = false;
-        syncDeviceConfig();
-        nextConfigSyncAt = millis() + Config::configSyncIntervalMs;
+    // Antes da trava de calibração, para soltar a violação regularizada on-chain mesmo sem enviar leituras.
+    if (sincronizacaoConfigPedida || static_cast<int32_t>(millis() - proximaSincronizacaoConfigEm) >= 0) {
+        sincronizacaoConfigPedida = false;
+        sincronizarConfigDispositivo();
+        proximaSincronizacaoConfigEm = millis() + Config::intervaloSincronizacaoConfigMs;
     }
 
-    // Bloqueia o envio de leituras REAL até a calibração física ser validada explicitamente.
-    if (!measurementAllowed()) {
+    // Sem calibração física validada, leitura REAL não sai.
+    if (!isMedicaoPermitida()) {
         delay(1000);
         return;
     }
 
-    // Comunicação: só envia quando o período venceu, há notificação de tamper pendente ou um reenvio está programado.
-    reportScheduler.service(millis(), validEpoch(), tamperSource.read(), readingSender);
+    // Só envia com o período vencido, um aviso de violação pendente ou um reenvio programado.
+    agendadorEnvio.atender(millis(), epochValido(), fonteViolacao.ler(), enviadorLeitura);
     delay(10);
 }

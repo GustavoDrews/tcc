@@ -1,193 +1,191 @@
 # Protocolo ESP32 -> Oracle
 
+Versão 2 (firmware `2.0.0`, ADR 0012). A versão 1 (`version=1`, rotas `/readings`, `/device-config`, `/enrollment` e nomes em inglês) não é mais aceita.
+
 ## Transporte TLS e mTLS
 
-Leituras usam `POST https://<oracle-host>:3001/readings` em listener mTLS obrigatório. Enrollment inicial usa `POST https://<oracle-host>:3002/enrollment` em listener bootstrap HTTPS separado, autenticado por token de uso único e prova Ed25519; esse listener não aceita leituras. A ESP32 valida Server CA, validade temporal e SAN do host/IP em ambos os listeners. Oracle exige Client CA válida no listener de leituras. Ausência/invalidez de certificado impede handshake; não há fallback.
+Leituras usam `POST https://<host-oracle>:3001/leituras` num listener com mTLS obrigatório. A ativação inicial usa `POST https://<host-oracle>:3002/ativacao`, num listener HTTPS separado, autenticado por token de uso único e prova Ed25519; esse listener não aceita leituras. A ESP32 valida a CA do servidor, a validade e o SAN do host/IP nos dois listeners. O Oracle exige certificado da CA de cliente no listener de leituras. Sem certificado válido o handshake não fecha; não há fallback.
 
-TLS autentica Oracle, cifra canal e protege integridade de transporte. mTLS autentica também o certificado TLS do dispositivo. Ed25519 continua autenticando enrollment e conteúdo da medição; certificado TLS não assina leitura e não substitui Ed25519.
+O TLS autentica o Oracle, cifra o canal e protege a integridade do transporte. O mTLS autentica também o certificado TLS do dispositivo. A Ed25519 continua autenticando a ativação e o conteúdo da medição; o certificado TLS não assina leitura e não substitui a Ed25519.
 
-ESP32 confia em Server CA. Oracle confia em Client CA separada e consulta `EnergyRegistry` em cada leitura. A chave privada Client CA fica fora do Oracle runtime, em ferramenta administrativa offline. Somente seu certificado público é configuração do Oracle.
+A ESP32 confia na CA do servidor. O Oracle confia numa CA de cliente separada e consulta o `RegistroEnergia` em cada leitura. A chave privada da CA de cliente fica fora do Oracle, numa ferramenta administrativa offline; o Oracle só tem o certificado público.
 
 ## Identidade
 
-### Fonte de verdade da identidade
+### Fonte de verdade
 
-`EnergyRegistry` e a fonte de verdade permanente de `meterId`, `deviceId`, public key Ed25519 e estado ativo. Oracle e intermediario/validador: consulta `getMeter(meterId)` diretamente em cada enrollment/leitura e nao mantem cache ou registry de identidade. `deviceId` apresentado pelo ESP32 e apenas um identificador; autenticidade vem da assinatura Ed25519 verificada com chave on-chain.
+O `RegistroEnergia` é a fonte permanente de `idMedidor`, `idDispositivo`, chave pública Ed25519 e estado ativo. O Oracle só valida: consulta `getMedidor(idMedidor)` em cada ativação e leitura e não guarda cache nem cadastro de identidade. O `idDispositivo` enviado pelo ESP32 é só um identificador; a autenticidade vem da assinatura Ed25519 conferida com a chave on-chain.
 
-`deviceIdentity` e campo administrativo legado, separado da public key Ed25519. Public key zero significa `UNPROVISIONED`; chave nao zero significa `PROVISIONED`. O primeiro provisionamento associa definitivamente meter/device/chave. Alteracao exige processo administrativo futuro; nao ha troca silenciosa.
+`identidadeDispositivo` é um campo administrativo, separado da chave Ed25519. Chave pública zero = `NAO_PROVISIONADO`; diferente de zero = `PROVISIONADO`. O primeiro provisionamento amarra de vez medidor, dispositivo e chave; não há troca silenciosa.
 
-Dispositivo mantém identidades distintas: chave Ed25519 para prova/enrollment e assinatura de medição; chave TLS ECDSA P-256 e certificado cliente para handshake mTLS. TLS private key nasce no ESP32, permanece em NVS e nunca é enviada ao Oracle nem incluída no CSR.
+O dispositivo tem duas identidades: a chave Ed25519, para a prova da ativação e a assinatura da medição, e a chave TLS ECDSA P-256 com o certificado de cliente, para o handshake mTLS. A chave privada TLS nasce no ESP32, fica na NVS e nunca vai para o Oracle nem para o CSR.
 
-### Enrollment
+### Ativação
 
-Owner cadastra meter e deviceId no contrato e autoriza Oracle. Com Oracle HTTPS em execucao, operador cria token:
+O owner ou um operador cadastra o medidor e o `idDispositivo` no contrato, e o owner autoriza o Oracle. Com o Oracle no ar, o operador cria o token:
 
 ```sh
-npm run enrollment:create -- --meter-id 1
+npm run ativacao:criar -- --id-medidor 1
 ```
 
-CLI confere meter existente, ativo, nao provisionado e Oracle autorizado. Gera 256 bits aleatorios, exibe o token uma vez e armazena somente SHA-256 do token, meterId e expiração em `services/oracle/data/`, ignorado pelo Git. Validade configuravel por `ORACLE_ENROLLMENT_TOKEN_TTL_SECONDS`, padrao 900 segundos. Novo token para o mesmo meter invalida o anterior.
+A CLI confere se o medidor existe, está ativo e sem chave e se o Oracle está autorizado. Gera 256 bits aleatórios, mostra o token uma vez e guarda só o SHA-256 do token, o `idMedidor` e o vencimento em `services/oracle/data/` (fora do Git). A validade vem de `ORACLE_VALIDADE_TOKEN_ATIVACAO_SEGUNDOS`, 900 s por padrão. Um token novo para o mesmo medidor invalida o anterior.
 
-Operador envia token temporariamente pelo Serial Monitor com `e:<token>`. Firmware gera CSR local com `CN=<deviceId>` e URI SAN `urn:tcc:device:<deviceId>`. CSR contém chave pública TLS e é assinado pela chave privada TLS. Payload contém CSR, `deviceId`, `meterId`, publicKey Ed25519, token e prova de posse Ed25519 sobre transcript `tcc-enrollment-v2`, incluindo SHA-256 do CSR. Nenhuma private key é enviada. Oracle valida TLS de servidor, token, prova Ed25519, assinatura/formato do CSR, URI SAN e estado/associação on-chain. No primeiro enrollment chama `provisionDevice`; no modo TLS-only exige a mesma chave Ed25519 já registrada e não envia transação de provisionamento.
+O operador passa o token pelo Serial Monitor com `e:<token>`. O firmware gera o CSR localmente com `CN=<idDispositivo>` e URI SAN `urn:tcc:dispositivo:<idDispositivo>`; o CSR leva a chave pública TLS e é assinado pela chave privada TLS. O payload leva o CSR, `idDispositivo`, `idMedidor`, a chave pública Ed25519, o token e a prova de posse Ed25519 sobre o texto `tcc-ativacao-v1`, que inclui o SHA-256 do CSR. Nenhuma chave privada é enviada (o Oracle recusa `chavePrivada` e `privateKey`). O Oracle confere o TLS do servidor, o token, a prova, a assinatura e o formato do CSR, o URI SAN e o cadastro on-chain. Na primeira ativação chama `provisionarDispositivo`; no modo só TLS exige a mesma chave Ed25519 já gravada e não envia transação.
 
-Oracle salva CSR público temporariamente em `services/oracle/data/client-csrs/`. Administrador assina fora do processo Oracle com `npm run tls:sign-client-csr -- <csr> <deviceId> <certificate.pem>`. Ferramenta valida self-signature e URI SAN antes de emitir certificado `clientAuth` com Client CA. Operador converte apenas certificado público PEM para base64 e envia `c:<base64>` no Serial. Firmware valida correspondência da chave, CN e estado antes de persistir certificado e `TLS_PROVISIONED`.
+O Oracle guarda o CSR público em `services/oracle/data/csrs-clientes/medidor-<id>.csr`. O administrador assina fora do Oracle com `npm run tls:assinar-csr-cliente -- <csr> <idDispositivo> <certificado.pem>`. A ferramenta confere a autoassinatura e o URI SAN antes de emitir o certificado `clientAuth` com a CA de cliente e imprime o comando `c:<base64>`, só com o certificado público, para o Serial. O firmware confere a chave, o CN e o estado antes de gravar o certificado e passar a `TLS_PROVISIONADO`.
 
-Se Ed25519 já estiver provisionada e emissão falhar, operador executa `npm run enrollment:create -- --meter-id <id> --tls-only`; token novo permite reenviar CSR e prova com a mesma chave on-chain. Token antigo consumido/rejeitado não pode ser reutilizado.
+Se a Ed25519 já estiver provisionada e a emissão falhar, o operador roda `npm run ativacao:criar -- --id-medidor <id> --apenas-tls`; o token novo permite reenviar CSR e prova com a mesma chave on-chain. Token consumido ou recusado não volta a valer.
 
-Depois de HTTP 201 de enrollment, firmware limpa token e persiste `PROVISIONED`; mantém `TLS_UNPROVISIONED` até receber certificado. Após importação, estado persistente vira `TLS_PROVISIONED`. Leituras normais permanecem bloqueadas antes disso. Boots reutilizam ambas as chaves e certificado; não geram chave TLS nova quando existe chave salva.
+Depois do HTTP 201 da ativação, o firmware apaga o token e grava `PROVISIONADO`; fica `TLS_NAO_PROVISIONADO` até receber o certificado. Depois da importação, o estado gravado vira `TLS_PROVISIONADO`. As leituras ficam bloqueadas até lá. Os boots seguintes reaproveitam as duas chaves e o certificado.
 
-Reset de desenvolvimento requer contrato novo e apagamento deliberado da NVS/flash, juntos. Manter meter provisionado e apagar somente a chave da ESP32 deve resultar em rejeicao.
+Reset de desenvolvimento exige contrato novo e apagar a NVS/flash de propósito, as duas coisas juntas. Manter o medidor provisionado e apagar só a chave da ESP32 resulta em recusa.
 
-`devices.json` foi removido; não existe registry permanente off-chain. Tokens são temporários; CSR público é artefato temporário de emissão, não fonte de identidade. Contrato permanece sem mudança e não registra certificados nesta etapa.
+Não existe cadastro permanente off-chain (`devices.json` foi removido). Tokens são temporários e o CSR é só artefato de emissão, não fonte de identidade. O contrato não registra certificados.
 
 ## Leitura com identidade TLS
 
-1. TLS valida Server CA/SAN; handshake exige cadeia de cliente assinada pela Client CA.
-2. Oracle extrai único URI SAN e resolve `deviceId` por `meterForDeviceId`/`getMeter` on-chain; exige meter ativo e publicKey Ed25519 provisionada.
-3. JSON `deviceId` e `meterId` devem corresponder ao certificado e meter resolvidos. Formato do `deviceId` em todo o protocolo (enrollment, leituras e URI SAN): 1 a 32 caracteres ASCII entre letras, dígitos, `.`, `_` e `-`, começando por letra ou dígito; fora disso, `422`.
-4. Oracle verifica assinatura Ed25519, sequence, timestamp, tamper e medição; então envia transaction.
+1. O TLS confere a CA e o SAN do servidor; o handshake exige cadeia de cliente assinada pela CA de cliente.
+2. O Oracle extrai o único URI SAN e resolve o `idDispositivo` por `medidorDoDispositivo`/`getMedidor` on-chain; exige medidor ativo e chave Ed25519 provisionada.
+3. `idDispositivo` e `idMedidor` do JSON precisam bater com o certificado e o medidor resolvidos. Formato do `idDispositivo` no protocolo inteiro (ativação, leituras e URI SAN): 1 a 32 caracteres ASCII entre letras, dígitos, `.`, `_` e `-`, começando por letra ou dígito; fora disso, `422`.
+4. O Oracle confere a assinatura Ed25519, a sequência, o timestamp, a violação e a medição, e então envia a transação.
 
-Certificado válido de meter inativo/desconhecido não autoriza leitura. Certificado de `ESP32-001` com payload de `ESP32-002` é rejeitado. Certificado não registrado on-chain também é rejeitado.
+Certificado válido de medidor inativo ou desconhecido não autoriza leitura. Certificado de `ESP32-001` com payload de `ESP32-002` é recusado, assim como certificado de dispositivo não cadastrado on-chain.
 
-## Validacao fisica de mTLS
+## Validação física do mTLS
 
-Resultados de bancada informados para esta etapa:
+Resultados de bancada informados na versão 1 do protocolo (antes da ADR 0012):
 
-- **Positivo: PASSOU.** ESP32 verificou o certificado do servidor; Oracle aceitou o certificado cliente; handshake TLS concluiu; leitura retornou HTTP `201`; Oracle validou assinatura Ed25519; evento `ReadingRecorded` foi confirmado on-chain.
-- **CA cliente incorreta: PASSOU.** Com CA incorreta configurada no ESP32, handshake mTLS foi rejeitado e nenhum POST HTTP foi observado pelo Oracle.
-- Durante parte do teste negativo, ESP32 permaneceu em modo `SIMULATION`. Portanto, contador de leituras on-chain não é evidência isolada de sucesso ou falha nesse teste. Evidência negativa principal é rejeição do handshake antes do POST HTTP.
+- **Positivo: PASSOU.** A ESP32 conferiu o certificado do servidor, o Oracle aceitou o certificado de cliente, o handshake fechou, a leitura voltou HTTP `201`, o Oracle validou a Ed25519 e o evento de leitura foi confirmado on-chain.
+- **CA de cliente errada: PASSOU.** Com a CA errada no ESP32, o handshake mTLS foi recusado e o Oracle não viu nenhum POST.
+- Durante parte do teste negativo o ESP32 estava em modo de simulação; por isso o contador de leituras on-chain não é evidência isolada nesse teste. A evidência principal é a recusa do handshake antes do POST.
 
-Esses resultados são testes físicos informados pelo operador; não são resultados produzidos pela suíte automatizada.
+São testes físicos informados pelo operador, não resultados da suíte automatizada. A versão 2 muda nomes e rotas, não o TLS; os testes físicos precisam ser refeitos com o firmware `2.0.0`.
 
 ## Payload
 
-`POST /readings` recebe:
+`POST /leituras` recebe:
 
 ```json
 {
-  "meterId": 1,
-  "deviceId": "ESP32-001",
-  "sequence": 15,
+  "idMedidor": 1,
+  "idDispositivo": "ESP32-001",
+  "sequencia": 15,
   "timestamp": 1791234567,
-  "voltageMv": 220000,
-  "currentMa": 1000,
-  "activePowerMw": 220000,
-  "energyWh": 5280,
-  "powerFactor": 1000,
-  "tamperDetected": false,
-  "signature": "0x<64 bytes hex>"
+  "tensaoMv": 220000,
+  "correnteMa": 1000,
+  "potenciaAtivaMw": 220000,
+  "energiaWh": 5280,
+  "fatorPotencia": 1000,
+  "violacaoDetectada": false,
+  "assinatura": "0x<64 bytes em hex>"
 }
 ```
 
-Campos inteiros também aceitam strings decimais para preservar `uint256`. `powerFactor` varia de 0 a 1000.
-`energyWh` é o **contador cumulativo** do medidor (Wh inteiros, arredondado para baixo); V, I, P e FP são a última amostra instantânea.
+Os inteiros também aceitam texto decimal, para caber `uint256`. `fatorPotencia` vai de 0 a 1000. `energiaWh` é o **contador cumulativo** do medidor (Wh inteiros, arredondado para baixo); V, I, P e FP são a última amostra instantânea.
 
-## Cadência: medição, relatório e escrita on-chain
+## Cadência: medição, envio e escrita on-chain
 
-O formato acima não mudou; mudou **quando** ele é enviado. Há três frequências independentes (`src/config.h`):
+Três frequências independentes (`src/config.h`):
 
 | Frequência | Configuração | Padrão | Efeito |
 |---|---|---|---|
-| Aquisição local | `measurementIntervalMs` | 5 s | Atualiza a última amostra e soma `P·Δt` ao contador em RAM. Não envia nada. |
-| Checkpoint NVS | `ENERGY_CHECKPOINT_INTERVAL_MS` | 5 min | Persiste o contador em mili-Wh. Perda máxima num reset inesperado = energia de um intervalo. |
-| Relatório ao Oracle | `REPORT_INTERVAL_MS` | 24 h | Um `POST /readings` → uma transação `recordReading` por medidor por período. |
+| Medição local | `intervaloMedicaoMs` | 5 s | Atualiza a última amostra e soma `P·Δt` ao contador na RAM. Não envia nada. |
+| Gravação na NVS | `INTERVALO_GRAVACAO_ENERGIA_MS` | 5 min | Grava o contador em mWh. Num reset inesperado perde no máximo a energia de um intervalo. |
+| Envio ao Oracle | `INTERVALO_ENVIO_MS` | 24 h | Um `POST /leituras`, ou seja, uma transação `registrarLeitura` por medidor por período. |
 
-**Período.** É um período rolante em tempo de parede (NTP), não um dia de calendário: o relatório vence quando `agora − último relatório confirmado ≥ REPORT_INTERVAL_MS`. O instante do último relatório confirmado fica na NVS, então um reboot não reinicia a contagem. O primeiro relatório de um dispositivo novo sai assim que houver horário válido. O período é fixo no firmware (não há ajuste remoto). Para demonstração: `-D REPORT_INTERVAL_MS=30000`.
+**Período.** É rolante, pelo relógio de parede (NTP), não um dia de calendário: o envio vence quando `agora − último envio confirmado ≥ INTERVALO_ENVIO_MS`. O instante do último envio fica na NVS, então reiniciar não zera a contagem. O primeiro envio de um dispositivo novo sai assim que houver hora válida. O período é fixo no firmware; para demonstrar, `-D INTERVALO_ENVIO_MS=30000`.
 
-**Exceção crítica (tamper).** Na primeira detecção local, o firmware grava `tamperPending=true` na NVS **antes** de qualquer tentativa de rede e envia na hora uma leitura extra com `tamperDetected=true`, sem esperar o período e sem alterar a cadência normal. A pendência só é apagada quando o Oracle confirma (2xx); timeout, erro de rede, 5xx, resposta ilegível, 4xx ou reboot mantêm a pendência e ela é reenviada. Depois de confirmada (`tamperConfirm=true` na NVS), toda leitura seguinte sai com `tamperDetected=true`, mesmo que o simulador local volte a `false` — o contrato nunca aceita `false` depois de `true`. Novas transições locais não geram outra leitura extra.
+**Violação.** Na primeira detecção local, o firmware grava `violacaoPend=true` na NVS **antes** de qualquer tentativa de rede e envia na hora uma leitura extra com `violacaoDetectada=true`, sem esperar o período e sem mexer na cadência. A pendência só sai quando o Oracle confirma (2xx); timeout, erro de rede, 5xx, resposta ilegível, 4xx ou reinício mantêm a pendência, que é reenviada. Depois de confirmada (`violacaoConf=true` na NVS), toda leitura seguinte sai com `violacaoDetectada=true`, mesmo que o simulador volte a `false`, porque o contrato não aceita `false` depois de `true`. Novas transições locais não geram outra leitura extra.
 
-Persistência do firmware (namespace NVS `energy`): `sequence`, `energyMilliWh`, `lastReportAt`, `tamperPending`, `tamperConfirm`. Antes de cada envio o contador é persistido, para que um reboot nunca deixe o valor local abaixo de um valor já enviado.
+NVS do firmware: namespace `energia` com `sequencia`, `energiaMilliWh`, `ultimoEnvioEm`, `violacaoPend`, `violacaoConf`; namespace `identidade` com `privada`, `publica`, `provisionado`; namespace `identidadetls` com `privada`, `certificado`. Antes de cada envio o contador é gravado, para que reiniciar nunca deixe o valor local abaixo do que já foi enviado.
 
 ## Respostas do Oracle e reenvio
 
 | HTTP | Significado | Firmware |
 |---|---|---|
-| `201` | Leitura registrada nesta requisição (`status: "recorded"`, `transactionHash`). | Confirmado. |
-| `200` | Esta mesma leitura (medidor, `sequence` e `dataHash` idênticos) já é a última confirmada on-chain (`status: "already-recorded"`, `transactionHash: null`). | Confirmado. |
-| `502` / `504` | Resultado desconhecido: RPC indisponível ou confirmação sem resposta no prazo (`ORACLE_TRANSACTION_TIMEOUT_MS`). A transação pode ainda ser minerada. | Reenvia **o mesmo payload** (mesma `sequence`) a cada `measurementIntervalMs`. |
-| `409` | Conflito: `sequence` já usada por **outra** leitura, `sequence` atrás do estado confirmado, timestamp não crescente ou contador decrescente. | Descarta este payload; após 5 min monta outro (nova `sequence`, dados atuais). |
-| `422` | Rejeição definitiva: identidade, assinatura, medidor inativo ou revert do contrato (`TamperAlreadyDetected`, `EnergyCounterDecreased`, …). | Igual ao `409`. |
+| `201` | Leitura registrada nesta requisição (`estado: "registrada"`, `hashTransacao`). | Confirmado. |
+| `200` | Esta mesma leitura (medidor, `sequencia` e `hashDados` iguais) já é a última confirmada on-chain (`estado: "ja-registrada"`, `hashTransacao: null`). | Confirmado. |
+| `502` / `504` | Resultado desconhecido: RPC fora do ar ou confirmação sem resposta no prazo (`ORACLE_PRAZO_TRANSACAO_MS`). A transação ainda pode ser minerada. | Reenvia **o mesmo payload** (mesma `sequencia`) a cada 10 s. |
+| `409` | Conflito: `sequencia` já usada por **outra** leitura, `sequencia` atrás do estado confirmado, timestamp que não cresce ou contador menor. | Descarta este payload; depois de 5 min monta outro (nova `sequencia`, dados atuais). |
+| `422` | Recusa definitiva: identidade, assinatura, medidor inativo ou revert do contrato (`ViolacaoJaDetectada`, `ContadorEnergiaDiminuiu`…). | Igual ao `409`. |
 
-Um `409` nunca é tratado como sucesso. O Oracle só responde `200` depois de reler o estado on-chain e conferir o `dataHash`. Um timeout de confirmação também não é tratado como falha: o reenvio do mesmo payload é reconciliado contra o contrato (e, enquanto a transação ainda está no mempool do mesmo processo, o Oracle aguarda a mesma transação em vez de transmitir outra).
+Os erros vêm como `{ "sucesso": false, "erro": "<mensagem>" }`; o firmware decide pelo código HTTP. Um `409` nunca conta como sucesso. O Oracle só responde `200` depois de reler o estado on-chain e conferir o `hashDados`. Timeout de confirmação também não conta como falha: o reenvio do mesmo payload é reconciliado com o contrato, e, enquanto a transação está no mempool do mesmo processo, o Oracle espera por ela em vez de transmitir outra.
 
-## Tamper simulado
+## Violação simulada
 
-Nesta etapa, a ESP32 ainda nao possui sensor fisico de lacre. O estado `tamperDetected` e fornecido
-por um simulador controlado pelo Serial Monitor: `t` alterna o estado e `r` mostra o estado atual.
-O estado inicial e `false`. O simulador fica em RAM; a notificacao pendente e o latch confirmado
-ficam na NVS (ver "Cadência").
-
-O fluxo completo e:
+A ESP32 ainda não tem sensor físico de lacre. `violacaoDetectada` vem de um simulador controlado pelo Serial Monitor: `t` alterna o estado e `r` mostra o estado atual. O estado inicial é `false`. O simulador fica na RAM; o aviso pendente e a trava confirmada ficam na NVS (ver "Cadência").
 
 ```text
 ESP32
-  -> tamperDetected
-  -> Measurement
-  -> canonical serialization
+  -> violacaoDetectada
+  -> Medicao
+  -> texto canônico
   -> SHA-256
   -> assinatura Ed25519
   -> Oracle
-  -> EnergyRegistry
+  -> RegistroEnergia
 ```
 
-`tamperDetected` faz parte da mesma mensagem assinada e do `dataHash` enviado ao contrato. Alterar
-somente esse campo sem gerar nova assinatura invalida a leitura. A simulacao nao representa
-deteccao fisica real; futuramente `TamperSimulator` sera substituido por uma fonte fisica, sem
-alterar o restante do fluxo.
+`violacaoDetectada` faz parte da mensagem assinada e do `hashDados` enviado ao contrato. Mudar só esse campo sem assinar de novo invalida a leitura. A simulação não representa detecção física; um sensor real deve substituir o `SimuladorViolacao` sem mudar o resto do fluxo.
 
-## Canonical serialization e assinatura
+## Texto canônico e assinatura
 
-Construir UTF-8 ASCII sem JSON, usando ordem fixa, `\n` entre linhas e sem newline final:
+UTF-8 ASCII sem JSON, na ordem fixa, `\n` entre linhas e sem `\n` no fim:
 
 ```text
-version=1
-meterId=<decimal>
-deviceId=<ASCII>
-sequence=<decimal>
+versao=2
+idMedidor=<decimal>
+idDispositivo=<ASCII>
+sequencia=<decimal>
 timestamp=<decimal>
-voltageMv=<decimal>
-currentMa=<decimal>
-activePowerMw=<decimal>
-energyWh=<decimal>
-powerFactor=<decimal>
-tamperDetected=<true|false>
+tensaoMv=<decimal>
+correnteMa=<decimal>
+potenciaAtivaMw=<decimal>
+energiaWh=<decimal>
+fatorPotencia=<decimal>
+violacaoDetectada=<true|false>
 ```
 
-Calcular `SHA-256(canonicalBytes)`. Assinar o digest com Ed25519. Assinatura é 64 bytes em hexadecimal `0x`.
-Oracle reconstrói bytes, calcula digest e verifica public key consultada no `EnergyRegistry` antes de acessar blockchain.
+Calcula `SHA-256(bytesCanonicos)` e assina com Ed25519. A assinatura tem 64 bytes, em hex com `0x`. O Oracle remonta os bytes, calcula o SHA-256 e confere com a chave pública lida do `RegistroEnergia` antes de enviar qualquer transação. Implementações pareadas: `firmware/esp32/src/protocolo.cpp` e `services/oracle/src/canonico.ts`.
+
+O texto da ativação (`protocolo_ativacao.cpp` e `ativacao.ts`) é:
+
+```text
+tcc-ativacao-v1
+idMedidor=<decimal>
+idDispositivo=<ASCII>
+chavePublica=<0x + 64 hex minúsculos>
+tokenAtivacao=<64 hex minúsculos>
+csrTlsSha256=<64 hex do SHA-256 do CSR em PEM>
+```
 
 ## Hash on-chain
 
-Depois da autenticação, Oracle calcula `dataHash` exatamente como o contrato:
+Depois da autenticação, o Oracle calcula o `hashDados` igual ao contrato:
 
 ```text
 keccak256(abi.encode(
-  meterId, timestamp, voltageMv, currentMa, activePowerMw,
-  energyWh, powerFactor, sequence, tamperDetected
+  idMedidor, timestamp, tensaoMv, correnteMa, potenciaAtivaMw,
+  energiaWh, fatorPotencia, sequencia, violacaoDetectada
 ))
 ```
 
-Esse hash não inclui assinatura e não substitui digest SHA-256 assinado.
+Esse hash não inclui a assinatura e não substitui o SHA-256 assinado.
 
-No contrato, `recordReading` também exige `energyWh >= meter.lastEnergyWh` (`EnergyCounterDecreased`) e emite, além de `ReadingRecorded`, o evento `EnergySummaryRecorded(meterId, sequence, previousEnergyWh, energyWh, consumptionWh, tamperDetected)`. O valor anterior vem do estado on-chain (`Meter.lastEnergyWh`, `0` para o primeiro registro), nunca do dispositivo. O evento é emitido em toda leitura aceita — periódica ou de tamper —, por isso não se chama "diário".
+No contrato, `registrarLeitura` também exige `energiaWh >= medidor.ultimaEnergiaWh` (`ContadorEnergiaDiminuiu`) e emite, além de `LeituraRegistrada`, o evento `ResumoEnergiaRegistrado(idMedidor, sequencia, energiaAnteriorWh, energiaWh, consumoWh, violacaoDetectada)`. O valor anterior vem do estado on-chain (`Medidor.ultimaEnergiaWh`, `0` no primeiro registro), nunca do dispositivo. O evento sai em toda leitura aceita, periódica ou de violação.
 
-## Consulta do latch de tamper (`POST /device-config`)
+## Consulta da trava de violação (`POST /config-dispositivo`)
 
-Mesmo listener mTLS de `/readings` (`:3001`). A identidade vem **só** do certificado (URI SAN → `meterForDeviceId`). O firmware envia o corpo `{}`; o Oracle **descarta o corpo** (firmwares anteriores, com OTA, ainda enviam `runningFirmwareVersion` e `runningFirmwareSha256`, e continuam aceitos). Medidor não registrado ou não provisionado: `422`.
+Mesmo listener mTLS de `/leituras` (`:3001`). A identidade vem **só** do certificado (URI SAN → `medidorDoDispositivo`). O firmware manda `{}` e o Oracle **descarta o corpo**. Medidor não cadastrado ou não provisionado: `422`.
 
-O Oracle só **lê** o contrato (`getMeter`) e responde `200` imediatamente; não envia transação:
+O Oracle só **lê** o contrato (`getMedidor`) e responde `200` na hora, sem transação:
 
 ```json
-{ "success": true, "meterId": "1", "tamperDetected": false }
+{ "sucesso": true, "idMedidor": "1", "violacaoDetectada": false }
 ```
 
-`tamperDetected` é o latch on-chain do medidor. Se o firmware tem um tamper já confirmado (`tamperConfirm` na NVS) e recebe `false`, a distribuidora regularizou o medidor (`clearTamper`): ele zera `tamperConfirm` e volta a reportar o estado do sensor local. Uma notificação ainda pendente (`tamperPending`) nunca é apagada, e um campo ausente mantém o latch local. O ESP32 consulta 30 s após o boot e a cada 5 min.
-
-A rota mantém o nome `/device-config` para que o firmware já gravado (1.4.0) continue funcionando; ela não entrega versão de firmware, hash nem intervalo de envio (o intervalo é fixo no firmware).
+`violacaoDetectada` é a trava on-chain do medidor. Se o firmware tem violação confirmada (`violacaoConf` na NVS) e recebe `false`, a distribuidora regularizou o medidor (`regularizarViolacao`): ele zera `violacaoConf` e volta a enviar o estado do sensor local. Um aviso ainda pendente (`violacaoPend`) nunca é apagado, e campo ausente mantém a trava local. O ESP32 consulta 30 s depois do boot e a cada 5 min (ou na hora, com `o` no Serial).
 
 ## Regras
 
-Oracle rejeita certificado ausente/inválido, URI SAN incorreto, dispositivo desconhecido/inativo, assinatura Ed25519 ausente/inválida, public key desconhecida, device/meter incompatível,
-payload alterado, sequence repetido ou menor, timestamp não crescente, contador de energia decrescente e dados inválidos.
-Lock por `deviceId` serializa requisições concorrentes no processo. Contrato permanece autoridade final.
-Códigos de resposta: tabela em "Respostas do Oracle e reenvio".
+O Oracle recusa certificado ausente ou inválido, URI SAN errado, dispositivo desconhecido ou inativo, assinatura Ed25519 ausente ou inválida, chave pública desconhecida, dispositivo e medidor que não batem, payload alterado, sequência repetida ou menor, timestamp que não cresce, contador de energia menor e dados inválidos. Uma trava por `idDispositivo` serializa as requisições simultâneas no processo. O contrato continua sendo a autoridade final. Códigos de resposta: tabela em "Respostas do Oracle e reenvio".
