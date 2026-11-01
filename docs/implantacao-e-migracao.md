@@ -1,6 +1,11 @@
 # Implantação e migração do portal autenticado e da `v0.28.0`
 
-> **Nada deste documento foi executado em produção.** A infraestrutura da VPS para o portal (PostgreSQL, API, rota `/api`, geração de segredos, migração e deploy) está **escrita** na branch `feat/infra-vps-api`, mas nunca foi executada na VPS nem numa subida completa do `vps-subir.sh` (o `CLAUDE.md` proíbe rodá-lo localmente). Este roteiro existe para a decisão humana de quando e como migrar.
+> **Executado na VPS em 2026-11-01** (registro em [`seguranca.md`](seguranca.md) §4). As seções 1 e 2 descrevem o estado anterior. Na execução, o roteiro da §3 teve três diferenças:
+> - a VPS já rodava API e PostgreSQL da `v0.27.0`, então o passo 4 se aplicou (volume e `.docker/api.env` apagados juntos, com `pg_dump` no backup);
+> - o `.docker/vps.env` antigo só tinha `ENERGY_REGISTRY_ADDRESS`, então a decisão foi `implantar:primeira-inicializacao`, e não `implantar:abi-antiga`; o efeito é o mesmo (contrato novo na mesma chain);
+> - a CA de cliente da VPS fica no volume `tcc_client-ca` da própria VPS, não na estação local. O CSR foi assinado num contêiner com esse volume: `docker run --rm -e CA_CLIENTE_DIR=/certs/client-ca -v tcc_client-ca:/certs/client-ca -v <dir com o csr>:/w -v ~/Projects/tcc/services/oracle/scripts:/s:ro alpine:3.22 sh -c "apk add --no-cache -q bash openssl && bash /s/assinar-csr-cliente.sh /w/csr.pem ESP32-001 /w/cert.pem"`.
+>
+> O certificado tem ~930 bytes em base64. Mandado de uma vez enquanto o ESP32 conecta ao Wi-Fi, ele estoura o RX da serial (256 bytes), chega truncado e é recusado. Cole o `c:<base64>` só depois da linha `[WIFI] IP`.
 
 ## 1. Por que um merge em `main` hoje quebraria a VPS
 
