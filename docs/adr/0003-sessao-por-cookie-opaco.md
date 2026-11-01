@@ -2,6 +2,8 @@
 
 **Status:** Proposto
 
+> Os identificadores, rotas e arquivos citados são os da época, em inglês; a correspondência com os nomes atuais está na [ADR 0012](0012-identificadores-em-portugues.md).
+
 ## Contexto
 
 Precisamos de sessão revogável, que sobreviva a vazamento do banco e que não fique ao alcance de JavaScript. Os hosts `client.` e `distributor.` são do mesmo *site*, então `SameSite=Strict` sozinho não protege contra pedidos vindos do irmão.

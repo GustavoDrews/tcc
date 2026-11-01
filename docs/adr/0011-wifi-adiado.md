@@ -2,6 +2,8 @@
 
 **Status:** Proposto
 
+> Os identificadores, rotas e arquivos citados são os da época, em inglês; a correspondência com os nomes atuais está na [ADR 0012](0012-identificadores-em-portugues.md).
+
 ## Contexto
 
 Um fluxo de "ativação pelo cliente" (carteira e Wi-Fi no dApp do Cliente) foi considerado e retirado do escopo desta entrega.

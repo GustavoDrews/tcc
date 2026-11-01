@@ -2,6 +2,8 @@
 
 **Status:** Proposto
 
+> Os identificadores, rotas e arquivos citados são os da época, em inglês; a correspondência com os nomes atuais está na [ADR 0012](0012-identificadores-em-portugues.md).
+
 ## Contexto
 
 Medidores, clientes, leituras e cobranças já são autoridade do contrato. Espelhá-los criaria um segundo estado que pode divergir da cadeia.

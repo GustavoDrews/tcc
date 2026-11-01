@@ -20,14 +20,14 @@ Protótipo acadêmico (TCC) de medição de energia residencial auditável: um E
 
 ## Positioning
 
-Um registro de consumo em que o dado vem de um medidor com identidade criptográfica própria e fica em um contrato auditável, com regras impostas on-chain (latch de tamper, contador cumulativo que nunca diminui, troca de titular com aviso público de 7 dias). A interface mostra a origem e o estado de cada dado; uma distribuidora comum não expõe isso ao cliente.
+Um registro de consumo em que o dado vem de um medidor com identidade criptográfica própria e fica em um contrato auditável, com regras impostas on-chain (trava de violação, contador cumulativo que nunca diminui, troca de titular com aviso público de 7 dias). A interface mostra a origem e o estado de cada dado; uma distribuidora comum não expõe isso ao cliente.
 
 ## Operating Context
 
 - Demonstração local (Anvil + Docker Compose) e VPS de demonstração; dados fictícios, rede controlada pelo operador, não é blockchain pública.
 - Valores on-chain em inteiros de mili-unidades (mV, mA, mW, Wh; `fatorPotencia` × 1000) e `bigint` no código; a tela formata para unidade legível (kWh, ETH) sem usar `number` para valores on-chain.
 - Cobrança calculada, registrada e paga em ETH; o equivalente em R$ (CoinGecko, sem chave) é só informativo e nunca entra em transação.
-- Leitura consolidada a cada 24 h por medidor (1 transação por período), mais uma leitura extra em tamper; a tela não deve sugerir tempo real.
+- Leitura consolidada a cada 24 h por medidor (1 transação por período), mais uma leitura extra em caso de violação; a tela não deve sugerir tempo real.
 - Escritas do Distributor passam pela API (relayer com chave de operador); a interface esconde botões por perfil, mas a autorização real é da API e do contrato.
 
 ## Capabilities and Constraints
@@ -35,7 +35,7 @@ Um registro de consumo em que o dado vem de um medidor com identidade criptográ
 - Idioma: pt-BR; datas em `America/Sao_Paulo`; formato numérico e CSV (`;`, BOM UTF-8) para Excel em pt-BR.
 - Design system compartilhado `@tcc/ui` (`packages/ui`): tokens, componentes, `TabelaDados` com filtros/exportação, `EstadoTransacao`, gráficos SVG próprios, tema claro/escuro, adaptação para celular até 720 px.
 - `EstadoTransacao`: só o estado `confirmada` indica sucesso.
-- Fora do escopo e não deve aparecer como funcionalidade: OTA/atualização de firmware, atestação do hash do firmware (a versão é só informativa), sensor físico de tamper (detecção simulada), calibração metrológica (só de bancada), Secure Boot e Flash Encryption.
+- Fora do escopo e não deve aparecer como funcionalidade: OTA/atualização de firmware, atestação do hash do firmware (a versão é só informativa), sensor físico de violação (detecção simulada), calibração metrológica (só de bancada), Secure Boot e Flash Encryption.
 - O dApp Client não deve ser alterado sem pedido explícito (cadastro em duas etapas e Wi-Fi pelo cliente estão adiados, sem especificação).
 - Nenhuma chave privada, do owner ou do relayer, aparece em frontend, banco ou repositório.
 
@@ -52,10 +52,10 @@ Marca "Lumen" (`MarcaLumen`, `CAMINHO_RAIO_LUMEN`, favicon em `apps/<app>/public
 
 ## Product Principles
 
-1. **Honestidade acadêmica na tela.** Não mostrar como implementado o que é roadmap, simulado ou informativo (tamper, versão do firmware, cotação em R$).
+1. **Honestidade acadêmica na tela.** Não mostrar como implementado o que é roadmap, simulado ou informativo (violação, versão do firmware, cotação em R$).
 2. **Proveniência visível.** Todo número de consumo ou cobrança deve poder ser rastreado até a leitura e a transação que o originou.
 3. **Interface não é autorização.** Esconder ou desabilitar controles organiza a tela; o estado real vem da API e do contrato, e falhas on-chain são mostradas como tais.
-4. **Blockchain sem jargão para quem opera.** O cliente leigo e o funcionário falam em medidor, fatura e pagamento; hash, sequence e endereço aparecem como detalhe verificável, não como linguagem principal.
+4. **Blockchain sem jargão para quem opera.** O cliente leigo e o funcionário falam em medidor, fatura e pagamento; hash, sequência e endereço aparecem como detalhe verificável, não como linguagem principal.
 5. **Estado de transação inequívoco.** Pendente, enviada, confirmada e falha nunca se confundem; só confirmada indica sucesso.
 
 ## Accessibility & Inclusion

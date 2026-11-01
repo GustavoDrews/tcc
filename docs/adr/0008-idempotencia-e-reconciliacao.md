@@ -2,6 +2,8 @@
 
 **Status:** Proposto
 
+> Os identificadores, rotas e arquivos citados são os da época, em inglês; a correspondência com os nomes atuais está na [ADR 0012](0012-identificadores-em-portugues.md).
+
 ## Contexto
 
 Uma transação pode ser enviada e o cliente nunca saber (timeout, queda da API, nó fora). Reenviar às cegas duplicaria cobranças.

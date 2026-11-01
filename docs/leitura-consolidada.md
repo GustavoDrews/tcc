@@ -2,6 +2,8 @@
 
 > Incorporada na `v0.16.0` (PR #1, merge em `main` em 2026-10-17).
 >
+> **Nota (`v0.28.0`):** os nomes de contrato, funções, campos, arquivos, scripts, variáveis e logs citados aqui são os da época, em inglês (`EnergyRegistry`, `recordReading`, `vps-up.sh --fresh`...). Desde a `v0.28.0` estão em pt-BR (`RegistroEnergia`, `registrarLeitura`, `vps-subir.sh --do-zero`...); a correspondência completa está na [ADR 0012](adr/0012-identificadores-em-portugues.md). A migração da `v0.28.0` está em [`implantacao-e-migracao.md`](implantacao-e-migracao.md).
+>
 > **Nota (`v0.24.0`):** este documento registra a `v0.16.0` e foi mantido como histórico. Referências a firmware autorizado, firmware revogado, intervalo configurável e OTA descrevem aquele estado: a atualização remota de firmware foi removida na `v0.24.0` (a versão do firmware é só informativa e o intervalo de envio é fixo no firmware, 24 h). O roteiro de migração da §7 continua válido para qualquer mudança de interface do contrato.
 >
 > **Situação da VPS:** o deploy automático do merge reconstruiu Oracle, Client e Distributor com o ABI novo, mas `vps-decide.sh` manteve o contrato da `v0.15.0` (decisão "skip"): `getMeter` devolvia 320 bytes e o ABI novo esperava 352, e Client, Distributor e o Oracle falharam até a migração.

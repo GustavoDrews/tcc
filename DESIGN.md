@@ -234,7 +234,7 @@ Interface de tarefa: layout estrutural, não fluido. O conteúdo ocupa a largura
 - **Cliente:** barra superior sticky com marca, navegação por abas (traço de 2 px sob a atual), tema, atualizar e chip da carteira. A partir de 721 px até 1180 px as abas passam a ícone sobre rótulo. Até 720 px a navegação vira barra inferior fixa com cinco destinos rotulados (12 px, safe-area respeitada) e o nome ao lado do logo some abaixo de 420 px.
 - **Distributor:** barra lateral fixa de 232 px (marca, navegação, conta com Atualizar e Sair sempre alcançáveis). Até 1024 px vira barra superior de 61 px e o menu abre como gaveta de até 320 px por cima do conteúdo, com fundo escurecido; fecha por Esc, toque fora, navegação e ações.
 - **Breakpoints:** celular ≤ 720 px; tablet 721–1024 px; desktop ≥ 1025 px. Entrada (login e boas-vindas) em duas colunas acima de 860 px.
-- **Tabelas:** até 720 px cada linha vira um cartão com o rótulo de cada coluna (`data-label`) e o ordenar vira um seletor; acima disso rolam na horizontal dentro do quadro. Nenhuma coluna é escondida: nenhum dado some.
+- **Tabelas:** até 720 px cada linha vira um cartão com o rótulo de cada coluna (`data-rotulo`) e o ordenar vira um seletor; acima disso rolam na horizontal dentro do quadro. Nenhuma coluna é escondida: nenhum dado some.
 - **Espaço:** base de 4 px (4, 8, 12, 16, 20, 24, 32). Grupos relacionados ficam juntos; seções se separam por 16 px. Alvos de toque de pelo menos 40 px no celular. Campos com 16 px de fonte no celular (evita zoom do iOS). `100dvh` e `env(safe-area-inset-*)` nos elementos fixos.
 
 ## Elevation & Depth

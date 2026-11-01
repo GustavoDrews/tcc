@@ -2,6 +2,8 @@
 
 > **Nota (`v0.24.0`, 2026-10-28).** Documento histórico. A auditoria analisou a `v0.20.0` (com OTA); a atualização remota de firmware foi removida na `v0.24.0` por orientação do orientador. As referências a OTA, firmware autorizado, código em execução, rollback, `securityVersion` e a `docs/ota-remoto.md` (removido; está no histórico do Git) descrevem o sistema auditado, não o estado atual. Os achados que não dependem do OTA continuam aplicáveis.
 
+> **Nota (`v0.28.0`).** Os identificadores, arquivos e rotas citados são os da `v0.20.0`, em inglês; a correspondência com os nomes atuais em pt-BR está na [ADR 0012](adr/0012-identificadores-em-portugues.md).
+
 | | |
 |---|---|
 | **Projeto** | Protótipo de medição e faturamento de energia residencial com ESP32, Oracle e `EnergyRegistry` (monorepo `tcc`) |

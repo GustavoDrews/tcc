@@ -2,6 +2,8 @@
 
 **Status:** Proposto
 
+> Os identificadores, rotas e arquivos citados são os da época, em inglês; a correspondência com os nomes atuais está na [ADR 0012](0012-identificadores-em-portugues.md).
+
 ## Contexto
 
 Em 2026-10-28 o orientador retirou a atualização remota de firmware do escopo; a `v0.24.0` removeu o OTA e tudo que dependia dele.

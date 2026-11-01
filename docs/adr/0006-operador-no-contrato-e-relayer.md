@@ -2,6 +2,8 @@
 
 **Status:** Proposto
 
+> Os identificadores, rotas e arquivos citados são os da época, em inglês; a correspondência com os nomes atuais está na [ADR 0012](0012-identificadores-em-portugues.md).
+
 ## Contexto
 
 Com `owner` imutável e 16 funções `onlyOwner`, nenhuma outra conta opera o contrato. Dar a chave do owner à API violaria a restrição de custódia e daria poder total (pausar, autorizar Oracles, mudar tarifa).
