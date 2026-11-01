@@ -4,14 +4,14 @@ name: tcc
 # O navegador do host usa as portas publicadas (ex.: http://127.0.0.1:8545).
 services:
   anvil:
-    image: ghcr.io/foundry-rs/foundry:${FOUNDRY_VERSION:-v1.8.5}
+    image: ghcr.io/foundry-rs/foundry:${VERSAO_FOUNDRY:-v1.8.5}
     entrypoint: ["sh", "/entrypoint.sh"]
     command: ["--host", "0.0.0.0", "--port", "8545", "--chain-id", "31337"]
     environment:
       # Vazio = contas padrão do Anvil (somente local). Na VPS vem do .env (não versionado).
-      ANVIL_MNEMONIC: ${ANVIL_MNEMONIC:-}
+      ANVIL_MNEMONICO: ${ANVIL_MNEMONICO:-}
     volumes:
-      - ./docker/scripts/anvil-entrypoint.sh:/entrypoint.sh:ro
+      - ./docker/scripts/anvil-entrada.sh:/entrypoint.sh:ro
     ports:
       - "127.0.0.1:8545:8545"
     healthcheck:
@@ -26,12 +26,12 @@ services:
   certs-init:
     image: alpine:3.22
     # Instala bash/openssl a cada execução; usa apenas os scripts já existentes do Oracle.
-    entrypoint: ["sh", "-c", "apk add --no-cache -q bash openssl && exec bash /gen/gen-certs.sh"]
+    entrypoint: ["sh", "-c", "apk add --no-cache -q bash openssl && exec bash /gen/gerar-certificados.sh"]
     environment:
-      RUNTIME_UID: "1000"
+      UID_EXECUCAO: "1000"
       CERT_SAN_ORACLE: ${CERT_SAN_ORACLE:-DNS:localhost,DNS:oracle,IP:127.0.0.1}
     volumes:
-      - ./docker/scripts/gen-certs.sh:/gen/gen-certs.sh:ro
+      - ./docker/scripts/gerar-certificados.sh:/gen/gerar-certificados.sh:ro
       - ./services/oracle/scripts:/scripts/oracle:ro
       - oracle-certs:/certs/oracle
       - client-ca:/certs/client-ca
@@ -44,13 +44,13 @@ services:
       context: .
       dockerfile: contracts/Dockerfile
       args:
-        FOUNDRY_VERSION: ${FOUNDRY_VERSION:-v1.8.5}
+        VERSAO_FOUNDRY: ${VERSAO_FOUNDRY:-v1.8.5}
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     environment:
-      RPC_URL: http://anvil:8545
-      OUTPUT_FILE: /out/local.env
+      URL_RPC: http://anvil:8545
+      ARQUIVO_SAIDA: /out/local.env
       # Usada somente para conferir que corresponde ao owner; não é gravada nem impressa.
-      ORACLE_PRIVATE_KEY: ${ORACLE_PRIVATE_KEY:-}
+      ORACLE_CHAVE_PRIVADA: ${ORACLE_CHAVE_PRIVADA:-}
     volumes:
       - ./.docker:/out
     depends_on:
@@ -66,23 +66,23 @@ services:
       context: .
       dockerfile: services/oracle/Dockerfile
     environment:
-      ORACLE_RPC_URL: http://anvil:8545
-      ORACLE_PRIVATE_KEY: ${ORACLE_PRIVATE_KEY:-}
-      ENERGY_REGISTRY_ADDRESS: ${ENERGY_REGISTRY_ADDRESS:-}
-      ORACLE_PORT: "3001"
-      ORACLE_ENROLLMENT_PORT: "3002"
-      ORACLE_BIND_HOST: 0.0.0.0
-      TLS_CERT_PATH: /certs/server.crt
-      TLS_KEY_PATH: /certs/server.key
-      TLS_CLIENT_CA_PATH: /certs/client-ca.crt
-      ORACLE_ENROLLMENT_TOKEN_PATH: /repo/services/oracle/data/enrollment-tokens.json
-      ORACLE_ENROLLMENT_CSR_DIR: /repo/services/oracle/data/client-csrs
+      ORACLE_URL_RPC: http://anvil:8545
+      ORACLE_CHAVE_PRIVADA: ${ORACLE_CHAVE_PRIVADA:-}
+      ENDERECO_REGISTRO_ENERGIA: ${ENDERECO_REGISTRO_ENERGIA:-}
+      ORACLE_PORTA: "3001"
+      ORACLE_PORTA_ATIVACAO: "3002"
+      ORACLE_HOST_ESCUTA: 0.0.0.0
+      TLS_CAMINHO_CERT: /certs/server.crt
+      TLS_CAMINHO_CHAVE: /certs/server.key
+      TLS_CAMINHO_CA_CLIENTE: /certs/client-ca.crt
+      ORACLE_CAMINHO_TOKENS_ATIVACAO: /repo/services/oracle/data/tokens-ativacao.json
+      ORACLE_DIR_CSR_ATIVACAO: /repo/services/oracle/data/csrs-clientes
     volumes:
       - oracle-certs:/certs:ro
       - oracle-data:/repo/services/oracle/data
     ports:
-      - "${PUBLISH_HOST:-127.0.0.1}:3001:3001"
-      - "${PUBLISH_HOST:-127.0.0.1}:3002:3002"
+      - "${HOST_PUBLICACAO:-127.0.0.1}:3001:3001"
+      - "${HOST_PUBLICACAO:-127.0.0.1}:3002:3002"
     depends_on:
       anvil:
         condition: service_healthy
@@ -103,10 +103,10 @@ services:
       context: .
       dockerfile: apps/client/Dockerfile
       args:
-        VITE_ANVIL_RPC_URL: ${BROWSER_RPC_URL:-http://127.0.0.1:8545}
-        VITE_ENERGY_REGISTRY_ADDRESS: ${ENERGY_REGISTRY_ADDRESS:-}
+        VITE_URL_RPC_ANVIL: ${URL_RPC_NAVEGADOR:-http://127.0.0.1:8545}
+        VITE_ENDERECO_REGISTRO_ENERGIA: ${ENDERECO_REGISTRO_ENERGIA:-}
     ports:
-      - "${PUBLISH_HOST:-127.0.0.1}:5173:8080"
+      - "${HOST_PUBLICACAO:-127.0.0.1}:5173:8080"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
       interval: 5s
@@ -122,10 +122,10 @@ services:
       context: .
       dockerfile: apps/distributor/Dockerfile
       args:
-        VITE_ANVIL_RPC_URL: ${BROWSER_RPC_URL:-http://127.0.0.1:8545}
-        VITE_ENERGY_REGISTRY_ADDRESS: ${ENERGY_REGISTRY_ADDRESS:-}
+        VITE_URL_RPC_ANVIL: ${URL_RPC_NAVEGADOR:-http://127.0.0.1:8545}
+        VITE_ENDERECO_REGISTRO_ENERGIA: ${ENDERECO_REGISTRO_ENERGIA:-}
     ports:
-      - "${PUBLISH_HOST:-127.0.0.1}:5174:8080"
+      - "${HOST_PUBLICACAO:-127.0.0.1}:5174:8080"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
       interval: 5s

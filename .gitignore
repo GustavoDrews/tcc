@@ -50,7 +50,7 @@ secrets.*
 segredos.*
 !firmware/esp32/src/segredos.example.h.template
 
-# Docker local (gerado por docker/scripts/up.sh)
+# Docker local (gerado por docker/scripts/subir.sh)
 .docker/
 # VPS / estado e segredos locais
 .env.vps

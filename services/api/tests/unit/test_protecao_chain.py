@@ -67,9 +67,9 @@ def test_allowlist_e_subconjunto_da_do_rpc_gateway() -> None:
     import re
     from pathlib import Path
 
-    gateway = (Path(__file__).resolve().parents[4] / "docker" / "rpc-gateway" / "server.js").read_text(encoding="utf-8")
+    gateway = (Path(__file__).resolve().parents[4] / "docker" / "rpc-gateway" / "servidor.js").read_text(encoding="utf-8")
     bloco = gateway[
-        gateway.index("ALLOWED_METHODS = new Set([") : gateway.index("]);", gateway.index("ALLOWED_METHODS"))
+        gateway.index("METODOS_PERMITIDOS = new Set([") : gateway.index("]);", gateway.index("METODOS_PERMITIDOS"))
     ]
     metodos_gateway = set(re.findall(r'"([A-Za-z_]+)"', bloco))
     assert metodos_gateway >= METODOS_RPC_PERMITIDOS, sorted(METODOS_RPC_PERMITIDOS - metodos_gateway)
