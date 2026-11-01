@@ -47,12 +47,15 @@ export HOST_UID="$(id -u)" HOST_GID="$(id -g)"
 # papéis criados com elas: apagar este arquivo exige apagar o volume junto (docker volume rm tcc_postgres-data).
 if [[ ! -s "$ARQUIVO_ENV_API" ]]; then
     aleatorio() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+    # O redirecionamento fica dentro do subshell: fora dele, o arquivo nasceria com o umask do shell (0664).
     (
         umask 077
-        echo "POSTGRES_PASSWORD=$(aleatorio)"
-        echo "API_SENHA_MIGRADOR=$(aleatorio)"
-        echo "API_SENHA_APP=$(aleatorio)"
-    ) > "$ARQUIVO_ENV_API"
+        {
+            echo "POSTGRES_PASSWORD=$(aleatorio)"
+            echo "API_SENHA_MIGRADOR=$(aleatorio)"
+            echo "API_SENHA_APP=$(aleatorio)"
+        } > "$ARQUIVO_ENV_API"
+    )
 fi
 # Arquivo da v0.27.0 (API_MIGRATOR_PASSWORD...): não dá para reaproveitar sem o volume antigo, então para aqui.
 if ! grep -q '^API_SENHA_MIGRADOR=' "$ARQUIVO_ENV_API"; then
