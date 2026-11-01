@@ -134,7 +134,7 @@ describe("acesso ao portal da distribuidora", () => {
     montarComo("administrador");
     await portal();
     expect(screen.getByRole("heading", { name: "Visão geral" })).toBeTruthy();
-    expect(nomesLink()).toEqual(["Visão geral", "Medidores", "Cobranças", "Consumo", "Dispositivos", "Operações", "Carteiras", "Usuários", "Auditoria"]);
+    expect(nomesLink()).toEqual(["Visão geral", "Medidores", "Cobranças", "Consumo", "Operações", "Carteiras", "Usuários", "Auditoria"]);
     expect(screen.getByText("Administrador")).toBeTruthy();
     await waitFor(() => expect(registro.carregarRetratoRegistro).toHaveBeenCalledTimes(1));
     expect(registro.verificarAcessoAdministrador).toHaveBeenCalledTimes(1);
@@ -143,7 +143,7 @@ describe("acesso ao portal da distribuidora", () => {
   it("gerente não vê Carteiras, Usuários nem Auditoria", async () => {
     montarComo("gerente");
     await portal();
-    expect(nomesLink()).toEqual(["Visão geral", "Medidores", "Cobranças", "Consumo", "Dispositivos", "Operações"]);
+    expect(nomesLink()).toEqual(["Visão geral", "Medidores", "Cobranças", "Consumo", "Operações"]);
   });
 
   it("funcionário não tem visão geral nem relatórios e abre direto em Medidores", async () => {

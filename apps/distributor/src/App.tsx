@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getAddress, isAddress, type Address, type Hash } from "viem";
-import { ChartColumn, Fingerprint, Gauge, History, LayoutDashboard, LogOut, Menu, ReceiptText, RefreshCw, ScrollText, Users as UsersIcon, Wallet, X } from "lucide-react";
+import { ChartColumn, Gauge, History, LayoutDashboard, LogOut, Menu, ReceiptText, RefreshCw, ScrollText, Users as UsersIcon, Wallet, X } from "lucide-react";
 import { Botao, EstadoVazio, MarcaLumen, Aviso, AlternarTema, EstadoTransacao, formatarEndereco, isTransacaoEmAndamento, useMolduraPagina, useRotaCaminho, type SituacaoTransacao } from "@tcc/ui";
 import { PERMISSOES, rotulosPerfil, type Permissao } from "./auth/permissoes";
 import { GuardaSessao } from "./auth/GuardaSessao";
@@ -24,13 +24,12 @@ import { Auditoria } from "./pages/Auditoria";
 import { Cobrancas } from "./pages/Cobrancas";
 import { Consumo } from "./pages/Consumo";
 import { Painel } from "./pages/Painel";
-import { Dispositivos } from "./pages/Dispositivos";
 import { Medidores } from "./pages/Medidores";
 import { Operacoes } from "./pages/Operacoes";
 import { Usuarios } from "./pages/Usuarios";
 import { Carteiras } from "./pages/Carteiras";
 
-type Pagina = "painel" | "medidores" | "cobrancas" | "consumo" | "dispositivos" | "operacoes" | "carteiras" | "usuarios" | "auditoria";
+type Pagina = "painel" | "medidores" | "cobrancas" | "consumo" | "operacoes" | "carteiras" | "usuarios" | "auditoria";
 
 // Textos opcionais de uma escrita, por fase; sem eles o EstadoTransacao usa os padrões.
 type RotulosTx = Partial<Record<Exclude<SituacaoTransacao["fase"], "ocioso" | "erro" | "recusada">, string>>;
@@ -41,7 +40,6 @@ const caminhos: Record<Pagina, string> = {
   medidores: "/medidores",
   cobrancas: "/cobrancas",
   consumo: "/consumo",
-  dispositivos: "/dispositivos",
   operacoes: "/operacoes",
   carteiras: "/carteiras",
   usuarios: "/usuarios",
@@ -54,7 +52,6 @@ const acessoPagina: Record<Pagina, readonly Permissao[]> = {
   medidores: [PERMISSOES.medidoresLer],
   cobrancas: [PERMISSOES.cobrancasLer],
   consumo: [PERMISSOES.relatoriosLer],
-  dispositivos: [PERMISSOES.relatoriosLer],
   operacoes: [PERMISSOES.operacoesLerTodas, PERMISSOES.operacoesLerProprias],
   carteiras: [PERMISSOES.carteirasGerenciar],
   usuarios: [PERMISSOES.usuariosGerenciar],
@@ -66,7 +63,6 @@ const navegacao = [
   { id: "medidores", rotulo: "Medidores", icone: Gauge },
   { id: "cobrancas", rotulo: "Cobranças", icone: ReceiptText },
   { id: "consumo", rotulo: "Consumo", icone: ChartColumn },
-  { id: "dispositivos", rotulo: "Dispositivos", icone: Fingerprint },
   { id: "operacoes", rotulo: "Operações", icone: History },
   { id: "carteiras", rotulo: "Carteiras", icone: Wallet },
   { id: "usuarios", rotulo: "Usuários", icone: UsersIcon },
@@ -78,7 +74,6 @@ const titulosPagina: Record<Pagina, string> = {
   medidores: "Medidores",
   cobrancas: "Cobranças",
   consumo: "Consumo",
-  dispositivos: "Dispositivos",
   operacoes: "Operações",
   carteiras: "Carteiras",
   usuarios: "Usuários",
@@ -398,7 +393,6 @@ function Portal() {
           />
         )}
         {mostrado === "consumo" && permitido("consumo") && <Consumo medidores={medidores} />}
-        {mostrado === "dispositivos" && permitido("dispositivos") && <Dispositivos medidores={medidores} />}
         {mostrado === "operacoes" && permitido("operacoes") && <Operacoes />}
         {mostrado === "carteiras" && permitido("carteiras") && (
           <Carteiras disabled={escritasDesativadas} onGovernanca={(acao) => executarEscritaAdministrador(acao)} />
