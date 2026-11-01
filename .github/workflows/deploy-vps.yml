@@ -89,4 +89,4 @@ jobs:
         run: rm -f ~/.ssh/id_deploy
 
       - name: Resultado
-        run: echo "Deploy concluído: commit ${SHA_IMPLANTACAO}"
+        run: echo "Deploy concluído no commit ${SHA_IMPLANTACAO}"
