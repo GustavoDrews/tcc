@@ -65,6 +65,7 @@ const exportacaoMedidores: ExportacaoCsv<VisaoMedidor> = {
   colunas: [
     { cabecalho: "Medidor", value: (visao) => visao.medidor.id },
     { cabecalho: "ID do dispositivo", value: rotuloDispositivo },
+    { cabecalho: "Chave de assinatura", value: (visao) => (/^0x0+$/.test(visao.medidor.chavePublica) ? "Aguardando ativação" : visao.medidor.chavePublica) },
     { cabecalho: "Status", value: (visao) => resumoEstado(estadoMedidor(visao)).rotulo },
     { cabecalho: "Cliente", value: (visao) => visao.cliente ?? "" },
     { cabecalho: "Versão do firmware", value: (visao) => (visao.medidor.versaoFirmware ? formatarVersaoFirmware(visao.medidor.versaoFirmware) : "") },

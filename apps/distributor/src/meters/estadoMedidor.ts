@@ -20,7 +20,7 @@ export const explicacoesPendencia: Record<PendenciaMedidor, string> = {
   "aguardando-ativacao": "O dispositivo ainda não foi ativado; suas leituras são recusadas até a ativação."
 };
 
-// Dica da coluna Status (Medidores e Dispositivos): o que cada rótulo de resumoEstado significa.
+// Dica da coluna Status (Medidores): o que cada rótulo de resumoEstado significa.
 export const infoEstado = "Operacional: leituras aceitas. Aguardando ativação: sem chave registrada, leituras recusadas. Inativo: desativado. Violação detectada: aguarda vistoria.";
 
 const CHAVE_ZERO = `0x${"0".repeat(64)}`;

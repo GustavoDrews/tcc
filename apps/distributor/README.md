@@ -69,7 +69,7 @@ O DadosIniciais cria 3 medidores (clientes A, B, C), leituras mensais com consum
 6. Iniciar o Vite: `npm run dev` em `apps/distributor` e abrir `http://127.0.0.1:5173` (no Compose local, `http://127.0.0.1:5174`).
 7. Entrar com o administrador, criar um Gerente e um Funcionário na tela **Usuários** e entrar como cada um para ver a diferença de telas e ações.
 8. Para a governança (tarifa, autorizar/revogar operador), configure a MetaMask na rede "Anvil local" (RPC `http://127.0.0.1:8545`, Chain ID `31337`, moeda `ETH`) e importe a conta 0 pela private key pública de desenvolvimento exibida pelo próprio Anvil na inicialização (nunca em arquivos do repositório). Para o teste do dApp do Cliente, importe a conta 1 (Cliente A).
-9. Navegar: Visão geral (3 medidores ativos, cobranças pendentes, total pendente 80500 wei), Medidores, Consumo (130/270/180/250 Wh), Cobranças, Dispositivos, Operações e, para o Administrador, Carteiras, Usuários e Auditoria.
+9. Navegar: Visão geral (3 medidores ativos, cobranças pendentes, total pendente 80500 wei), Medidores, Consumo (130/270/180/250 Wh), Cobranças, Operações e, para o Administrador, Carteiras, Usuários e Auditoria.
 
 ## Entrar no portal
 
@@ -82,7 +82,7 @@ Na pasta `apps/distributor`: `npm run dev` (com a API no ar). **Nada do portal �
 | Perfil | Vê e faz |
 |---|---|
 | Funcionário | Medidores (cadastrar, associar o primeiro cliente), Cobranças (individual e em lote), Operações (só as próprias). Abre direto em Medidores |
-| Gerente | Tudo do Funcionário mais Visão geral, Consumo, Dispositivos, todas as Operações e as ações corretivas (cancelar cobrança, ativar/desativar, regularizar violação, trocar cliente, corrigir a versão informativa) |
+| Gerente | Tudo do Funcionário mais Visão geral, Consumo, todas as Operações e as ações corretivas (cancelar cobrança, ativar/desativar, regularizar violação, trocar cliente, corrigir a versão informativa) |
 | Administrador | Tudo do Gerente mais tarifa, **Carteiras**, **Usuários** e **Auditoria** |
 
 O controle é de interface: quem autoriza é a API (HTTP) e, por baixo, o contrato. Os dados on-chain continuam públicos pelo RPC. "Desativar medidor" só bloqueia leituras; não corta energia.
@@ -103,7 +103,7 @@ Tarifa e autorização de operadores abrem a carteira (MetaMask) **na hora de as
 - **Cobranças em lote** (`src/billing/lote.ts`): para cada medidor, o próximo período não faturado vai do `indiceLeituraFinal` da última cobrança (ou da leitura 0) até a última leitura do mês de referência. Medidores inelegíveis (sem cliente, sem tarifa, sem leitura nova, consumo zero, período já cobrado) não podem ser selecionados. Inativo e "Violação registrada" (leitura final do período com `violacaoDetectada = true`, regra de `cobrancaComViolacao`) geram aviso, porque o contrato aceita; o mesmo aviso aparece na cobrança individual, e a lista de cobranças marca com "Violação" as cobranças cujo período termina numa leitura com violação. Uma `criarCobranca` por medidor, em série, com resultado individual. Falhas recuperáveis (carteira recusou, rede, resultado desconhecido após conferir o hash) podem ser repetidas, e a repetição reavalia a elegibilidade com dados novos. `CobrancaJaExiste` vira "já faturado". O valor da prévia é uma estimativa; o oficial é o gravado pelo contrato.
 - **Cancelar cobrança**: cobranças em aberto (inclusive vencidas) têm a ação "Cancelar". O diálogo mostra medidor, cliente, período, consumo e valor, avisa que a ação é administrativa e **não faz reembolso**, exige um motivo e só envia `cancelarCobranca` em "Confirmar cancelamento". O motivo vai para o evento `CobrancaCancelada`. Cobranças pagas não têm a ação (o contrato também rejeitaria). A cancelada continua na tabela como "Cancelada" (filtro próprio), fica fora de "em aberto", "vencidas", "recebido" e do total do recorte, e o período volta a aparecer como elegível no lote e na cobrança individual.
 - **Cobrança individual** e **tarifa** (com confirmação) continuam disponíveis. A tarifa vigente aparece no topo de Cobranças; "Alterar tarifa" abre um diálogo com o assistente. Abrir, cancelar ou fechar não envia nada; só "Salvar tarifa" + "Confirmar" chama `setTarifa`, uma vez.
-- **Filtros e exportação** (locais, sobre o snapshot já carregado; nenhuma consulta nova ao contrato e nenhuma transação): Cobranças (status, medidor, referência, cliente, vencimento em 7/30 dias, com totais do recorte); Dispositivos (status, ativação, versão do firmware informada); Medidores (status, com/sem cliente, versão). Cobranças, Dispositivos e Medidores têm "Exportar para Excel" (CSV das linhas filtradas).
+- **Filtros e exportação** (locais, sobre o snapshot já carregado; nenhuma consulta nova ao contrato e nenhuma transação): Cobranças (status, medidor, referência, cliente, vencimento em 7/30 dias, com totais do recorte); Medidores (status, com/sem cliente, versão do firmware informada). Cobranças e Medidores têm "Exportar para Excel" (CSV das linhas filtradas; o de Medidores inclui a chave de assinatura).
 - **Troca de cliente**: com cliente atual, o botão vira "Propor troca" e pede confirmação (a troca fica em aviso público por 7 dias, ou vale antes se o cliente atual aceitar no dApp Client) antes de chamar `proporClienteMedidor`; cancelar não envia nada. Sem cliente, associa direto (`setClienteMedidor`).
 - **Assistente de tarifa em R$/kWh**: o campo "Referência em R$/kWh" (padrão 0,98) converte pela cotação ETH/BRL **atualizada** e preenche o campo em wei/Wh: `wei/Wh = R$/kWh ÷ R$/ETH × 10^18 ÷ 1000`, arredondado half-up. Nada é enviado até "Salvar tarifa" + confirmação (`setTarifa`). Com cotação desatualizada ou ausente, a conversão fica desabilitada. A tarifa vigente aparece em R$/kWh na tela de tarifa e no lote. O contrato continua guardando wei/Wh e cada cobrança fica fixa em wei ao ser emitida; mudar a cotação depois não altera tarifa nem cobranças.
 - **Equivalente em R$**: visão geral, tabela de cobranças, cobrança individual e total/prévia do lote mostram o equivalente aproximado em reais abaixo do ETH, calculado com a cotação disponível no momento da visualização. Uma cotação nova muda só o R$, nunca o `valorWei`. Política e limites: [`packages/ui/README.md`](../../packages/ui/README.md#cotação-ethbrl-equivalente-informativo).
@@ -116,7 +116,7 @@ Tarifa e autorização de operadores abrem a carteira (MetaMask) **na hora de as
 | `/` | Visão geral | Gerente, Administrador (o Funcionário cai na primeira tela permitida) |
 | `/medidores` | Medidores | todos |
 | `/cobrancas` | Cobranças | todos |
-| `/consumo`, `/dispositivos` | Consumo, Dispositivos | Gerente, Administrador |
+| `/consumo` | Consumo | Gerente, Administrador |
 | `/operacoes` | Operações | todos (o Funcionário vê só as próprias) |
 | `/carteiras`, `/usuarios`, `/auditoria` | Carteiras, Usuários, Auditoria | Administrador |
 
