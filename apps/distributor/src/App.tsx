@@ -1,410 +1,410 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getAddress, isAddress, type Address, type Hash } from "viem";
 import { ChartColumn, Fingerprint, Gauge, History, LayoutDashboard, LogOut, Menu, ReceiptText, RefreshCw, ScrollText, Users as UsersIcon, Wallet, X } from "lucide-react";
-import { Button, EmptyState, LumenMark, Notice, ThemeToggle, TxStatus, formatAddress, isTransactionInFlight, usePageChrome, usePathRoute, type TransactionState } from "@tcc/ui";
-import { PERMISSIONS, roleLabels, type Permission } from "./auth/permissions";
-import { SessionGate } from "./auth/SessionGate";
-import { SessionProvider, useSession } from "./auth/session";
-import { createRegistryPublicClient } from "./blockchain/clients";
-import { resolveBlockchainConfig } from "./blockchain/config";
-import { classifyFailure } from "./blockchain/errors";
+import { Botao, EstadoVazio, MarcaLumen, Aviso, AlternarTema, EstadoTransacao, formatarEndereco, isTransacaoEmAndamento, useMolduraPagina, useRotaCaminho, type SituacaoTransacao } from "@tcc/ui";
+import { PERMISSOES, rotulosPerfil, type Permissao } from "./auth/permissoes";
+import { GuardaSessao } from "./auth/GuardaSessao";
+import { ProvedorSessao, useSessao } from "./auth/sessao";
+import { criarClientePublicoRegistro } from "./blockchain/conexoes";
+import { resolverConfigBlockchain } from "./blockchain/config";
+import { classificarFalha } from "./blockchain/erros";
 import {
-  findReceipt,
-  loadRegistrySnapshot,
-  readMeterState,
-  verifyAdminAccess,
-  type RegistrySnapshot,
-  type RegistryWrite,
-  type WritePhase,
-  type WriteResult
-} from "./blockchain/registry";
-import { recordGovernanceTransaction, signAsOwner } from "./operations/governance";
-import { isGovernanceWrite, relayWrite } from "./operations/relay";
-import { Audit } from "./pages/Audit";
-import { Bills } from "./pages/Bills";
-import { Consumption } from "./pages/Consumption";
-import { Dashboard } from "./pages/Dashboard";
-import { Devices } from "./pages/Devices";
-import { Meters } from "./pages/Meters";
-import { Operations } from "./pages/Operations";
-import { Users } from "./pages/Users";
-import { Wallets } from "./pages/Wallets";
+  encontrarRecibo,
+  carregarRetratoRegistro,
+  lerEstadoMedidor,
+  verificarAcessoAdministrador,
+  type RetratoRegistro,
+  type EscritaRegistro,
+  type FaseEscrita,
+  type ResultadoEscrita
+} from "./blockchain/registro";
+import { registrarTransacaoGovernanca, assinarComoOwner } from "./operations/governanca";
+import { isEscritaGovernanca, escritaRelay } from "./operations/relay";
+import { Auditoria } from "./pages/Auditoria";
+import { Cobrancas } from "./pages/Cobrancas";
+import { Consumo } from "./pages/Consumo";
+import { Painel } from "./pages/Painel";
+import { Dispositivos } from "./pages/Dispositivos";
+import { Medidores } from "./pages/Medidores";
+import { Operacoes } from "./pages/Operacoes";
+import { Usuarios } from "./pages/Usuarios";
+import { Carteiras } from "./pages/Carteiras";
 
-type Page = "dashboard" | "meters" | "bills" | "consumption" | "devices" | "operations" | "wallets" | "users" | "audit";
+type Pagina = "painel" | "medidores" | "cobrancas" | "consumo" | "dispositivos" | "operacoes" | "carteiras" | "usuarios" | "auditoria";
 
-// Textos opcionais de uma escrita, por fase; sem eles o TxStatus usa os padrões.
-type TxLabels = Partial<Record<Exclude<TransactionState["phase"], "idle" | "error" | "reverted">, string>>;
+// Textos opcionais de uma escrita, por fase; sem eles o EstadoTransacao usa os padrões.
+type RotulosTx = Partial<Record<Exclude<SituacaoTransacao["fase"], "ocioso" | "erro" | "recusada">, string>>;
 
 const CHAIN_ID = 31337;
-const paths: Record<Page, string> = {
-  dashboard: "/",
-  meters: "/medidores",
-  bills: "/cobrancas",
-  consumption: "/consumo",
-  devices: "/dispositivos",
-  operations: "/operacoes",
-  wallets: "/carteiras",
-  users: "/usuarios",
-  audit: "/auditoria"
+const caminhos: Record<Pagina, string> = {
+  painel: "/",
+  medidores: "/medidores",
+  cobrancas: "/cobrancas",
+  consumo: "/consumo",
+  dispositivos: "/dispositivos",
+  operacoes: "/operacoes",
+  carteiras: "/carteiras",
+  usuarios: "/usuarios",
+  auditoria: "/auditoria"
 };
 
 // Quem enxerga cada tela. A lista de permissões vem do servidor; isto só organiza a interface (a API autoriza).
-const pageAccess: Record<Page, readonly Permission[]> = {
-  dashboard: [PERMISSIONS.reportsRead],
-  meters: [PERMISSIONS.metersRead],
-  bills: [PERMISSIONS.billsRead],
-  consumption: [PERMISSIONS.reportsRead],
-  devices: [PERMISSIONS.reportsRead],
-  operations: [PERMISSIONS.operationsReadAll, PERMISSIONS.operationsReadOwn],
-  wallets: [PERMISSIONS.walletsManage],
-  users: [PERMISSIONS.usersManage],
-  audit: [PERMISSIONS.auditRead]
+const acessoPagina: Record<Pagina, readonly Permissao[]> = {
+  painel: [PERMISSOES.relatoriosLer],
+  medidores: [PERMISSOES.medidoresLer],
+  cobrancas: [PERMISSOES.cobrancasLer],
+  consumo: [PERMISSOES.relatoriosLer],
+  dispositivos: [PERMISSOES.relatoriosLer],
+  operacoes: [PERMISSOES.operacoesLerTodas, PERMISSOES.operacoesLerProprias],
+  carteiras: [PERMISSOES.carteirasGerenciar],
+  usuarios: [PERMISSOES.usuariosGerenciar],
+  auditoria: [PERMISSOES.auditoriaLer]
 };
 
-const navigation = [
-  { id: "dashboard", label: "Visão geral", icon: LayoutDashboard },
-  { id: "meters", label: "Medidores", icon: Gauge },
-  { id: "bills", label: "Cobranças", icon: ReceiptText },
-  { id: "consumption", label: "Consumo", icon: ChartColumn },
-  { id: "devices", label: "Dispositivos", icon: Fingerprint },
-  { id: "operations", label: "Operações", icon: History },
-  { id: "wallets", label: "Carteiras", icon: Wallet },
-  { id: "users", label: "Usuários", icon: UsersIcon },
-  { id: "audit", label: "Auditoria", icon: ScrollText }
-] as const satisfies ReadonlyArray<{ id: Page; label: string; icon: unknown }>;
+const navegacao = [
+  { id: "painel", rotulo: "Visão geral", icone: LayoutDashboard },
+  { id: "medidores", rotulo: "Medidores", icone: Gauge },
+  { id: "cobrancas", rotulo: "Cobranças", icone: ReceiptText },
+  { id: "consumo", rotulo: "Consumo", icone: ChartColumn },
+  { id: "dispositivos", rotulo: "Dispositivos", icone: Fingerprint },
+  { id: "operacoes", rotulo: "Operações", icone: History },
+  { id: "carteiras", rotulo: "Carteiras", icone: Wallet },
+  { id: "usuarios", rotulo: "Usuários", icone: UsersIcon },
+  { id: "auditoria", rotulo: "Auditoria", icone: ScrollText }
+] as const satisfies ReadonlyArray<{ id: Pagina; rotulo: string; icone: unknown }>;
 
-const pageTitles: Record<Page, string> = {
-  dashboard: "Visão geral",
-  meters: "Medidores",
-  bills: "Cobranças",
-  consumption: "Consumo",
-  devices: "Dispositivos",
-  operations: "Operações",
-  wallets: "Carteiras",
-  users: "Usuários",
-  audit: "Auditoria"
+const titulosPagina: Record<Pagina, string> = {
+  painel: "Visão geral",
+  medidores: "Medidores",
+  cobrancas: "Cobranças",
+  consumo: "Consumo",
+  dispositivos: "Dispositivos",
+  operacoes: "Operações",
+  carteiras: "Carteiras",
+  usuarios: "Usuários",
+  auditoria: "Auditoria"
 };
 
-export interface AdminActions {
+export interface AcoesAdministrador {
   // Envia uma escrita administrativa já validada; lança erro (classificável) em qualquer falha.
-  submit: (action: RegistryWrite, onPhase: (phase: WritePhase) => void) => Promise<WriteResult>;
-  findReceipt: (hash: Hash) => Promise<WriteResult["receipt"] | null>;
-  readMeterState: (meterId: bigint) => Promise<{ customer: Address | null }>;
-  refresh: () => Promise<RegistrySnapshot | null>;
-  setOperationRunning: (running: boolean) => void;
+  enviar: (acao: EscritaRegistro, onFase: (fase: FaseEscrita) => void) => Promise<ResultadoEscrita>;
+  encontrarRecibo: (hash: Hash) => Promise<ResultadoEscrita["recibo"] | null>;
+  lerEstadoMedidor: (idMedidor: bigint) => Promise<{ cliente: Address | null }>;
+  atualizar: () => Promise<RetratoRegistro | null>;
+  setOperacaoRodando: (rodando: boolean) => void;
 }
 
 export default function App() {
   return (
-    <SessionProvider>
-      <SessionGate>
+    <ProvedorSessao>
+      <GuardaSessao>
         <Portal />
-      </SessionGate>
-    </SessionProvider>
+      </GuardaSessao>
+    </ProvedorSessao>
   );
 }
 
 function Portal() {
-  const { state, api, can, canAny, logout } = useSession();
-  const { page, navigate, link } = usePathRoute(paths);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const { estado, api, pode, podeAlgum, sair } = useSessao();
+  const { pagina, navegar, link } = useRotaCaminho(caminhos);
+  const [menuAberto, setMenuAberto] = useState(false);
   // Os dados do contrato são públicos: o portal os lê direto do RPC, sem carteira e sem passar pela API.
-  const setup = useMemo(() => {
+  const preparar = useMemo(() => {
     try {
-      const config = resolveBlockchainConfig(
-        import.meta.env.VITE_ANVIL_RPC_URL,
-        import.meta.env.VITE_ENERGY_REGISTRY_ADDRESS
+      const config = resolverConfigBlockchain(
+        import.meta.env.VITE_URL_RPC_ANVIL,
+        import.meta.env.VITE_ENDERECO_REGISTRO_ENERGIA
       );
-      return { config, publicClient: createRegistryPublicClient(config), error: "" };
-    } catch (error) {
-      return { config: null, publicClient: null, error: classifyFailure(error).message };
+      return { config, clientePublico: criarClientePublicoRegistro(config), error: "" };
+    } catch (erro) {
+      return { config: null, clientePublico: null, error: classificarFalha(erro).mensagem };
     }
   }, []);
-  const { config, publicClient } = setup;
-  const [snapshot, setSnapshot] = useState<RegistrySnapshot | null>(null);
-  const [loadError, setLoadError] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [transaction, setTransaction] = useState<TransactionState>({ phase: "idle" });
-  const [transactionLabels, setTransactionLabels] = useState<TxLabels | undefined>(undefined);
-  const [operationRunning, setOperationRunning] = useState(false);
+  const { config, clientePublico } = preparar;
+  const [retrato, setRetrato] = useState<RetratoRegistro | null>(null);
+  const [erroCarga, setErroCarga] = useState("");
+  const [carregando, setCarregando] = useState(false);
+  const [transacao, setTransacao] = useState<SituacaoTransacao>({ fase: "ocioso" });
+  const [rotulosTransacao, setRotulosTransacao] = useState<RotulosTx | undefined>(undefined);
+  const [operacaoRodando, setOperacaoRodando] = useState(false);
   // Transações do owner já minerada(s) cujo registro no portal falhou: o hash fica aqui até ser registrado.
-  const [unrecorded, setUnrecorded] = useState<Hash[]>([]);
-  const [recordError, setRecordError] = useState("");
+  const [naoRegistrado, setNaoRegistrado] = useState<Hash[]>([]);
+  const [erroRegistro, setErroRegistro] = useState("");
 
-  const loadSequence = useRef(0);
-  const verified = useRef(false);
+  const sequenciaCarga = useRef(0);
+  const verificado = useRef(false);
   // Chaves de idempotência das escritas pela API: repetir o mesmo pedido após uma falha de rede não envia outra transação.
-  const idempotencyKeys = useRef(new Map<string, string>());
-  const operation = useRef(0);
+  const chavesIdempotencia = useRef(new Map<string, string>());
+  const operacao = useRef(0);
 
   // Uma resposta antiga nunca sobrescreve uma carga mais nova; o portal desmontado (sessão encerrada) ignora o resto.
-  const refresh = useCallback(async (): Promise<RegistrySnapshot | null> => {
-    if (!config || !publicClient) return null;
-    const sequence = ++loadSequence.current;
-    setLoading(true);
-    setLoadError("");
+  const atualizar = useCallback(async (): Promise<RetratoRegistro | null> => {
+    if (!config || !clientePublico) return null;
+    const sequencia = ++sequenciaCarga.current;
+    setCarregando(true);
+    setErroCarga("");
     try {
-      if (!verified.current) {
-        await verifyAdminAccess(publicClient, config);
-        verified.current = true;
+      if (!verificado.current) {
+        await verificarAcessoAdministrador(clientePublico, config);
+        verificado.current = true;
       }
-      const data = await loadRegistrySnapshot(publicClient, config);
-      if (sequence !== loadSequence.current) return null;
-      setSnapshot(data);
-      return data;
-    } catch (error) {
-      if (sequence === loadSequence.current) setLoadError(classifyFailure(error).message);
+      const dados = await carregarRetratoRegistro(clientePublico, config);
+      if (sequencia !== sequenciaCarga.current) return null;
+      setRetrato(dados);
+      return dados;
+    } catch (erro) {
+      if (sequencia === sequenciaCarga.current) setErroCarga(classificarFalha(erro).mensagem);
       return null;
     } finally {
-      if (sequence === loadSequence.current) setLoading(false);
+      if (sequencia === sequenciaCarga.current) setCarregando(false);
     }
-  }, [config, publicClient]);
+  }, [config, clientePublico]);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    void atualizar();
+  }, [atualizar]);
 
   // Gaveta do menu (telas estreitas): Esc fecha.
   useEffect(() => {
-    if (!menuOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setMenuOpen(false); };
+    if (!menuAberto) return;
+    const onKeyDown = (evento: KeyboardEvent) => { if (evento.key === "Escape") setMenuAberto(false); };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [menuOpen]);
+  }, [menuAberto]);
 
   // Bloqueia qualquer nova escrita enquanto uma transação (simples, wizard ou lote) está em andamento.
-  const busy = isTransactionInFlight(transaction) || operationRunning;
+  const ocupado = isTransacaoEmAndamento(transacao) || operacaoRodando;
 
-  const submit = useCallback(async (action: RegistryWrite, onPhase: (phase: WritePhase) => void): Promise<WriteResult> => {
-    if (!config || !publicClient) throw new Error("Dados do sistema não carregados. Atualize e tente novamente.");
+  const enviar = useCallback(async (acao: EscritaRegistro, onFase: (fase: FaseEscrita) => void): Promise<ResultadoEscrita> => {
+    if (!config || !clientePublico) throw new Error("Dados do sistema não carregados. Atualize e tente novamente.");
     // Tarifa e lista de operadores só valem assinadas pelo owner, na carteira dele; o resto é executado pela API.
-    if (isGovernanceWrite(action)) {
-      return signAsOwner(
-        { api, publicClient, config, onUnrecorded: (hash) => setUnrecorded((list) => (list.includes(hash) ? list : [...list, hash])) },
-        action,
-        onPhase
+    if (isEscritaGovernanca(acao)) {
+      return assinarComoOwner(
+        { api, clientePublico, config, onNaoRegistrado: (hash) => setNaoRegistrado((lista) => (lista.includes(hash) ? lista : [...lista, hash])) },
+        acao,
+        onFase
       );
     }
-    return relayWrite({ api, publicClient, keys: idempotencyKeys.current }, action, onPhase);
-  }, [api, config, publicClient]);
+    return escritaRelay({ api, clientePublico, chaves: chavesIdempotencia.current }, acao, onFase);
+  }, [api, config, clientePublico]);
 
-  const actions: AdminActions = useMemo(() => ({
-    submit,
-    refresh,
-    setOperationRunning,
-    findReceipt: async (hash) => publicClient ? findReceipt(publicClient, hash) : null,
-    readMeterState: async (meterId) => {
-      if (!publicClient || !config) throw new Error("Dados do sistema não carregados.");
-      return readMeterState(publicClient, config, meterId);
+  const acoes: AcoesAdministrador = useMemo(() => ({
+    enviar,
+    atualizar,
+    setOperacaoRodando,
+    encontrarRecibo: async (hash) => clientePublico ? encontrarRecibo(clientePublico, hash) : null,
+    lerEstadoMedidor: async (idMedidor) => {
+      if (!clientePublico || !config) throw new Error("Dados do sistema não carregados.");
+      return lerEstadoMedidor(clientePublico, config, idMedidor);
     }
-  }), [submit, refresh, publicClient, config]);
+  }), [enviar, atualizar, clientePublico, config]);
 
   // `true` quando a transação foi confirmada (as páginas que dependem do resultado recarregam a própria lista).
-  async function runAdminWrite(action: RegistryWrite, labels?: TxLabels): Promise<boolean> {
-    if (busy) return false;
-    const own = ++operation.current;
-    let sentHash: Hash | undefined;
-    const apply = (next: TransactionState) => setTransaction((current) =>
-      own === operation.current || (sentHash !== undefined && "hash" in current && current.hash === sentHash) ? next : current);
-    setTransactionLabels(labels);
+  async function executarEscritaAdministrador(acao: EscritaRegistro, rotulos?: RotulosTx): Promise<boolean> {
+    if (ocupado) return false;
+    const proprio = ++operacao.current;
+    let hashMandado: Hash | undefined;
+    const aplicar = (proximo: SituacaoTransacao) => setTransacao((atual) =>
+      proprio === operacao.current || (hashMandado !== undefined && "hash" in atual && atual.hash === hashMandado) ? proximo : atual);
+    setRotulosTransacao(rotulos);
     try {
-      const { hash } = await submit(action, (phase) => {
-        if (phase.phase === "submitted" || phase.phase === "confirming") sentHash = phase.hash;
-        apply(phase);
+      const { hash } = await enviar(acao, (fase) => {
+        if (fase.fase === "enviada" || fase.fase === "confirmando") hashMandado = fase.hash;
+        aplicar(fase);
       });
-      apply({ phase: "confirmed", hash });
-      void refresh();
+      aplicar({ fase: "confirmada", hash });
+      void atualizar();
       return true;
-    } catch (error) {
-      const failure = classifyFailure(error);
-      apply(failure.kind === "reverted" && failure.hash
-        ? { phase: "reverted", hash: failure.hash, message: failure.message }
-        : { phase: "error", message: failure.message, ...(failure.hash ? { hash: failure.hash } : {}) });
+    } catch (erro) {
+      const falha = classificarFalha(erro);
+      aplicar(falha.tipo === "recusada" && falha.hash
+        ? { fase: "recusada", hash: falha.hash, mensagem: falha.mensagem }
+        : { fase: "erro", mensagem: falha.mensagem, ...(falha.hash ? { hash: falha.hash } : {}) });
       return false;
     }
   }
 
-  function associateCustomer(meterId: bigint, customerText: string) {
-    if (!isAddress(customerText.trim())) {
-      setTransaction({ phase: "error", message: "Informe uma carteira válida para o cliente: começa com 0x e tem 42 caracteres." });
+  function associarCliente(idMedidor: bigint, textoCliente: string) {
+    if (!isAddress(textoCliente.trim())) {
+      setTransacao({ fase: "erro", mensagem: "Informe uma carteira válida para o cliente: começa com 0x e tem 42 caracteres." });
       return;
     }
-    const customer = getAddress(customerText.trim());
-    const current = snapshot?.meters.find((view) => view.meter.id === meterId)?.customer ?? null;
-    // Medidor com cliente: a troca passa pelo aviso público do contrato (setMeterCustomer reverteria).
-    const functionName = current && current !== customer ? "proposeMeterCustomer" : "setMeterCustomer";
-    void runAdminWrite({ functionName, args: [meterId, customer] });
+    const cliente = getAddress(textoCliente.trim());
+    const atual = retrato?.medidores.find((visao) => visao.medidor.id === idMedidor)?.cliente ?? null;
+    // Medidor com cliente: a troca passa pelo aviso público do contrato (setClienteMedidor reverteria).
+    const functionName = atual && atual !== cliente ? "proporClienteMedidor" : "setClienteMedidor";
+    void executarEscritaAdministrador({ functionName, args: [idMedidor, cliente] });
   }
 
-  async function recordPending(hash: Hash) {
-    setRecordError("");
+  async function registroPendente(hash: Hash) {
+    setErroRegistro("");
     try {
-      await recordGovernanceTransaction(api, hash);
-      setUnrecorded((list) => list.filter((item) => item !== hash));
-    } catch (error) {
-      setRecordError(classifyFailure(error).message);
+      await registrarTransacaoGovernanca(api, hash);
+      setNaoRegistrado((lista) => lista.filter((item) => item !== hash));
+    } catch (erro) {
+      setErroRegistro(classificarFalha(erro).mensagem);
     }
   }
 
-  const allowed = (id: Page) => canAny(...pageAccess[id]);
-  const visibleNavigation = navigation.filter(({ id }) => allowed(id));
+  const permitido = (id: Pagina) => podeAlgum(...acessoPagina[id]);
+  const navegacaoVisivel = navegacao.filter(({ id }) => permitido(id));
   // Perfil sem acesso à visão geral (funcionário) abre na primeira tela que pode usar.
-  const home = visibleNavigation[0]?.id ?? null;
-  const shown: Page | null = page === "dashboard" && !allowed("dashboard") ? home : page;
-  usePageChrome(shown, `${shown ? pageTitles[shown] : "Página não encontrada"} · Lumen Distribuidora`);
+  const inicio = navegacaoVisivel[0]?.id ?? null;
+  const mostrado: Pagina | null = pagina === "painel" && !permitido("painel") ? inicio : pagina;
+  useMolduraPagina(mostrado, `${mostrado ? titulosPagina[mostrado] : "Página não encontrada"} · Lumen Distribuidora`);
 
-  const meters = snapshot?.meters ?? [];
-  const bills = snapshot?.bills ?? [];
-  const writesDisabled = loading || busy || !snapshot;
-  const initialLoading = loading && !snapshot;
-  const user = state.status === "authenticated" ? state.user : null;
+  const medidores = retrato?.medidores ?? [];
+  const cobrancas = retrato?.cobrancas ?? [];
+  const escritasDesativadas = carregando || ocupado || !retrato;
+  const carregandoInicial = carregando && !retrato;
+  const usuario = estado.status === "autenticado" ? estado.usuario : null;
 
   return (
-    <div className="shell">
-      {menuOpen && <div aria-hidden className="sidebar-scrim" onClick={() => setMenuOpen(false)} />}
-      <aside className="sidebar">
-        <div className="sidebar-head">
-          <div className="brand">
-            <LumenMark size={30} variant="distributor" />
+    <div className="moldura">
+      {menuAberto && <div aria-hidden className="barralateral-veu" onClick={() => setMenuAberto(false)} />}
+      <aside className="barralateral">
+        <div className="barralateral-cabeca">
+          <div className="marca">
+            <MarcaLumen size={30} variante="distribuidora" />
             <div><strong>Lumen</strong><span>Distribuidora</span></div>
           </div>
-          <ThemeToggle className="sidebar-theme" />
+          <AlternarTema className="barralateral-tema" />
           <button
             aria-controls="main-navigation"
-            aria-expanded={menuOpen}
-            className="menu-toggle"
-            onClick={() => setMenuOpen((open) => !open)}
+            aria-expanded={menuAberto}
+            className="menu-alternar"
+            onClick={() => setMenuAberto((aberto) => !aberto)}
             type="button"
           >
-            {menuOpen ? <X aria-hidden size={18} /> : <Menu aria-hidden size={18} />}
+            {menuAberto ? <X aria-hidden size={18} /> : <Menu aria-hidden size={18} />}
             <span>Menu</span>
           </button>
         </div>
-        <div className={`sidebar-body${menuOpen ? " sidebar-open" : ""}`}>
-          <nav aria-label="Navegação principal" id="main-navigation" onClick={() => setMenuOpen(false)}>
-            {visibleNavigation.map(({ id, label, icon: Icon }) => (
-              <a {...link(id)} aria-current={shown === id ? "page" : undefined} className="nav-item" key={id}>
-                <Icon aria-hidden size={18} strokeWidth={1.75} />
-                <span>{label}</span>
+        <div className={`barralateral-corpo${menuAberto ? " barralateral-aberto" : ""}`}>
+          <nav aria-label="Navegação principal" id="main-navigation" onClick={() => setMenuAberto(false)}>
+            {navegacaoVisivel.map(({ id, rotulo, icone: Icone }) => (
+              <a {...link(id)} aria-current={mostrado === id ? "page" : undefined} className="nav-item" key={id}>
+                <Icone aria-hidden size={18} strokeWidth={1.75} />
+                <span>{rotulo}</span>
               </a>
             ))}
           </nav>
-          <div className="sidebar-foot">
-            <div className="account">
-              <span className="account-label">{user ? roleLabels[user.role] : ""}</span>
-              {user && <code title={user.displayName}>{user.username}</code>}
-              {user?.role === "admin" && (
-                <details className="account-meta">
+          <div className="barralateral-pe">
+            <div className="conta">
+              <span className="conta-rotulo">{usuario ? rotulosPerfil[usuario.perfil] : ""}</span>
+              {usuario && <code title={usuario.nomeExibicao}>{usuario.usuario}</code>}
+              {usuario?.perfil === "administrador" && (
+                <details className="conta-meta">
                   <summary>Detalhes técnicos</summary>
-                  Rede #{CHAIN_ID}{config ? <> · registro <code title={config.registryAddress}>{formatAddress(config.registryAddress)}</code></> : null}
+                  Rede #{CHAIN_ID}{config ? <> · registro <code title={config.enderecoRegistro}>{formatarEndereco(config.enderecoRegistro)}</code></> : null}
                 </details>
               )}
             </div>
-            <div className="account-actions">
-              <Button
-                disabled={loading || !config}
-                icon={<RefreshCw aria-hidden className={loading ? "ui-spin" : undefined} size={15} />}
-                onClick={() => { setMenuOpen(false); void refresh(); }}
+            <div className="conta-acoes">
+              <Botao
+                disabled={carregando || !config}
+                icone={<RefreshCw aria-hidden className={carregando ? "ui-girar" : undefined} size={15} />}
+                onClick={() => { setMenuAberto(false); void atualizar(); }}
                 size="sm"
-                variant="ghost"
+                variante="fantasma"
               >
-                {loading ? "Atualizando…" : "Atualizar dados"}
-              </Button>
-              <Button icon={<LogOut aria-hidden size={15} />} onClick={() => { setMenuOpen(false); void logout(); }} size="sm" variant="ghost">Sair</Button>
+                {carregando ? "Atualizando…" : "Atualizar dados"}
+              </Botao>
+              <Botao icone={<LogOut aria-hidden size={15} />} onClick={() => { setMenuAberto(false); void sair(); }} size="sm" variante="fantasma">Sair</Botao>
             </div>
           </div>
         </div>
       </aside>
 
-      <main className="content">
-        <div className="notices">
-          {setup.error && (
-            <Notice title="Configuração incompleta" tone="danger">
+      <main className="conteudo">
+        <div className="avisos">
+          {preparar.error && (
+            <Aviso title="Configuração incompleta" tom="perigo">
               O portal não conseguiu se conectar ao registro. Avise o administrador do sistema.
-              <details><summary>Detalhes técnicos</summary>{setup.error}</details>
-            </Notice>
+              <details><summary>Detalhes técnicos</summary>{preparar.error}</details>
+            </Aviso>
           )}
-          {loadError && (
-            <Notice
-              action={<Button onClick={() => void refresh()} size="sm">Tentar novamente</Button>}
+          {erroCarga && (
+            <Aviso
+              acao={<Botao onClick={() => void atualizar()} size="sm">Tentar novamente</Botao>}
               title="Não foi possível carregar os dados"
-              tone="danger"
+              tom="perigo"
             >
-              {loadError}
-            </Notice>
+              {erroCarga}
+            </Aviso>
           )}
-          {unrecorded.map((hash) => (
-            <Notice
-              action={<Button onClick={() => void recordPending(hash)} size="sm">Registrar agora</Button>}
+          {naoRegistrado.map((hash) => (
+            <Aviso
+              acao={<Botao onClick={() => void registroPendente(hash)} size="sm">Registrar agora</Botao>}
               key={hash}
               title="Transação confirmada, mas ainda não registrada no portal"
-              tone="warning"
+              tom="alerta"
             >
-              A transação <code title={hash}>{formatAddress(hash)}</code> foi assinada pelo titular do registro e aceita pela rede, mas o
+              A transação <code title={hash}>{formatarEndereco(hash)}</code> foi assinada pelo titular do registro e aceita pela rede, mas o
               portal não conseguiu guardá-la na auditoria. A mudança já está valendo no registro.
-            </Notice>
+            </Aviso>
           ))}
-          {recordError && <Notice tone="danger">{recordError}</Notice>}
+          {erroRegistro && <Aviso tom="perigo">{erroRegistro}</Aviso>}
         </div>
-        <div className="ui-tx-dock">
-          <TxStatus
-            labels={transactionLabels}
-            onDismiss={() => setTransaction({ phase: "idle" })}
-            state={transaction}
+        <div className="ui-tx-doca">
+          <EstadoTransacao
+            rotulos={rotulosTransacao}
+            onDispensar={() => setTransacao({ fase: "ocioso" })}
+            estado={transacao}
           />
         </div>
 
-        {shown === null && page === null && (
-          <EmptyState action={home ? <a className="ui-link-button" {...link(home)}>Ir para o início</a> : undefined} title="Página não encontrada">
+        {mostrado === null && pagina === null && (
+          <EstadoVazio acao={inicio ? <a className="ui-link-botao" {...link(inicio)}>Ir para o início</a> : undefined} title="Página não encontrada">
             O endereço acessado não corresponde a nenhuma tela do portal.
-          </EmptyState>
+          </EstadoVazio>
         )}
-        {shown === null && page !== null && (
-          <EmptyState title="Sem acesso">Seu perfil não inclui nenhuma tela do portal. Peça a um administrador para revisar o seu acesso.</EmptyState>
+        {mostrado === null && pagina !== null && (
+          <EstadoVazio title="Sem acesso">Seu perfil não inclui nenhuma tela do portal. Peça a um administrador para revisar o seu acesso.</EstadoVazio>
         )}
-        {shown !== null && !allowed(shown) && (
-          <EmptyState action={home ? <a className="ui-link-button" {...link(home)}>Ir para o início</a> : undefined} title="Sem permissão para esta tela">
+        {mostrado !== null && !permitido(mostrado) && (
+          <EstadoVazio acao={inicio ? <a className="ui-link-botao" {...link(inicio)}>Ir para o início</a> : undefined} title="Sem permissão para esta tela">
             O seu perfil não inclui acesso a esta página. Peça a um administrador se precisar dela.
-          </EmptyState>
+          </EstadoVazio>
         )}
-        {shown === "dashboard" && allowed("dashboard") && <Dashboard bills={bills} loading={initialLoading} meters={meters} snapshot={snapshot} onNavigate={navigate} />}
-        {shown === "meters" && allowed("meters") && (
-          <Meters
-            actions={actions}
-            can={can}
-            disabled={writesDisabled}
-            loading={initialLoading}
-            meters={meters}
-            onAssociate={associateCustomer}
-            onCustomerChange={(meterId, action) => void runAdminWrite({ functionName: action === "apply" ? "applyMeterCustomerChange" : "cancelMeterCustomerChange", args: [meterId] })}
-            onSetFirmwareVersion={(meterId, version) => void runAdminWrite({ functionName: "setMeterFirmwareVersion", args: [meterId, version] })}
-            onSetActive={(meterId, active) => void runAdminWrite({ functionName: active ? "activateMeter" : "deactivateMeter", args: [meterId] })}
-            onClearTamper={(meterId, reason) => void runAdminWrite({ functionName: "clearTamper", args: [meterId, reason] })}
-            snapshot={snapshot}
+        {mostrado === "painel" && permitido("painel") && <Painel cobrancas={cobrancas} carregando={carregandoInicial} medidores={medidores} retrato={retrato} onNavegar={navegar} />}
+        {mostrado === "medidores" && permitido("medidores") && (
+          <Medidores
+            acoes={acoes}
+            pode={pode}
+            disabled={escritasDesativadas}
+            carregando={carregandoInicial}
+            medidores={medidores}
+            onAssociar={associarCliente}
+            onTrocaCliente={(idMedidor, acao) => void executarEscritaAdministrador({ functionName: acao === "aplicar" ? "aplicarTrocaCliente" : "cancelarTrocaCliente", args: [idMedidor] })}
+            onDefinirVersaoFirmware={(idMedidor, versao) => void executarEscritaAdministrador({ functionName: "setVersaoFirmware", args: [idMedidor, versao] })}
+            onDefinirAtivo={(idMedidor, ativo) => void executarEscritaAdministrador({ functionName: ativo ? "ativarMedidor" : "desativarMedidor", args: [idMedidor] })}
+            onRegularizarViolacao={(idMedidor, motivo) => void executarEscritaAdministrador({ functionName: "regularizarViolacao", args: [idMedidor, motivo] })}
+            retrato={retrato}
           />
         )}
-        {shown === "bills" && allowed("bills") && (
-          <Bills
-            actions={actions}
-            bills={bills}
-            can={can}
-            disabled={writesDisabled}
-            meters={meters}
-            onCreateBill={(meterId, start, end, due) => void runAdminWrite({ functionName: "createBill", args: [meterId, start, end, due] })}
-            onCancelBill={(billId, reason) => void runAdminWrite({ functionName: "cancelBill", args: [billId, reason] })}
-            onSetTariff={(wei) => void runAdminWrite({ functionName: "setTariff", args: [wei] })}
-            snapshot={snapshot}
-            tariffWeiPerWh={snapshot?.tariffWeiPerWh ?? 0n}
+        {mostrado === "cobrancas" && permitido("cobrancas") && (
+          <Cobrancas
+            acoes={acoes}
+            cobrancas={cobrancas}
+            pode={pode}
+            disabled={escritasDesativadas}
+            medidores={medidores}
+            onCriarCobranca={(idMedidor, comeco, fim, vence) => void executarEscritaAdministrador({ functionName: "criarCobranca", args: [idMedidor, comeco, fim, vence] })}
+            onCancelarCobranca={(idCobranca, motivo) => void executarEscritaAdministrador({ functionName: "cancelarCobranca", args: [idCobranca, motivo] })}
+            onDefinirTarifa={(wei) => void executarEscritaAdministrador({ functionName: "setTarifa", args: [wei] })}
+            retrato={retrato}
+            tarifaWeiPorWh={retrato?.tarifaWeiPorWh ?? 0n}
           />
         )}
-        {shown === "consumption" && allowed("consumption") && <Consumption meters={meters} />}
-        {shown === "devices" && allowed("devices") && <Devices meters={meters} />}
-        {shown === "operations" && allowed("operations") && <Operations />}
-        {shown === "wallets" && allowed("wallets") && (
-          <Wallets disabled={writesDisabled} onGovernance={(action) => runAdminWrite(action)} />
+        {mostrado === "consumo" && permitido("consumo") && <Consumo medidores={medidores} />}
+        {mostrado === "dispositivos" && permitido("dispositivos") && <Dispositivos medidores={medidores} />}
+        {mostrado === "operacoes" && permitido("operacoes") && <Operacoes />}
+        {mostrado === "carteiras" && permitido("carteiras") && (
+          <Carteiras disabled={escritasDesativadas} onGovernanca={(acao) => executarEscritaAdministrador(acao)} />
         )}
-        {shown === "users" && allowed("users") && <Users />}
-        {shown === "audit" && allowed("audit") && <Audit />}
+        {mostrado === "usuarios" && permitido("usuarios") && <Usuarios />}
+        {mostrado === "auditoria" && permitido("auditoria") && <Auditoria />}
       </main>
     </div>
   );

@@ -1,59 +1,59 @@
 // Exportação "para Excel" em CSV, gerada no navegador a partir das linhas já carregadas (sem RPC nem transação).
 // Formato do Excel em pt-BR: BOM UTF-8 (acentos), separador ";", decimal com vírgula, CRLF.
 
-/** Decimal exato a partir de bigint: `units / 10^scale` (ex.: Wh → kWh com scale 3, wei → ETH com scale 18). */
-export interface CsvDecimal {
+/** Decimal exato a partir de bigint: `units / 10^escala` (ex.: Wh → kWh com escala 3, wei → ETH com escala 18). */
+export interface DecimalCsv {
   decimal: bigint;
-  scale: number;
+  escala: number;
 }
 
-export type CsvValue = string | number | bigint | CsvDecimal | null | undefined;
+export type ValorCsv = string | number | bigint | DecimalCsv | null | undefined;
 
-export interface CsvColumn<Row> {
-  header: string;
-  value: (row: Row) => CsvValue;
+export interface ColunaCsv<Linha> {
+  cabecalho: string;
+  value: (linha: Linha) => ValorCsv;
 }
 
-export const csvDecimal = (decimal: bigint, scale: number): CsvDecimal => ({ decimal, scale });
+export const decimalCsv = (decimal: bigint, escala: number): DecimalCsv => ({ decimal, escala });
 
 // Texto que o Excel interpretaria como fórmula ganha um apóstrofo na frente (injeção de CSV).
-const FORMULA_START = /^[=+\-@\t\r]/;
+const INICIO_FORMULA = /^[=+\-@\t\r]/;
 
-function decimalText({ decimal, scale }: CsvDecimal): string {
-  const negative = decimal < 0n;
-  const digits = (negative ? -decimal : decimal).toString().padStart(scale + 1, "0");
-  const integer = digits.slice(0, digits.length - scale);
+function textoDecimal({ decimal, escala }: DecimalCsv): string {
+  const negativo = decimal < 0n;
+  const digitos = (negativo ? -decimal : decimal).toString().padStart(escala + 1, "0");
+  const parteInteira = digitos.slice(0, digitos.length - escala);
   // Mantém só os zeros finais necessários (ETH: 0,012798 em vez de 0,012798000000000000).
-  const fraction = scale > 0 ? digits.slice(-scale).replace(/0+$/, "") : "";
-  return `${negative ? "-" : ""}${integer}${fraction ? `,${fraction}` : ""}`;
+  const fracao = escala > 0 ? digitos.slice(-escala).replace(/0+$/, "") : "";
+  return `${negativo ? "-" : ""}${parteInteira}${fracao ? `,${fracao}` : ""}`;
 }
 
-function cell(value: CsvValue): string {
-  if (value === null || value === undefined) return "";
-  let text: string;
-  if (typeof value === "bigint") text = value.toString();
-  else if (typeof value === "number") text = String(value).replace(".", ",");
-  else if (typeof value === "object") text = decimalText(value);
-  else text = FORMULA_START.test(value) ? `'${value}` : value;
-  return /[";\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+function celula(valor: ValorCsv): string {
+  if (valor === null || valor === undefined) return "";
+  let texto: string;
+  if (typeof valor === "bigint") texto = valor.toString();
+  else if (typeof valor === "number") texto = String(valor).replace(".", ",");
+  else if (typeof valor === "object") texto = textoDecimal(valor);
+  else texto = INICIO_FORMULA.test(valor) ? `'${valor}` : valor;
+  return /[";\r\n]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
 }
 
-export function toCsv<Row>(rows: readonly Row[], columns: readonly CsvColumn<Row>[]): string {
-  const lines = [columns.map((column) => cell(column.header)), ...rows.map((row) => columns.map((column) => cell(column.value(row))))];
-  return `\uFEFF${lines.map((line) => line.join(";")).join("\r\n")}\r\n`;
+export function paraCsv<Linha>(linhas: readonly Linha[], colunas: readonly ColunaCsv<Linha>[]): string {
+  const linhasTexto = [colunas.map((coluna) => celula(coluna.cabecalho)), ...linhas.map((linha) => colunas.map((coluna) => celula(coluna.value(linha))))];
+  return `\uFEFF${linhasTexto.map((linha) => linha.join(";")).join("\r\n")}\r\n`;
 }
 
 /** Nome com a data local: `lumen-cobrancas-2026-10-22.csv`. */
-export function csvFileName(base: string, now = new Date()): string {
-  const pad = (value: number) => value.toString().padStart(2, "0");
-  return `${base}-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.csv`;
+export function nomeArquivoCsv(base: string, agora = new Date()): string {
+  const preencher = (valor: number) => valor.toString().padStart(2, "0");
+  return `${base}-${agora.getFullYear()}-${preencher(agora.getMonth() + 1)}-${preencher(agora.getDate())}.csv`;
 }
 
-export function downloadCsv(fileName: string, content: string): void {
-  const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
+export function baixarCsv(nomeArquivo: string, conteudo: string): void {
+  const url = URL.createObjectURL(new Blob([conteudo], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = fileName;
+  link.download = nomeArquivo;
   link.style.display = "none";
   document.body.append(link);
   link.click();

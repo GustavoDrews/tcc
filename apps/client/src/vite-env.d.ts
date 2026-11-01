@@ -1,9 +1,9 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  readonly VITE_ANVIL_RPC_URL?: string;
-  readonly VITE_ENERGY_REGISTRY_ADDRESS?: string;
-  readonly VITE_CLIENT_INTEGRATION?: string;
+  readonly VITE_URL_RPC_ANVIL?: string;
+  readonly VITE_ENDERECO_REGISTRO_ENERGIA?: string;
+  readonly VITE_INTEGRACAO_CLIENTE?: string;
 }
 
 interface ImportMeta {

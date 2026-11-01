@@ -136,7 +136,7 @@ jobs:
         run: |
           test -n "$VITE_ENERGY_REGISTRY_ADDRESS"
           npm ci
-          npm run test:integration -- --reporter=default --reporter=junit --outputFile.junit="$RUNNER_TEMP/junit-${{ matrix.app }}.xml"
+          npm run test:integracao -- --reporter=default --reporter=junit --outputFile.junit="$RUNNER_TEMP/junit-${{ matrix.app }}.xml"
       - name: Encerrar Anvil
         if: always()
         run: kill "$ANVIL_PID" 2>/dev/null || true

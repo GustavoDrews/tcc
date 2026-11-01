@@ -1,0 +1,229 @@
+/* Shell do consumidor: navegação superior clara, leitura espaçada. Tokens e componentes vêm de @tcc/ui.
+   Largura fluida: o conteúdo acompanha a janela com margens proporcionais (sem o antigo limite de 1120 px);
+   só textos longos e formulários têm largura própria. */
+
+:root { --pagina-margem: clamp(16px, 3.2vw, 56px); --pagina-max: 1760px; }
+
+:root[data-app="cliente"]:not([data-tema="escuro"]) { --fundo: #f6f7f4; }
+
+.moldura { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+
+.topoapp {
+  background: var(--superficie);
+  border-bottom: 1px solid var(--linha);
+  position: sticky;
+  top: 0;
+  z-index: var(--z-fixo);
+}
+.topoapp-interno {
+  align-items: center;
+  display: flex;
+  gap: 24px;
+  margin: 0 auto;
+  max-width: var(--pagina-max);
+  min-height: 64px;
+  padding: 0 var(--pagina-margem);
+}
+.marca { align-items: center; display: flex; gap: 10px; }
+.marca strong { display: block; font-family: var(--fonte-exibicao); font-size: 17px; font-weight: 650; line-height: 1.2; }
+.marca div span { color: var(--apagado); display: block; font-size: 13px; line-height: 1.2; }
+.marca .ui-logo { flex: none; }
+.navtopo { align-self: stretch; display: flex; gap: 2px; }
+.navtopo-item {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--apagado);
+  cursor: pointer;
+  display: flex;
+  font-weight: 600;
+  gap: 8px;
+  margin-bottom: -1px;
+  padding: 0 14px;
+  text-decoration: none;
+  transition: color var(--dur-pressionar) ease, border-color var(--dur-rapido) var(--suave-sai);
+}
+@media (hover: hover) and (pointer: fine) { .navtopo-item:hover { color: var(--tinta); } }
+/* Item atual: traço sob o rótulo + peso maior + cor de texto (não só cor). */
+.navtopo-item[aria-current="page"] { border-bottom-color: var(--realce); color: var(--tinta); font-weight: 750; }
+.navtopo-item[aria-current="page"] svg { color: var(--realce); }
+.carteira-area { align-items: center; display: flex; gap: 6px; margin-left: auto; }
+.carteira-chip {
+  align-items: center;
+  background: var(--superficie-apagado);
+  border: 1px solid var(--controle-borda);
+  border-radius: 999px;
+  cursor: pointer;
+  display: flex;
+  gap: 8px;
+  padding: 6px 12px;
+  transition: border-color var(--dur-pressionar) ease, background-color var(--dur-pressionar) ease;
+}
+.ui-tabela code, .carteira-chip code { white-space: nowrap; }
+@media (hover: hover) and (pointer: fine) { .carteira-chip:hover { background: var(--cinza-100); } }
+.rede-ponto { border-radius: 50%; display: inline-block; flex: none; height: 8px; width: 8px; }
+.rede-ok { background: var(--sucesso-texto); }
+.rede-ruim { background: var(--alerta-texto); }
+
+.conteudo { flex: 1; margin: 0 auto; max-width: var(--pagina-max); padding: 32px var(--pagina-margem) 56px; width: 100%; }
+.avisos { display: grid; gap: 10px; margin-bottom: 18px; }
+.avisos:empty { display: none; }
+.boasvindas { background: var(--superficie); border: 1px solid var(--linha); border-radius: var(--raio-lg); min-height: min(72vh, 640px); min-height: min(72dvh, 640px); overflow: hidden; }
+.carregando-linha { padding: 24px 0; }
+.rodapeapp { border-top: 1px solid var(--linha); color: var(--apagado); font-size: 12px; padding: 14px 24px; text-align: center; }
+.rodapeapp code { font-size: 12px; }
+.notarodape { color: var(--apagado); font-size: 12.5px; margin-top: 4px; max-width: 80ch; }
+
+/* Início: um painel dividido (consumo | próxima cobrança | medidor), sem caixas aninhadas.
+   A cobrança é o bloco mais largo: é a única que pede uma ação. */
+.inicio-resumo {
+  background: var(--superficie); border: 1px solid var(--linha); border-radius: var(--raio-lg);
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr);
+}
+.resumo-bloco { align-content: start; display: grid; gap: 6px; padding: 24px 28px; }
+.resumo-bloco + .resumo-bloco { border-left: 1px solid var(--linha); }
+.resumo-bloco h2 { align-items: center; color: var(--tinta-leve); display: flex; font-family: var(--fonte-exibicao); font-size: 16px; font-weight: 650; gap: 8px; margin-bottom: 6px; }
+.resumo-bloco h2 svg { color: var(--realce); }
+.resumo-fatos { display: grid; gap: 12px; margin: 4px 0 0; }
+.resumo-fatos dt { color: var(--apagado); font-size: 13px; }
+.resumo-fatos dd { font-weight: 650; margin: 0; }
+.resumo-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.aberto-total { border-top: 1px solid var(--linha); margin-top: 12px; padding-top: 12px; }
+.inicio-resumo + .ui-secao { margin-top: 16px; }
+.inicio-paga { font-size: 14px; margin-top: 16px; }
+.destaque-valor { font-family: var(--fonte-exibicao); font-size: 36px; font-variant-numeric: tabular-nums; font-weight: 600; letter-spacing: -0.01em; line-height: 1.1; }
+.proximo-cobranca-cabeca { align-items: center; display: flex; flex-wrap: wrap; gap: 8px 10px; justify-content: space-between; }
+.fileira-acoes { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+/* Consumo: o número do mês domina; os demais fatos ficam ao lado, menores. */
+.mes-resumo { align-items: start; display: grid; gap: 24px; grid-template-columns: minmax(220px, 1fr) 3fr; margin-bottom: 22px; }
+/* Histórico: gráfico e tabela lado a lado quando há largura; empilhados abaixo disso. */
+.historico-disposicao { align-items: start; display: grid; gap: 32px; grid-template-columns: minmax(0, 1fr) auto; }
+
+.historico-disposicao .tecnico-detalhes { margin-top: 16px; }
+.tecnico-detalhes summary { color: var(--realce); cursor: pointer; font-size: 14px; font-weight: 650; margin-bottom: 10px; }
+.mes-fatos { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.mes-fatos .ui-metrica-valor { font-size: 18px; }
+.medidor-seletor { align-items: center; display: flex; gap: 8px; }
+.medidor-seletor span { color: var(--apagado); font-size: 13px; font-weight: 600; }
+.medidor-seletor select { background: var(--superficie); border: 1px solid var(--controle-borda); border-radius: var(--raio); min-height: 36px; padding: 0 10px; }
+.grafico-vazio { padding: 16px 0; }
+.subtitulo { font-family: var(--fonte-exibicao); font-size: 15px; font-weight: 650; margin: 24px 0 8px; }
+
+/* Segunda via */
+.extrato { color: var(--tinta); display: grid; gap: 22px; }
+.extrato-cabeca { align-items: flex-start; border-bottom: 2px solid var(--floresta-900); display: flex; gap: 16px; justify-content: space-between; padding-bottom: 14px; }
+.extrato-marca { align-items: center; color: var(--floresta-900); display: flex; font-size: 15px; font-weight: 700; gap: 8px; letter-spacing: -0.01em; }
+.extrato-sobretitulo { color: var(--realce); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.extrato-cabeca h3 { font-size: 20px; font-weight: 700; }
+.extrato-estado { align-items: flex-end; display: grid; gap: 4px; justify-items: end; }
+.extrato-estado small { color: var(--apagado); }
+.extrato-total { border: 1px solid var(--linha); border-radius: var(--raio); display: grid; grid-template-columns: repeat(3, 1fr); }
+.extrato-total > div { border-right: 1px solid var(--linha); display: grid; gap: 2px; padding: 14px 16px; }
+.extrato-total > div:last-child { border-right: 0; }
+.extrato-total span { color: var(--apagado); font-size: 12px; font-weight: 600; }
+.extrato-total strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.extrato-total small { color: var(--apagado); font-size: 12px; }
+.extrato h4 { font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+/* A tabela rola dentro do próprio quadro em telas estreitas, sem alargar a segunda via. */
+.extrato-rolagem { overflow-x: auto; }
+.extrato-tabela { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; width: 100%; }
+.extrato-tabela th { border-bottom: 1px solid var(--linha); color: var(--apagado); font-size: 12px; font-weight: 600; padding: 6px 8px; text-align: left; }
+.extrato-tabela td { border-bottom: 1px solid var(--cinza-100); padding: 8px; }
+.extrato-tabela td small { color: var(--apagado); display: block; font-size: 12px; }
+.extrato-nota { color: var(--apagado); font-size: 12.5px; margin-top: 8px; }
+.extrato-brl { border: 1px dashed var(--controle-borda); border-radius: var(--raio); padding: 12px 16px; }
+.extrato-brl .extrato-nota { margin: 0 0 6px; }
+.extrato-na { color: var(--apagado); }
+.extrato-grade { display: grid; gap: 10px 24px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+.extrato-grade dt { color: var(--apagado); font-size: 12px; }
+.extrato-grade dd { margin: 0; overflow-wrap: anywhere; }
+.extrato-qr { align-items: center; border: 1px solid var(--linha); border-radius: var(--raio); display: grid; gap: 16px; grid-template-columns: 148px 1fr; padding: 14px 16px; }
+.extrato-qr img, .extrato-qr-marcador { aspect-ratio: 1; width: 148px; }
+.extrato-qr code { display: block; font-size: 12px; margin-top: 8px; overflow-wrap: anywhere; }
+.extrato-pe { border-top: 1px solid var(--linha); color: var(--apagado); font-size: 12px; padding-top: 12px; }
+
+@media (max-width: 1500px) {
+  .historico-disposicao { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 1180px) {
+  .inicio-resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .inicio-resumo .resumo-bloco-principal { grid-column: 2; grid-row: 1 / span 2; }
+  .inicio-resumo .resumo-bloco:last-child { border-left: 0; border-top: 1px solid var(--linha); }
+  .historico-disposicao { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 721px) and (max-width: 1180px) {
+  /* Tablet/notebook pequeno: cinco destinos com a carteira só cabem com o ícone acima do rótulo. */
+  .topoapp-interno { gap: 16px; }
+  .navtopo-item { flex-direction: column; font-size: 12.5px; gap: 2px; justify-content: center; padding: 0 10px; position: relative; }
+  .navtopo-item .nav-contagem { position: absolute; right: 0; top: 6px; }
+}
+@media (max-width: 720px) {
+  /* Celular: navegação fixa no rodapé, cinco destinos sempre rotulados (sem rolagem horizontal). */
+  .topoapp-interno { gap: 8px; padding: 8px 16px; }
+  .navtopo {
+    background: var(--superficie); border-top: 1px solid var(--linha); bottom: 0; display: flex;
+    justify-content: space-between; left: 0; padding: 0 4px env(safe-area-inset-bottom); position: fixed; right: 0; z-index: var(--z-nav);
+  }
+  .navtopo-item {
+    border-bottom: 0; border-top: 2px solid transparent; flex-direction: column; font-size: 12px; gap: 2px;
+    flex: 1 1 0; justify-content: center; margin: 0; min-height: 56px; min-width: 0; padding: 6px 2px; position: relative;
+  }
+  .navtopo-item[aria-current="page"] { border-top-color: var(--realce); }
+  .navtopo-item .nav-contagem { position: absolute; right: 4px; top: 4px; }
+  .conteudo { padding: 20px 16px calc(96px + env(safe-area-inset-bottom)); }
+  .carteira-chip { min-height: 40px; }
+  .medidor-seletor select { font-size: 16px; min-height: 40px; }
+  .rodapeapp { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .ui-tx-doca { bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .inicio-resumo, .mes-resumo, .historico-disposicao { grid-template-columns: minmax(0, 1fr); }
+  .inicio-resumo .resumo-bloco-principal { grid-column: auto; grid-row: auto; }
+  .resumo-bloco + .resumo-bloco { border-left: 0; border-top: 1px solid var(--linha); }
+  .resumo-bloco { padding: 18px 16px; }
+  .boasvindas .ui-lancamento-marca { gap: 14px; padding: 24px 20px; }
+  .boasvindas .ui-lancamento-nota { display: none; }
+  .boasvindas .ui-lancamento-principal { padding: 24px 20px 28px; }
+}
+@media (max-width: 419px) {
+  /* Menos de ~420 px: marca, tema, atualizar e carteira não cabem juntos; o nome ao lado do logo fica para leitores de tela. */
+  .marca div { clip-path: inset(50%); height: 1px; overflow: hidden; position: absolute; white-space: nowrap; width: 1px; }
+  .carteira-chip { gap: 6px; padding: 6px 10px; }
+}
+/* Leituras recentes: abaixo de 360 px a data quebra em duas linhas para a tabela caber sem rolagem lateral. */
+@media (max-width: 359px) { .ui-tabela td.ui-semquebra { white-space: normal; } }
+@media (max-width: 560px) {
+  .extrato-total, .extrato-grade, .extrato-qr { grid-template-columns: 1fr; }
+  .extrato-total > div { border-bottom: 1px solid var(--linha); border-right: 0; }
+  .destaque-valor, .ui-metrica-destaque .ui-metrica-valor { font-size: 28px; }
+}
+
+/* Segunda via e recibo cabem numa folha A4: layout compacto e sem quebra de página. */
+@page { margin: 10mm; size: A4; }
+@media print {
+  body:has(.extrato-dialogo) { background: #fff; }
+  .extrato-dialogo { border-radius: 0; }
+  .extrato-dialogo .ui-dialogo-cabecalho { display: none; }
+  .extrato-dialogo .ui-dialogo-corpo { padding: 0; }
+  .extrato { break-inside: avoid; font-size: 11px; gap: 10px; }
+  .extrato code { font-size: 9.5px; }
+  .extrato h4 { font-size: 12px; margin-bottom: 4px; }
+  .extrato-cabeca { padding-bottom: 8px; }
+  .extrato-cabeca h3 { font-size: 17px; }
+  .extrato-total > div { padding: 8px 12px; }
+  .extrato-total strong { font-size: 15px; }
+  .extrato-brl, .extrato-qr { padding: 8px 12px; }
+  .extrato-qr { grid-template-columns: 112px 1fr; }
+  .extrato-qr img, .extrato-qr-marcador { width: 112px; }
+  .extrato-tabela td { padding: 4px 8px; }
+  .extrato-nota { font-size: 11px; margin-top: 4px; }
+  .extrato-grade { gap: 6px 24px; }
+  .extrato-pe { padding-top: 8px; }
+}
+
+/* Transferência do medidor para outra carteira */
+.nav-contagem { background: var(--realce); border-radius: 999px; color: var(--sobre-realce); font-size: 12px; font-weight: 700; line-height: 1; margin-left: 4px; padding: 3px 6px; }
+.atualizacao-cartao { border: 1px solid var(--linha); border-radius: var(--raio-lg); display: grid; gap: 10px; margin-top: 16px; padding: 14px 16px; }
+.atualizacao-cartao-seguranca { border-color: var(--alerta-texto); }
+.atualizacao-cartao-cabeca { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
+.atualizacao-cartao .fileira-acoes { justify-content: flex-start; }
+.confirmar-emlinha { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }

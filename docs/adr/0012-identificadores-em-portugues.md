@@ -28,6 +28,8 @@ Até a `v0.27.0`, docs, textos da interface e a maior parte dos comentários já
 | Subdomínios públicos (`client.`, `distributor.`, `rpc.`) | DNS fora do repositório |
 | Comandos seriais de uma letra (`e:`, `c:`, `o`, `t`, `r`) | Não são palavras |
 | Texto gerado por biblioteca (`details[].msg` do Pydantic, mensagens do viem, `fetch failed`) | Não é nosso |
+| Props com nome de atributo HTML ou do React (`children`, `className`, `disabled`, `title`, `open`, `required`, `value`, `size`, `align`, `placeholder`), `status` (HTTP e situação da sessão), `data-testid`, `aria-*`, tamanhos `sm`/`md`/`lg` | Seguem a plataforma; quem lê JSX espera esses nomes |
+| Campos de estruturas externas: log e receipt do viem (`blockNumber`, `transactionHash`, `logIndex`, `topics`, `data`, `args`, `functionName`, `status: "success" \| "reverted"`), JSON-RPC (`method`, `params`, `result`, `error`, `code`, `message`), EIP-1193 (`request`, `on`, `code` 4001), CoinGecko (`last_updated_at`), partes do `Intl.DateTimeFormat` (`year`, `month`, `day`) | O formato é de fora |
 | ADRs 0001–0011, `docs/tcc/arquitetura_foundry.md`, `docs/auditoria_integral_*.md`, logs em `firmware/esp32/calibracao/` | Registro histórico ou evidência; consulte as tabelas abaixo |
 
 ### Contrato (`RegistroEnergia`)
@@ -276,6 +278,22 @@ As colunas seguem os campos JSON acima (`tx_hash` → `hash_transacao`, `chain_e
 | `apps/client` | `pages/{Bills,Consumption,Home,MyMeters,Records}` → `{Cobrancas,Consumo,Inicio,MeusMedidores,Registros}`; `components/BillStatement` → `ExtratoCobranca`; `bills/statement` → `extrato`; `consumption/monthly` → `mensal`; `records/records` → `registros`; `transfer/transfer` → `transferencia`; `blockchain/{clients,customer,errors,registry,wallet}` → `{conexoes,cliente,erros,registro,carteira}`; `test/quoteServer` → `servidorCotacao` |
 | `apps/distributor` | `pages/{Audit,Bills,ChangePassword,Consumption,Dashboard,Devices,Meters,Operations,Users,Wallets}` → `{Auditoria,Cobrancas,TrocarSenha,Consumo,Painel,Dispositivos,Medidores,Operacoes,Usuarios,Carteiras}` (`Login` fica); `components/{BatchBilling,MeterWizard,ReadingRangeSelector}` → `{CobrancaEmLote,AssistenteMedidor,SeletorIntervaloLeituras}`; `auth/{SessionGate,format,permissions,session,useApiData}` → `{GuardaSessao,formato,permissoes,sessao,useDadosApi}`; `billing/batch` → `lote`; `meters/{filters,meterStatus,registration}` → `{filtros,estadoMedidor,cadastro}`; `operations/governance` → `governanca`; `test/{fakeApi,fixtures,renderAs,rolePermissions.json}` → `{apiFalsa,dadosTeste,renderizarComo,permissoesPerfis.json}` (`relay.ts`, `api.ts`, `firmware.ts` ficam) |
 
+### Frontend (`apps/*`, `packages/ui`)
+
+| Antes | Depois |
+|---|---|
+| Rotas chamadas pelo Distributor (`/v1/users`, `/v1/meters/{id}/tamper/clear`…) | As da API acima (`/v1/usuarios`, `/v1/medidores/{id}/violacao/regularizar`…) |
+| Tons `neutral`, `brand`, `success`, `warning`, `danger`, `info` | `neutro`, `marca`, `sucesso`, `alerta`, `perigo`, `info` |
+| Botão `primary`, `secondary`, `ghost`, `danger` | `primario`, `secundario`, `fantasma`, `perigo` |
+| Fases de transação `idle`, `preparing`, `awaiting-wallet`, `submitted`, `confirming`, `confirmed`, `reverted`, `error` | `ocioso`, `preparando`, `aguardando-carteira`, `enviada`, `confirmando`, `confirmada`, `recusada`, `erro` |
+| Cobrança `pending`, `overdue`, `paid`, `cancelled` | `pendente`, `vencida`, `paga`, `cancelada` |
+| Inelegibilidade `no-customer`, `no-tariff`, `insufficient-readings`, `no-reading-in-month`, `zero-consumption`, `counter-decreased` | `sem-cliente`, `sem-tarifa`, `leituras-insuficientes`, `sem-leitura-no-mes`, `consumo-zero`, `contador-diminuiu` |
+| Tema `light`/`dark`, chave `lumen-theme`, atributo `data-theme` | `claro`/`escuro`, `lumen-tema`, `data-tema` |
+| Atributos `data-side`, `data-variant`, `data-label`, `data-instant`, `data-phase`, `data-state`; `data-app="client"` | `data-lado`, `data-variante`, `data-rotulo`, `data-instantaneo`, `data-fase`, `data-estado`; `data-app="cliente"` |
+| Classes e custom properties (`ui-tone-warning`, `ui-button-primary`, `--bg`, `--ease-out`) | Prefixo `ui-` fica, o resto é traduzido palavra a palavra (`ui-tom-alerta`, `ui-botao-primario`, `--fundo`, `--suave-sai`) |
+| Script `test:integration` (`--mode integration`) | `test:integracao` (`--mode integracao`) |
+| URI de pagamento EIP-681 `…/payBill?uint256=` | `…/pagarCobranca?uint256=` |
+
 ## Consequências
 
 - A ABI muda por inteiro: Oracle, API, dApps e o protocolo do firmware mudam no mesmo PR. Na VPS, o contrato novo é implantado na mesma chain; o antigo continua lá, legível com a ABI da `v0.27.0` (`git show v0.27.0:packages/abi/EnergyRegistry.json`).
@@ -283,3 +301,4 @@ As colunas seguem os campos JSON acima (`tx_hash` → `hash_transacao`, `chain_e
 - O banco é recriado: usuários, sessões, operações e a auditoria da `v0.27.0` não são migrados.
 - Os docs antigos (ADRs 0001–0011, auditoria, proposta original) e os logs de calibração continuam com os nomes antigos; estas tabelas servem de correspondência.
 - O `scripts/calibrar.py` aceita os rótulos antigos e os novos, para que os logs históricos de calibração continuem reproduzíveis.
+- A chave do tema no `localStorage` muda (`lumen-tema`): quem tinha escolhido o tema escuro volta ao claro uma vez.

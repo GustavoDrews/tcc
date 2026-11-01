@@ -1,33 +1,33 @@
 import { describe, expect, it } from "vitest";
 import type { Hash } from "viem";
-import { createRegistryPublicClient, energyRegistryAbi } from "./clients";
-import { resolveBlockchainConfig } from "./config";
-import { consumptionSegments, canOfferPayment } from "./customer";
-import { assertRegistryDeployed, findBillPaymentTx, loadCustomerContext, submitBillPayment } from "./registry";
-import type { InjectedProvider } from "../types/window";
+import { criarClientePublicoRegistro, abiRegistroEnergia } from "./conexoes";
+import { resolverConfigBlockchain } from "./config";
+import { segmentosConsumo, podeOferecerPagamento } from "./cliente";
+import { garantirRegistroImplantado, encontrarTxPagamentoCobranca, carregarContextoCliente, enviarPagamentoCobranca } from "./registro";
+import type { ProvedorInjetado } from "../types/window";
 
 // Contas públicas padrão do Anvil (índices 1–4), usadas somente neste teste local.
-const CLIENT_A = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
-const CLIENT_B = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC";
-const CLIENT_C = "0x90F79bf6EB2c4f870365E785982E1f101E93b906";
-const NO_METER = "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65";
+const CLIENTE_A = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
+const CLIENTE_B = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC";
+const CLIENTE_C = "0x90F79bf6EB2c4f870365E785982E1f101E93b906";
+const SEM_MEDIDOR = "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65";
 
-interface JsonRpcResponse {
+interface RespostaJsonRpc {
   result?: unknown;
   error?: { message: string };
 }
 
-function createAnvilProvider(): InjectedProvider {
+function criarProvedorAnvil(): ProvedorInjetado {
   return {
     request: async <TResult>({ method, params }: { method: string; params?: unknown }): Promise<TResult> => {
-      const response = await fetch(import.meta.env.VITE_ANVIL_RPC_URL ?? "http://127.0.0.1:8545", {
+      const resposta = await fetch(import.meta.env.VITE_URL_RPC_ANVIL ?? "http://127.0.0.1:8545", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })
       });
-      const body = await response.json() as JsonRpcResponse;
-      if (body.error) throw new Error(body.error.message);
-      return body.result as TResult;
+      const corpo = await resposta.json() as RespostaJsonRpc;
+      if (corpo.error) throw new Error(corpo.error.message);
+      return corpo.result as TResult;
     },
     on: () => undefined,
     removeListener: () => undefined
@@ -35,138 +35,137 @@ function createAnvilProvider(): InjectedProvider {
 }
 
 
-function setup() {
-  const config = resolveBlockchainConfig(
-    import.meta.env.VITE_ANVIL_RPC_URL,
-    import.meta.env.VITE_ENERGY_REGISTRY_ADDRESS
+function preparar() {
+  const config = resolverConfigBlockchain(
+    import.meta.env.VITE_URL_RPC_ANVIL,
+    import.meta.env.VITE_ENDERECO_REGISTRO_ENERGIA
   );
-  return { config, publicClient: createRegistryPublicClient(config) };
+  return { config, publicClient: criarClientePublicoRegistro(config) };
 }
 
 // Tarifas do Seed (wei/Wh): ~R$ 0,98/kWh e ~R$ 1,04/kWh na cotação de referência.
 const T1 = 81_000_000_000n;
 const T2 = 86_000_000_000n;
-const BILL_14 = 184_000n * T2;
+const COBRANCA_14 = 184_000n * T2;
 
 describe("integração do Client com o Anvil (cenário do Seed)", () => {
   it("resolve medidores, faturas e consumo por carteira a partir do contrato", async () => {
-    const { config, publicClient } = setup();
-    const a = await loadCustomerContext(publicClient, config, CLIENT_A);
-    const b = await loadCustomerContext(publicClient, config, CLIENT_B);
-    const c = await loadCustomerContext(publicClient, config, CLIENT_C);
+    const { config, publicClient } = preparar();
+    const a = await carregarContextoCliente(publicClient, config, CLIENTE_A);
+    const b = await carregarContextoCliente(publicClient, config, CLIENTE_B);
+    const c = await carregarContextoCliente(publicClient, config, CLIENTE_C);
 
-    expect(a.meters.map((m) => m.meter.id)).toEqual([1n]);
-    expect(b.meters.map((m) => m.meter.id)).toEqual([2n]);
-    expect(c.meters.map((m) => m.meter.id)).toEqual([3n]);
+    expect(a.medidores.map((m) => m.medidor.id)).toEqual([1n]);
+    expect(b.medidores.map((m) => m.medidor.id)).toEqual([2n]);
+    expect(c.medidores.map((m) => m.medidor.id)).toEqual([3n]);
 
     // Seed: 4 faturas históricas pagas por medidor (ids 1..12) + pendentes 13, 14 (A) e 15 (B).
-    expect(a.bills.map((bill) => bill.id)).toEqual([1n, 2n, 3n, 4n, 13n, 14n]);
-    expect(a.bills.map((bill) => bill.consumptionWh)).toEqual([165_000n, 175_000n, 162_000n, 178_000n, 158_000n, 184_000n]);
-    expect(a.bills.map((bill) => bill.amountWei)).toEqual([...[165_000n, 175_000n, 162_000n, 178_000n, 158_000n].map((wh) => wh * T1), BILL_14]);
-    expect(a.bills.map((bill) => bill.paid)).toEqual([true, true, true, true, false, false]);
-    expect(a.bills.every((bill) => bill.customer.toLowerCase() === CLIENT_A.toLowerCase())).toBe(true);
-    expect(b.bills.map((bill) => bill.id)).toEqual([5n, 6n, 7n, 8n, 15n]);
-    expect(c.bills.map((bill) => bill.id)).toEqual([9n, 10n, 11n, 12n]);
-    expect(c.bills.every((bill) => bill.paid)).toBe(true);
+    expect(a.cobrancas.map((cobranca) => cobranca.id)).toEqual([1n, 2n, 3n, 4n, 13n, 14n]);
+    expect(a.cobrancas.map((cobranca) => cobranca.consumoWh)).toEqual([165_000n, 175_000n, 162_000n, 178_000n, 158_000n, 184_000n]);
+    expect(a.cobrancas.map((cobranca) => cobranca.valorWei)).toEqual([...[165_000n, 175_000n, 162_000n, 178_000n, 158_000n].map((wh) => wh * T1), COBRANCA_14]);
+    expect(a.cobrancas.map((cobranca) => cobranca.paga)).toEqual([true, true, true, true, false, false]);
+    expect(a.cobrancas.every((cobranca) => cobranca.cliente.toLowerCase() === CLIENTE_A.toLowerCase())).toBe(true);
+    expect(b.cobrancas.map((cobranca) => cobranca.id)).toEqual([5n, 6n, 7n, 8n, 15n]);
+    expect(c.cobrancas.map((cobranca) => cobranca.id)).toEqual([9n, 10n, 11n, 12n]);
+    expect(c.cobrancas.every((cobranca) => cobranca.paga)).toBe(true);
 
-    expect(consumptionSegments(a.meters[0].readings).map((s) => s.consumptionWh)).toEqual([165_000n, 175_000n, 162_000n, 178_000n, 158_000n, 184_000n]);
-    expect(consumptionSegments(c.meters[0].readings).map((s) => s.consumptionWh)).toEqual([132_000n, 139_000n, 127_000n, 137_000n, 141_000n]);
+    expect(segmentosConsumo(a.medidores[0].leituras).map((s) => s.consumoWh)).toEqual([165_000n, 175_000n, 162_000n, 178_000n, 158_000n, 184_000n]);
+    expect(segmentosConsumo(c.medidores[0].leituras).map((s) => s.consumoWh)).toEqual([132_000n, 139_000n, 127_000n, 137_000n, 141_000n]);
 
-    const stranger = await loadCustomerContext(publicClient, config, NO_METER);
-    expect(stranger.meters).toEqual([]);
-    expect(stranger.bills).toEqual([]);
+    const estranho = await carregarContextoCliente(publicClient, config, SEM_MEDIDOR);
+    expect(estranho.medidores).toEqual([]);
+    expect(estranho.cobrancas).toEqual([]);
   });
 
   it("paga a fatura #13 com o ETH exato e a mostra como paga", async () => {
-    const { config, publicClient } = setup();
-    const before = await loadCustomerContext(publicClient, config, CLIENT_A);
-    const bill = before.bills.find((entry) => entry.id === 13n);
-    if (!bill || bill.paid) return; // já pago em uma execução anterior neste Anvil
+    const { config, publicClient } = preparar();
+    const antes = await carregarContextoCliente(publicClient, config, CLIENTE_A);
+    const cobranca = antes.cobrancas.find((entrada) => entrada.id === 13n);
+    if (!cobranca || cobranca.paga) return; // já pago em uma execução anterior neste Anvil
 
-    expect(canOfferPayment(bill, { address: CLIENT_A, chainId: 31337 }, 31337)).toBe(true);
+    expect(podeOferecerPagamento(cobranca, { endereco: CLIENTE_A, chainId: 31337 }, 31337)).toBe(true);
     const owner = await publicClient.readContract({
-      address: config.registryAddress,
-      abi: (await import("./clients")).energyRegistryAbi,
+      address: config.enderecoRegistro,
+      abi: (await import("./conexoes")).abiRegistroEnergia,
       functionName: "owner"
     }) as `0x${string}`;
-    const ownerBefore = await publicClient.getBalance({ address: owner });
+    const ownerAntes = await publicClient.getBalance({ address: owner });
 
-    let submitted: Hash | undefined;
-    const result = await submitBillPayment(
-      publicClient, config, CLIENT_A, createAnvilProvider(), 13n,
-      (hash) => { submitted = hash; }, () => undefined
+    let enviada: Hash | undefined;
+    const resultado = await enviarPagamentoCobranca(
+      publicClient, config, CLIENTE_A, criarProvedorAnvil(), 13n,
+      (hash) => { enviada = hash; }, () => undefined
     );
-    expect(result.hash).toBe(submitted);
-    expect(result.billPaidEventFound).toBe(true);
-    expect(await findBillPaymentTx(publicClient, config, 13n)).toBe(result.hash);
-    expect(await publicClient.getBalance({ address: owner })).toBe(ownerBefore + bill.amountWei);
+    expect(resultado.hash).toBe(enviada);
+    expect(resultado.eventoCobrancaPagaEncontrado).toBe(true);
+    expect(await encontrarTxPagamentoCobranca(publicClient, config, 13n)).toBe(resultado.hash);
+    expect(await publicClient.getBalance({ address: owner })).toBe(ownerAntes + cobranca.valorWei);
 
-    const after = await loadCustomerContext(publicClient, config, CLIENT_A);
-    expect(after.bills.find((entry) => entry.id === 13n)?.paid).toBe(true);
-    expect(canOfferPayment(after.bills.find((entry) => entry.id === 13n)!, { address: CLIENT_A, chainId: 31337 }, 31337)).toBe(false);
+    const depois = await carregarContextoCliente(publicClient, config, CLIENTE_A);
+    expect(depois.cobrancas.find((entrada) => entrada.id === 13n)?.paga).toBe(true);
+    expect(podeOferecerPagamento(depois.cobrancas.find((entrada) => entrada.id === 13n)!, { endereco: CLIENTE_A, chainId: 31337 }, 31337)).toBe(false);
     await expect(
-      submitBillPayment(publicClient, config, CLIENT_A, createAnvilProvider(), 13n, () => undefined, () => undefined)
+      enviarPagamentoCobranca(publicClient, config, CLIENTE_A, criarProvedorAnvil(), 13n, () => undefined, () => undefined)
     ).rejects.toThrow("já está paga");
     await expect(
-      submitBillPayment(publicClient, config, CLIENT_B, createAnvilProvider(), 14n, () => undefined, () => undefined)
+      enviarPagamentoCobranca(publicClient, config, CLIENTE_B, criarProvedorAnvil(), 14n, () => undefined, () => undefined)
     ).rejects.toThrow("não pertence");
   });
-  // Chama payBill direto no contrato (sem pré-checks do cliente) para provar que o contrato é a autoridade.
-  async function simulatePay(billId: bigint, account: string, value: bigint) {
-    const { config, publicClient } = setup();
+  // Chama pagarCobranca direto no contrato (sem pré-checks do cliente) para provar que o contrato é a autoridade.
+  async function simularPagamento(idCobranca: bigint, conta: string, valor: bigint) {
+    const { config, publicClient } = preparar();
     return publicClient.simulateContract({
-      address: config.registryAddress,
-      abi: energyRegistryAbi,
-      functionName: "payBill",
-      args: [billId],
-      value,
-      account: account as `0x${string}`
+      address: config.enderecoRegistro,
+      abi: abiRegistroEnergia,
+      functionName: "pagarCobranca",
+      args: [idCobranca],
+      value: valor,
+      account: conta as `0x${string}`
     });
   }
 
   it("o contrato rejeita pagador errado, valor errado e pagamento duplo", async () => {
-    await expect(simulatePay(14n, CLIENT_B, BILL_14)).rejects.toThrow(/NotBillCustomer/);
-    await expect(simulatePay(14n, CLIENT_A, BILL_14 - 1n)).rejects.toThrow(/IncorrectPaymentAmount/);
-    await expect(simulatePay(14n, CLIENT_A, BILL_14 + 1n)).rejects.toThrow(/IncorrectPaymentAmount/);
-    await expect(simulatePay(1n, CLIENT_A, 165_000n * T1)).rejects.toThrow(/BillAlreadyPaid/);
-    const { config, publicClient } = setup();
-    const a = await loadCustomerContext(publicClient, config, CLIENT_A);
-    expect(a.bills.find((bill) => bill.id === 14n)?.paid).toBe(false);
+    await expect(simularPagamento(14n, CLIENTE_B, COBRANCA_14)).rejects.toThrow(/NaoClienteDaCobranca/);
+    await expect(simularPagamento(14n, CLIENTE_A, COBRANCA_14 - 1n)).rejects.toThrow(/ValorPagamentoIncorreto/);
+    await expect(simularPagamento(14n, CLIENTE_A, COBRANCA_14 + 1n)).rejects.toThrow(/ValorPagamentoIncorreto/);
+    await expect(simularPagamento(1n, CLIENTE_A, 165_000n * T1)).rejects.toThrow(/CobrancaJaPaga/);
+    const { config, publicClient } = preparar();
+    const a = await carregarContextoCliente(publicClient, config, CLIENTE_A);
+    expect(a.cobrancas.find((cobranca) => cobranca.id === 14n)?.paga).toBe(false);
   });
 
   it("expõe leituras completas, tarifas históricas e valores bigint exatos", async () => {
-    const { config, publicClient } = setup();
-    const a = await loadCustomerContext(publicClient, config, CLIENT_A);
-    const b = await loadCustomerContext(publicClient, config, CLIENT_B);
-    const c = await loadCustomerContext(publicClient, config, CLIENT_C);
-    expect(a.meters[0].readings.map((r) => r.energyWh)).toEqual([1_200_000n, 1_365_000n, 1_540_000n, 1_702_000n, 1_880_000n, 2_038_000n, 2_222_000n]);
-    expect(b.meters[0].readings.map((r) => r.energyWh)).toEqual([4_620_000n, 4_835_000n, 5_048_000n, 5_259_000n, 5_470_000n, 5_688_000n]);
-    expect(c.meters[0].readings.map((r) => r.energyWh)).toEqual([1_680_000n, 1_812_000n, 1_951_000n, 2_078_000n, 2_215_000n, 2_356_000n]);
-    console.log("reading sample", JSON.stringify(a.meters[0].readings[0], (_k, v) => typeof v === "bigint" ? v.toString() : v));
-    expect(a.bills.map((bill) => bill.tariffWeiPerWh)).toEqual([T1, T1, T1, T1, T1, T2]);
-    expect(b.bills.filter((bill) => !bill.paid).map((bill) => [bill.id, bill.consumptionWh, bill.tariffWeiPerWh, bill.amountWei]))
+    const { config, publicClient } = preparar();
+    const a = await carregarContextoCliente(publicClient, config, CLIENTE_A);
+    const b = await carregarContextoCliente(publicClient, config, CLIENTE_B);
+    const c = await carregarContextoCliente(publicClient, config, CLIENTE_C);
+    expect(a.medidores[0].leituras.map((r) => r.energiaWh)).toEqual([1_200_000n, 1_365_000n, 1_540_000n, 1_702_000n, 1_880_000n, 2_038_000n, 2_222_000n]);
+    expect(b.medidores[0].leituras.map((r) => r.energiaWh)).toEqual([4_620_000n, 4_835_000n, 5_048_000n, 5_259_000n, 5_470_000n, 5_688_000n]);
+    expect(c.medidores[0].leituras.map((r) => r.energiaWh)).toEqual([1_680_000n, 1_812_000n, 1_951_000n, 2_078_000n, 2_215_000n, 2_356_000n]);
+    expect(a.cobrancas.map((cobranca) => cobranca.tarifaWeiPorWh)).toEqual([T1, T1, T1, T1, T1, T2]);
+    expect(b.cobrancas.filter((cobranca) => !cobranca.paga).map((cobranca) => [cobranca.id, cobranca.consumoWh, cobranca.tarifaWeiPorWh, cobranca.valorWei]))
       .toEqual([[15n, 218_000n, T2, 218_000n * T2]]);
-    expect(a.meters.every((m) => m.meter.active)).toBe(true);
-    for (const wallet of [CLIENT_A, CLIENT_B, CLIENT_C, CLIENT_A]) {
-      const ctx = await loadCustomerContext(publicClient, config, wallet as `0x${string}`);
-      expect(ctx.account).toBe(wallet);
-      expect(ctx.bills.every((bill) => bill.customer.toLowerCase() === wallet.toLowerCase())).toBe(true);
+    expect(a.medidores.every((m) => m.medidor.ativo)).toBe(true);
+    for (const carteira of [CLIENTE_A, CLIENTE_B, CLIENTE_C, CLIENTE_A]) {
+      const ctx = await carregarContextoCliente(publicClient, config, carteira as `0x${string}`);
+      expect(ctx.conta).toBe(carteira);
+      expect(ctx.cobrancas.every((cobranca) => cobranca.cliente.toLowerCase() === carteira.toLowerCase())).toBe(true);
     }
   });
 
   it("lê a versão informativa do firmware, cadastrada junto do medidor (cenário do Seed)", async () => {
-    const { config, publicClient } = setup();
-    for (const wallet of [CLIENT_A, CLIENT_B, CLIENT_C] as const) {
-      const [view] = (await loadCustomerContext(publicClient, config, wallet)).meters;
-      expect(view.meter.firmwareVersion).toBe(10_000n);
-      expect(view.customerChange.customer).toBe("0x0000000000000000000000000000000000000000");
+    const { config, publicClient } = preparar();
+    for (const carteira of [CLIENTE_A, CLIENTE_B, CLIENTE_C] as const) {
+      const [visao] = (await carregarContextoCliente(publicClient, config, carteira)).medidores;
+      expect(visao.medidor.versaoFirmware).toBe(10_000n);
+      expect(visao.trocaCliente.cliente).toBe("0x0000000000000000000000000000000000000000");
     }
   });
 
   it("informa registry ausente e rede errada", async () => {
-    const { config, publicClient } = setup();
-    await expect(assertRegistryDeployed(publicClient, { ...config, registryAddress: NO_METER }))
+    const { config, publicClient } = preparar();
+    await expect(garantirRegistroImplantado(publicClient, { ...config, enderecoRegistro: SEM_MEDIDOR }))
       .rejects.toThrow("Registro não encontrado");
-    await expect(assertRegistryDeployed(publicClient, { ...config, chainId: 1 as never })).rejects.toThrow("esperada a rede #1");
+    await expect(garantirRegistroImplantado(publicClient, { ...config, chainId: 1 as never })).rejects.toThrow("esperada a rede #1");
   });
 });

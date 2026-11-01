@@ -197,7 +197,7 @@ Uma paleta verde contida sobre neutros esverdeados, com quatro tons semânticos 
 - **Sucesso** (#18693f sobre #e4f3ea), **Aviso** (#8a5300 sobre #fcf1d8), **Perigo** (#a8251b sobre #fbe9e7, borda #c4574d), **Informação** (#1f5a85 sobre #e7f0f7). Sempre em par texto/fundo, nunca texto colorido sobre branco como único sinal.
 
 ### Tema escuro
-Mesmos papéis, paleta própria: superfície #141b17, fundo #0d1310, tinta #e8eeea, esmeralda #43c286 (ação) e #62d49d (foco e destaque de gráfico), borda de controle #66766d, barras #2f7d58. O campo da marca continua verde-escuro; no escuro ele clareia levemente (#12301f). Os valores escuros vivem só no bloco `@media screen` do início de `packages/ui/src/styles.css`; a impressão usa sempre o tema claro.
+Mesmos papéis, paleta própria: superfície #141b17, fundo #0d1310, tinta #e8eeea, esmeralda #43c286 (ação) e #62d49d (foco e destaque de gráfico), borda de controle #66766d, barras #2f7d58. O campo da marca continua verde-escuro; no escuro ele clareia levemente (#12301f). Os valores escuros vivem só no bloco `@media screen` do início de `packages/ui/src/estilos.css`; a impressão usa sempre o tema claro.
 
 ### Named Rules
 **The One Action Color Rule.** Esmeralda marca o que se pode fazer ou o que está selecionado. Não decora cabeçalhos, ícones de seção nem fundos.
@@ -215,7 +215,7 @@ Mesmos papéis, paleta própria: superfície #141b17, fundo #0d1310, tinta #e8ee
 **Character:** Exo 2 dá um traço técnico e geométrico aos títulos e aos números de destaque; Nunito mantém o corpo arredondado e legível em tabelas densas. Ambas são auto-hospedadas (`@fontsource-variable`), sem chamada externa.
 
 ### Hierarchy
-- **Display** (600, 2rem/32 px, 1.2): o número que responde à pergunta da tela (`Metric size="hero"`); 36 px no valor da próxima cobrança do Cliente, 28 px em telas ≤ 560 px.
+- **Display** (600, 2rem/32 px, 1.2): o número que responde à pergunta da tela (`Metrica size="destaque"`); 36 px no valor da próxima cobrança do Cliente, 28 px em telas ≤ 560 px.
 - **Headline** (650, 1.5rem/24 px, 1.2, -0.01em): título da página (`h1`, focável por rota).
 - **Title** (650, 1.0625rem/17 px, 1.3): título de seção e de diálogo (`h2`).
 - **Body** (400, 0.9375rem/15 px, 1.5): texto corrido, células de tabela. Descrição de página limitada a 70ch; rodapés a 80ch.
@@ -223,7 +223,7 @@ Mesmos papéis, paleta própria: superfície #141b17, fundo #0d1310, tinta #e8ee
 - **Caption** (600, 0.75rem/12 px): cabeçalho de tabela, badge, equivalente em R$. Mínimo absoluto da interface.
 
 ### Named Rules
-**The Tabular Truth Rule.** Todo número de tabela, métrica e gráfico usa `font-variant-numeric: tabular-nums`; a unidade vem menor e em cinza (`Quantity`: "184,000 kWh").
+**The Tabular Truth Rule.** Todo número de tabela, métrica e gráfico usa `font-variant-numeric: tabular-nums`; a unidade vem menor e em cinza (`Quantidade`: "184,000 kWh").
 
 **The Display Is For Headings Rule.** Exo 2 aparece em títulos e em números de destaque; botões, rótulos, tabelas e campos são sempre Nunito. A escala é fixa em rem (sem `clamp` na interface de produto).
 
@@ -252,7 +252,7 @@ Plano por padrão. A profundidade vem de degrau de tom (superfície branca sobre
 
 ## Shapes
 
-Forma contida e previsível. Raios pequenos e consistentes: 6 px (ícone-botão e itens internos), 8 px (botão, campo, aviso, item de menu), 12 px (seção, diálogo, tabela). Pílula completa (999 px) só em badge e no chip da carteira. Bordas de 1 px; nenhuma borda lateral colorida acima de 1 px em cartão, item de lista ou aviso. O logo é um raio (símbolo `LumenMark`, raio de 8 px em 32 px) num quadrado arredondado: verde-floresta com raio menta no Cliente e esmeralda com raio branco no Distributor.
+Forma contida e previsível. Raios pequenos e consistentes: 6 px (ícone-botão e itens internos), 8 px (botão, campo, aviso, item de menu), 12 px (seção, diálogo, tabela). Pílula completa (999 px) só em badge e no chip da carteira. Bordas de 1 px; nenhuma borda lateral colorida acima de 1 px em cartão, item de lista ou aviso. O logo é um raio (símbolo `MarcaLumen`, raio de 8 px em 32 px) num quadrado arredondado: verde-floresta com raio menta no Cliente e esmeralda com raio branco no Distributor.
 
 ## Components
 
@@ -282,10 +282,10 @@ Contidos, nítidos e previsíveis: estados claros, nada decorativo.
 - **Error / Disabled:** erro com borda de perigo e texto de erro abaixo; desabilitado com fundo #eaeeea, texto neutro e sem borda.
 - **Opcional:** marcador "opcional" em 12 px cinza ao lado do rótulo, sem parênteses.
 
-### Dica contextual (`InfoTip`)
+### Dica contextual (`Dica`)
 - **Forma:** ícone `Info` de 14 px em cinza apagado, alvo de 24 px (32 px com ponteiro grosso) que não desloca o rótulo; o balão é uma superfície flutuante (borda `Linha Forte`, sombra Flutuante, 8 px de raio, 13 px, até 280 px), acima do diálogo e do dock (`z-index` 70).
 - **Comportamento:** abre com o mouse após 300 ms (na hora, sem animação, se outra dica acabou de fechar), ao focar pelo teclado e ao tocar; fecha com Esc (sem fechar o diálogo que a contém), toque fora, saída do foco ou novo toque. Fica acima do ícone e vira para baixo sem espaço, sempre dentro da tela.
-- **Encaixe:** prop `info` em `Field`, `Metric`, `Section`, item de `KeyValueList` e `Column` do `DataTable`; o ícone fica fora do `<label>` e do `h2`, então o nome do campo e do título não muda.
+- **Encaixe:** prop `info` em `Campo`, `Metrica`, `Secao`, item de `ListaChaveValor` e `Coluna` do `TabelaDados`; o ícone fica fora do `<label>` e do `h2`, então o nome do campo e do título não muda.
 
 ### Named Rules
 **The Visible Essentials Rule.** A dica explica o que é um termo, de onde vem um valor ou o efeito de uma ação. Regra de formato, aviso de perda (ex.: "emita a cobrança antes da troca") e consequência irreversível ficam sempre à vista; a dica nunca é o único lugar de uma instrução obrigatória. Uma dica só aparece onde o perfil já vê o controle ou o dado.
@@ -301,7 +301,7 @@ Contidos, nítidos e previsíveis: estados claros, nada decorativo.
 - **Celular:** cada linha vira cartão rotulado.
 
 ### Avisos de transação (signature)
-Um aviso fixo (`ui-tx-dock`) no canto inferior mostra a fase da operação: preparando, aguardando, enviada, confirmando, confirmada, recusada ou erro. Só "confirmada" usa o tom de sucesso; as fases em andamento usam informação com spinner. O hash aparece abreviado, com cópia.
+Um aviso fixo (`ui-tx-doca`) no canto inferior mostra a fase da operação: preparando, aguardando, enviada, confirmando, confirmada, recusada ou erro. Só "confirmada" usa o tom de sucesso; as fases em andamento usam informação com spinner. O hash aparece abreviado, com cópia.
 
 ## Do's and Don'ts
 
@@ -310,9 +310,9 @@ Um aviso fixo (`ui-tx-dock`) no canto inferior mostra a fase da operação: prep
 - **Do** dar a todo controle uma borda de 3:1 ou mais (#78867e no claro, #66766d no escuro) e conferir o par no `contrast.test.ts` ao criar um token.
 - **Do** manter superfícies planas: branco sobre #f4f6f4, borda de 1 px #dce2dd, sombra só em diálogo, gaveta e dock de transação.
 - **Do** mostrar números com `tabular-nums`, alinhados à direita, com a unidade menor e cinza.
-- **Do** animar com `transform` e `opacity`, em 120–240 ms, usando `--ease-out`, `--ease-in-out` ou `--ease-drawer`; ações de teclado (ordenar, paginar, navegar) não animam.
+- **Do** animar com `transform` e `opacity`, em 120–240 ms, usando `--suave-sai`, `--suave-entra-sai` ou `--suave-gaveta`; ações de teclado (ordenar, paginar, navegar) não animam.
 - **Do** gatear o hover com `(hover: hover) and (pointer: fine)` e respeitar `prefers-reduced-motion` (mantém opacidade e cor, remove deslocamento e escala).
-- **Do** usar `Skeleton` para carregamento e `EmptyState tone="error"` para falha de carga: carregando, vazio e erro nunca parecem iguais.
+- **Do** usar `Esqueleto` para carregamento e `EstadoVazio tom="erro"` para falha de carga: carregando, vazio e erro nunca parecem iguais.
 - **Do** escrever em pt-BR direto: botão com verbo, erro com "o que houve + o que fazer", detalhe técnico em "Detalhes técnicos".
 
 ### Don't:
