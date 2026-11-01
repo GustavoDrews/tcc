@@ -47,7 +47,7 @@ Medição de energia é um dado físico. Nada na blockchain, por si só, prova q
 
 | # | Objetivo específico | Estado na `v0.25.0` |
 |---|---|---|
-| 1 | Aquisição de tensão e corrente com ESP32 (ZMPT101B, ZMCT103C) | Implementado: sensores medindo em `REAL` (medidor 4 na VPS, firmware `1.4.0`) |
+| 1 | Aquisição de tensão e corrente com ESP32 (ZMPT101B, ZMCT103C) | Implementado: sensores medindo em `REAL` (medidor 4 na VPS, firmware `2.0.0`) |
 | 2 | Processamento: tensão, corrente, potência, FP e energia acumulada | Implementado (`calculo_sensores.cpp`, contador persistido na NVS) |
 | 3 | Calibração com instrumento de referência | Parcial: calibração de bancada (multímetro + lâmpada incandescente de 40 W; corrente −0,8 %, potência −2,9 %), não metrológica; ver `firmware/esp32/README.md` |
 | 4 | Atualização remota de firmware (OTA) | **Fora do escopo** (orientador, 2026-10-28): removido na `v0.24.0`. O firmware é gravado e certificado antes da instalação |
