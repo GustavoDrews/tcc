@@ -18,7 +18,8 @@ import { validarPayloadAtivacao } from "../src/validacao.js";
 
 const chaveOwner = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80" as Hex;
 const chaveOracle = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d" as Hex;
-const urlRpc = process.env.ORACLE_RPC_URL ?? "http://127.0.0.1:8545";
+const urlRpc = process.env.ORACLE_URL_RPC;
+if (!urlRpc) throw new Error("ORACLE_URL_RPC é obrigatório na integração (Anvil efêmero, nunca a porta 8545 de dev).");
 const owner = privateKeyToAccount(chaveOwner);
 const oracle = privateKeyToAccount(chaveOracle);
 const clienteOracle = createWalletClient({ account: oracle, chain: anvil, transport: http(urlRpc), pollingInterval: 250 });

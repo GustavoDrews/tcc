@@ -1,6 +1,6 @@
 """Configuração da API, lida do ambiente (prefixo `API_`) e validada na subida.
 
-O padrão é o perfil restritivo (`production`): desenvolvimento e teste precisam ser pedidos de forma explícita,
+O padrão é o perfil restritivo (`producao`): desenvolvimento e teste precisam ser pedidos de forma explícita,
 então uma variável esquecida nunca relaxa a segurança em silêncio.
 """
 

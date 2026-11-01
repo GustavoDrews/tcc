@@ -57,7 +57,7 @@ services:
     command: ["alembic", "upgrade", "head"]
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     environment:
-      API_URL_BANCO_MIGRADOR: postgresql+psycopg://tcc_migrator:${API_SENHA_MIGRADOR:-}@postgres:5432/tcc_api
+      API_URL_BANCO_MIGRADOR: postgresql+psycopg://tcc_migrador:${API_SENHA_MIGRADOR:-}@postgres:5432/tcc_api
       API_PAPEL_APP: tcc_app
     depends_on:
       postgres:

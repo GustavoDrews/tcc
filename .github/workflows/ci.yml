@@ -113,7 +113,7 @@ jobs:
         working-directory: contracts
         run: forge build
       # Um Anvil por app (runner próprio): o teste do Distributor cria fatura e o do Client paga; não compartilham estado.
-      # Além do Seed, cada suíte nova implanta o próprio EnergyRegistry a partir de contracts/out (forge build acima).
+      # Além do DadosIniciais, cada suíte nova implanta o próprio RegistroEnergia a partir de contracts/out (forge build acima).
       - name: Anvil efêmero + Deploy + Seed
         working-directory: contracts
         run: |
