@@ -180,10 +180,10 @@ export function Carteiras({ disabled, onGovernanca }: CarteirasProps) {
 
       <Secao descricao="Cadastrar só identifica a carteira nesta lista; não a autoriza." title="Cadastrar carteira">
         <form className="emlinha-formulario" onSubmit={(evento) => void cadastrar(evento)}>
-          <Campo id="wallet-address" info="Endereço público da carteira: 0x seguido de 40 caracteres. Para a conta operacional, use o endereço mostrado acima." rotulo="Endereço" required>
+          <Campo id="carteira-endereco" info="Endereço público da carteira: 0x seguido de 40 caracteres. Para a conta operacional, use o endereço mostrado acima." rotulo="Endereço" required>
             <input autoComplete="off" onChange={(evento) => setEndereco(evento.target.value)} placeholder="0x…" value={endereco} />
           </Campo>
-          <Campo id="wallet-label" rotulo="Rótulo" required>
+          <Campo id="carteira-rotulo" rotulo="Rótulo" required>
             <input autoComplete="off" maxLength={120} onChange={(evento) => setRotulo(evento.target.value)} placeholder="Ex.: API principal" value={rotulo} />
           </Campo>
           <Botao disabled={salvando || !endereco.trim() || !rotulo.trim()} type="submit">Cadastrar</Botao>

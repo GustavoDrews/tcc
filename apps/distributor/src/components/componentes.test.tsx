@@ -112,7 +112,7 @@ describe("AssistenteMedidor", () => {
     expect(await navigator.clipboard.readText()).toMatch(/^0x[0-9a-f]{64}$/);
     expect(chamadas).toHaveLength(2);
     expect(chamadas[0].args[2]).toBe(10_500n);
-    // O texto deixa claro que só fica operacional após o enrollment.
+    // O texto deixa claro que só fica operacional após a ativação.
     expect(screen.getByText(/passa a operacional depois que o dispositivo for ativado/)).toBeTruthy();
     expect(acoes.setOperacaoRodando).toHaveBeenCalledWith(true);
     expect(acoes.setOperacaoRodando).toHaveBeenLastCalledWith(false);
@@ -544,10 +544,10 @@ describe("Mês de referência na geração de cobranças", () => {
     expect((screen.getByRole("button", { name: "Gerar cobrança" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("violação: aviso na cobrança individual e badge só na cobrança cujo período termina em leitura com tamper", async () => {
+  it("violação: aviso na cobrança individual e badge só na cobrança cujo período termina em leitura com violação", async () => {
     const usuario = userEvent.setup();
     const { acoes } = acoesCom();
-    // Tamper registrado na leitura de outubro do medidor 1: a cobrança já emitida (até setembro) segue limpa.
+    // Violação registrada na leitura de outubro do medidor 1: a cobrança já emitida (até setembro) segue limpa.
     const comViolacao = [{ ...medidores[0], leituras: medidores[0].leituras.map((r, indice) => (indice === 2 ? { ...r, violacaoDetectada: true } : r)) }, medidores[1]];
     const outubro = { ...cobranca(2n, 1n, 1n, 2n), inicioPeriodo: comViolacao[0].leituras[1].timestamp, fimPeriodo: comViolacao[0].leituras[2].timestamp };
     const encaixar = retratoCom({ medidores: comViolacao, cobrancas: [cobrado, outubro], tarifaWeiPorWh: retrato.tarifaWeiPorWh });

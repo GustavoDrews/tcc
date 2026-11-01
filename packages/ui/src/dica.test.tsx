@@ -112,7 +112,7 @@ describe("Dica", () => {
   it("encaixa nos primitivos sem mudar o nome acessível do campo e do título", () => {
     render(
       <>
-        <Campo id="wallet" info="Endereço 0x da carteira." rotulo="Carteira do cliente"><input /></Campo>
+        <Campo id="carteira" info="Endereço 0x da carteira." rotulo="Carteira do cliente"><input /></Campo>
         <Secao info="Explica a seção." title="Conta operacional"><p>corpo</p></Secao>
         <Metrica info="Explica a métrica." rotulo="Tarifa vigente" value="7" />
         <ListaChaveValor itens={[{ rotulo: "Contador", value: "1 kWh", info: "Nunca diminui." }]} />

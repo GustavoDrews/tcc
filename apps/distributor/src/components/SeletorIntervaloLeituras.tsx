@@ -30,8 +30,8 @@ export function SeletorIntervaloLeituras({
   return (
     <div className="ui-formulario-grade">
       <div className="ui-campo">
-        <label htmlFor="range-meter">Medidor <span className="ui-obrigatorio" aria-hidden>*</span></label>
-        <select id="range-meter" onChange={(evento) => onMedidorAlterado(evento.target.value)} value={idMedidor}>
+        <label htmlFor="intervalo-medidor">Medidor <span className="ui-obrigatorio" aria-hidden>*</span></label>
+        <select id="intervalo-medidor" onChange={(evento) => onMedidorAlterado(evento.target.value)} value={idMedidor}>
           <option value="">Selecione…</option>
           {medidores.map(({ medidor }) => (
             <option key={medidor.id.toString()} value={medidor.id.toString()}>Medidor #{medidor.id.toString()}</option>

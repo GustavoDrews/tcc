@@ -56,8 +56,8 @@ def _cadastrar(ator: Ator, env: AmbienteChain, name: str = "DEMO-001", *, client
 
 def _cobravel(ator: Ator, env: AmbienteChain, name: str, cliente: str) -> int:
     id_medidor = _cadastrar(ator, env, name, cliente=cliente)
-    for energy in (1000, 1600, 2300):
-        env.record_reading(id_medidor, energy)
+    for energia in (1000, 1600, 2300):
+        env.registrar_leitura(id_medidor, energia)
     return id_medidor
 
 
@@ -84,11 +84,11 @@ def test_relayer_cadastra_medidor_e_associa_cliente(
     assigned = funcionario.enviar("PUT", "/api/v1/medidores/1/cliente", {"cliente": cliente.lower()})
     assert assigned.status_code == 201
 
-    meter = ambiente_chain.contract.functions.getMedidor(1).call()
-    assert meter[1] == bytes32("DEMO-001")
-    assert meter[2] == bytes32("demo-identity-001")
-    assert meter[4] is True
-    assert meter[6] == 10100
+    medidor = ambiente_chain.contract.functions.getMedidor(1).call()
+    assert medidor[1] == bytes32("DEMO-001")
+    assert medidor[2] == bytes32("demo-identity-001")
+    assert medidor[4] is True
+    assert medidor[6] == 10100
     assert ambiente_chain.contract.functions.medidorDoDispositivo(bytes32("DEMO-001")).call() == 1
     assert ambiente_chain.contract.functions.clienteDoMedidor(1).call() == cliente
 
@@ -130,8 +130,8 @@ def test_fluxo_pela_api_igual_ao_mesmo_fluxo_assinado_pelo_owner(
 
     # Pela API (relayer):
     id_medidor = _cadastrar(administrador, ambiente_chain, "DEMO-001", cliente=cliente)
-    for energy in (1000, 1600, 2300):
-        ambiente_chain.record_reading(id_medidor, energy)
+    for energia in (1000, 1600, 2300):
+        ambiente_chain.registrar_leitura(id_medidor, energia)
     vencimento = ambiente_chain.agora() + DIA
     criada = administrador.enviar(
         "POST",
@@ -146,8 +146,8 @@ def test_fluxo_pela_api_igual_ao_mesmo_fluxo_assinado_pelo_owner(
         direto.contract.functions.registrarMedidor(bytes32("DEMO-001"), bytes32("id-DEMO-001"), 10100)
     )
     direto.transacao_owner(direto.contract.functions.setClienteMedidor(1, cliente))
-    for energy in (1000, 1600, 2300):
-        direto.record_reading(1, energy)
+    for energia in (1000, 1600, 2300):
+        direto.registrar_leitura(1, energia)
     direto.transacao_owner(direto.contract.functions.criarCobranca(1, 0, 2, vencimento))
     cobranca_direta = direto.contract.functions.getCobranca(1).call()
 
@@ -162,27 +162,27 @@ def test_cobranca_em_lote_isola_falhas_e_cada_medidor_tem_a_sua(
     cliente_chain: TestClient, ambiente_chain: AmbienteChain, novo_usuario: NovoUsuario, banco: Banco
 ) -> None:
     funcionario = Ator(cliente_chain, novo_usuario, Perfil.FUNCIONARIO)
-    meters = [_cobravel(funcionario, ambiente_chain, f"LOTE-{n}", ambiente_chain.clientes[n]) for n in range(3)]
+    ids_medidores = [_cobravel(funcionario, ambiente_chain, f"LOTE-{n}", ambiente_chain.clientes[n]) for n in range(3)]
     vencimento = ambiente_chain.agora() + DIA
 
     resultados = [
         funcionario.enviar(
             "POST",
             "/api/v1/cobrancas",
-            {"idMedidor": meter, "indiceLeituraInicial": 0, "indiceLeituraFinal": 2, "vencimento": vencimento},
+            {"idMedidor": medidor, "indiceLeituraInicial": 0, "indiceLeituraFinal": 2, "vencimento": vencimento},
         )
-        for meter in meters
+        for medidor in ids_medidores
     ]
     assert [resposta.status_code for resposta in resultados] == [201, 201, 201]
-    bill_ids = [resposta.json()["resultado"]["idCobranca"] for resposta in resultados]
-    assert bill_ids == [1, 2, 3]
-    amounts = {ambiente_chain.contract.functions.getCobranca(bill).call()[9] for bill in bill_ids}
-    assert amounts == {1300 * 10**12}  # (2300 - 1000) Wh x tarifa do contrato
+    ids_cobrancas = [resposta.json()["resultado"]["idCobranca"] for resposta in resultados]
+    assert ids_cobrancas == [1, 2, 3]
+    valores = {ambiente_chain.contract.functions.getCobranca(cobranca).call()[9] for cobranca in ids_cobrancas}
+    assert valores == {1300 * 10**12}  # (2300 - 1000) Wh x tarifa do contrato
 
     de_novo = funcionario.enviar(
         "POST",
         "/api/v1/cobrancas",
-        {"idMedidor": meters[1], "indiceLeituraInicial": 0, "indiceLeituraFinal": 2, "vencimento": vencimento},
+        {"idMedidor": ids_medidores[1], "indiceLeituraInicial": 0, "indiceLeituraFinal": 2, "vencimento": vencimento},
     )
     assert de_novo.status_code == 409
     assert de_novo.json()["erro"]["detalhes"]["erroContrato"] == "CobrancaJaExiste"
@@ -593,13 +593,13 @@ def test_cada_perfil_so_executa_as_proprias_operacoes(
         funcionario, ambiente_chain, "DEMO-001", ambiente_chain.clientes[0]
     )  # cadastro, cliente e leituras
     vencimento = ambiente_chain.agora() + DIA
-    bill = funcionario.enviar(
+    cobranca = funcionario.enviar(
         "POST",
         "/api/v1/cobrancas",
         {"idMedidor": id_medidor, "indiceLeituraInicial": 0, "indiceLeituraFinal": 1, "vencimento": vencimento},
     )
-    assert bill.status_code == 201  # o funcionário fatura
-    id_cobranca = bill.json()["resultado"]["idCobranca"]
+    assert cobranca.status_code == 201  # o funcionário fatura
+    id_cobranca = cobranca.json()["resultado"]["idCobranca"]
 
     forbidden = [
         funcionario.enviar("POST", f"/api/v1/cobrancas/{id_cobranca}/cancelar", {"motivo": "errado"}),
@@ -657,7 +657,7 @@ def test_violacao_e_regularizada_com_motivo_no_evento_publico(
 ) -> None:
     gerente = Ator(cliente_chain, novo_usuario, Perfil.GERENTE)
     id_medidor = _cadastrar(gerente, ambiente_chain, "DEMO-001", cliente=ambiente_chain.clientes[0])
-    ambiente_chain.record_reading(id_medidor, 100, tamper=True)
+    ambiente_chain.registrar_leitura(id_medidor, 100, violacao=True)
     assert ambiente_chain.contract.functions.getMedidor(id_medidor).call()[7] is True
 
     regularizada = gerente.enviar(

@@ -224,7 +224,7 @@ export function AssistenteMedidor({ open, retrato, acoes, disabled, onFechar }: 
         <Campo
           erro={erros.cliente}
           dica="Sem cliente, o medidor recebe leituras, mas não pode ser cobrado."
-          id="wizard-customer"
+          id="assistente-cliente"
           info="Endereço da carteira do cliente: começa com 0x e tem 42 caracteres. O cliente copia da própria carteira (ex.: MetaMask). As cobranças do medidor vão para este endereço."
           rotulo="Carteira do cliente"
         >

@@ -261,7 +261,7 @@ function DetalheMedidor({
             }}
           >
             <Campo
-              id={`tamper-reason-${medidor.id}`}
+              id={`motivo-violacao-${medidor.id}`}
               info="Fica gravado no registro junto com a regularização e não pode ser apagado. Cite a ordem de serviço ou o lacre conferido."
               rotulo="Motivo da regularização"
               required
@@ -321,7 +321,7 @@ function DetalheMedidor({
             dica={visao.cliente
               ? "Emita antes a cobrança do cliente atual: o consumo até a troca não poderá ser cobrado do novo."
               : "Depois de associado, trocar a carteira exige aviso público de 7 dias."}
-            id={`customer-${medidor.id}`}
+            id={`cliente-${medidor.id}`}
             info={visao.cliente
               ? "Endereço da carteira do cliente: começa com 0x e tem 42 caracteres. O cliente copia da própria carteira (ex.: MetaMask). A troca fica em aviso público por 7 dias, ou vale antes se o cliente atual aceitar no portal dele. Cobranças já emitidas não mudam."
               : "Endereço da carteira do cliente: começa com 0x e tem 42 caracteres. O cliente copia da própria carteira (ex.: MetaMask). As cobranças do medidor vão para este endereço."}

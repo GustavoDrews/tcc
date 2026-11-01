@@ -12,7 +12,7 @@ from tests.integration.auxiliares import cabecalhos_csrf, entrar, linhas, novo_n
 from tests.integration.conftest import Account, Banco
 
 NovoUsuario = Callable[..., Account]
-WALLETS = "/api/v1/carteiras"
+CARTEIRAS = "/api/v1/carteiras"
 CONFIRM = "/api/v1/governanca/transacoes"
 
 
@@ -36,7 +36,7 @@ def test_carteiras_mostram_a_autorizacao_do_contrato(
     administrador = Administrador(cliente_chain, novo_usuario)
     relayer, outro = ambiente_chain.relayer.address, ambiente_chain.estranho
 
-    criada = administrador.post(WALLETS, {"endereco": relayer.lower(), "rotulo": "  Relayer da API  "})
+    criada = administrador.post(CARTEIRAS, {"endereco": relayer.lower(), "rotulo": "  Relayer da API  "})
     assert criada.status_code == 201  # type: ignore[attr-defined]
     assert criada.json() == {  # type: ignore[attr-defined]
         "id": criada.json()["id"],  # type: ignore[attr-defined]
@@ -47,19 +47,20 @@ def test_carteiras_mostram_a_autorizacao_do_contrato(
         "autorizada": True,
         "isRelayer": True,
     }
-    assert administrador.post(WALLETS, {"endereco": outro, "rotulo": "Reserva"}).status_code == 201  # type: ignore[attr-defined]
+    assert administrador.post(CARTEIRAS, {"endereco": outro, "rotulo": "Reserva"}).status_code == 201  # type: ignore[attr-defined]
 
-    listados = {item["endereco"]: item for item in administrador.navegador.get(WALLETS).json()}
+    listados = {item["endereco"]: item for item in administrador.navegador.get(CARTEIRAS).json()}
     assert listados[outro]["autorizada"] is False
     assert listados[outro]["isRelayer"] is False
 
     # O owner autoriza no contrato (no produto, assinando no navegador): a lista muda sem nenhum registro na API.
+    def autorizada() -> bool:
+        return {item["endereco"]: item["autorizada"] for item in administrador.navegador.get(CARTEIRAS).json()}[outro]
+
     ambiente_chain.transacao_owner(ambiente_chain.contract.functions.autorizarOperador(outro))
-    assert {item["endereco"]: item["autorizada"] for item in administrador.navegador.get(WALLETS).json()}[outro] is True
+    assert autorizada() is True
     ambiente_chain.transacao_owner(ambiente_chain.contract.functions.revogarOperador(outro))
-    assert {item["endereco"]: item["autorizada"] for item in administrador.navegador.get(WALLETS).json()}[
-        outro
-    ] is False
+    assert autorizada() is False
 
     gravado = linhas(banco, "SELECT endereco, rotulo FROM carteiras ORDER BY criado_em")
     assert [linha.rotulo for linha in gravado] == ["Relayer da API", "Reserva"]
@@ -70,12 +71,12 @@ def test_cadastro_de_carteira_recusa_duplicata_erro_e_o_owner(
 ) -> None:
     administrador = Administrador(cliente_chain, novo_usuario)
     endereco = ambiente_chain.estranho
-    assert administrador.post(WALLETS, {"endereco": endereco, "rotulo": "Uma"}).status_code == 201  # type: ignore[attr-defined]
+    assert administrador.post(CARTEIRAS, {"endereco": endereco, "rotulo": "Uma"}).status_code == 201  # type: ignore[attr-defined]
 
-    duplicate = administrador.post(WALLETS, {"endereco": endereco.lower(), "rotulo": "Outra"})
-    assert (duplicate.status_code, duplicate.json()["erro"]["codigo"]) == (409, "carteira_existente")  # type: ignore[attr-defined]
+    duplicada = administrador.post(CARTEIRAS, {"endereco": endereco.lower(), "rotulo": "Outra"})
+    assert (duplicada.status_code, duplicada.json()["erro"]["codigo"]) == (409, "carteira_existente")  # type: ignore[attr-defined]
 
-    owner = administrador.post(WALLETS, {"endereco": ambiente_chain.owner, "rotulo": "Owner"})
+    owner = administrador.post(CARTEIRAS, {"endereco": ambiente_chain.owner, "rotulo": "Owner"})
     assert (owner.status_code, owner.json()["erro"]["codigo"]) == (422, "owner_implicito")  # type: ignore[attr-defined]
 
     swapped = endereco[:5] + endereco[5:].swapcase()  # checksum quebrado de propósito
@@ -87,7 +88,7 @@ def test_cadastro_de_carteira_recusa_duplicata_erro_e_o_owner(
         {"endereco": endereco, "rotulo": "x" * 121},
         {"endereco": endereco, "rotulo": "x", "autorizada": True},
     ):
-        assert administrador.post(WALLETS, corpo).status_code == 422, corpo  # type: ignore[attr-defined]
+        assert administrador.post(CARTEIRAS, corpo).status_code == 422, corpo  # type: ignore[attr-defined]
     assert linhas(banco, "SELECT count(*) AS n FROM carteiras")[0].n == 1
 
 

@@ -55,7 +55,7 @@ describe("telas escondem o que o perfil não pode fazer (a API continua sendo qu
     expect(screen.getByRole("button", { name: "Desativar medidor" })).toBeTruthy();
   });
 
-  it("violação: sem `tamper.clear` o formulário de regularização não aparece", async () => {
+  it("violação: sem `violacao.regularizar` o formulário de regularização não aparece", async () => {
     const comViolacao = visaoMedidor({ id: 1n, violacao: true });
     await abrirMedidor(apenas(PERMISSOES.medidoresLer), comViolacao);
     expect(screen.getByText("Violação registrada pelo medidor")).toBeTruthy();
@@ -67,7 +67,7 @@ describe("telas escondem o que o perfil não pode fazer (a API continua sendo qu
     expect(screen.getByRole("button", { name: "Regularizar após vistoria" })).toBeTruthy();
   });
 
-  it("troca de cliente em aviso: aplicar e cancelar exigem `customer.change`", async () => {
+  it("troca de cliente em aviso: aplicar e cancelar exigem `cliente.trocar`", async () => {
     const pendente = visaoMedidor({ id: 1n, trocaCliente: { cliente: CLIENTE, propostaEm: 1n, efetivaEm: 2n } });
     await abrirMedidor(apenas(PERMISSOES.clienteAssociar), pendente);
     expect(screen.getByText("Troca de cliente em aviso")).toBeTruthy();
@@ -79,7 +79,7 @@ describe("telas escondem o que o perfil não pode fazer (a API continua sendo qu
     expect(screen.getByRole("button", { name: "Aplicar troca" })).toBeTruthy();
   });
 
-  it("associar o primeiro cliente usa `customer.assign`; trocar o cliente usa `customer.change`", async () => {
+  it("associar o primeiro cliente usa `cliente.associar`; trocar o cliente usa `cliente.trocar`", async () => {
     await abrirMedidor(apenas(PERMISSOES.clienteAssociar), visaoMedidor({ id: 1n, cliente: null }));
     expect(screen.getByRole("button", { name: "Associar" })).toBeTruthy();
     cleanup();
@@ -112,7 +112,7 @@ describe("telas escondem o que o perfil não pode fazer (a API continua sendo qu
     }
   });
 
-  it("cobranças: tarifa, geração e cancelamento dependem de `tariff.set`, `bills.create` e `bills.cancel`", () => {
+  it("cobranças: tarifa, geração e cancelamento dependem de `tarifa.definir`, `cobrancas.criar` e `cobrancas.cancelar`", () => {
     const linhas = [cobranca(1n, 1n, 0n, 1n)];
     const visao = (pode: (permissao: Permissao) => boolean) => render(
       <Cobrancas

@@ -81,8 +81,8 @@ export function Inicio({ contexto, carteira, chainId, pagando, onPagar, onExtrat
           )}
         </section>
 
-        <section aria-labelledby="home-next-bill" className="resumo-bloco resumo-bloco-principal">
-          <h2 id="home-next-bill"><ReceiptText aria-hidden size={18} strokeWidth={1.75} />Próxima cobrança</h2>
+        <section aria-labelledby="inicio-proxima-cobranca" className="resumo-bloco resumo-bloco-principal">
+          <h2 id="inicio-proxima-cobranca"><ReceiptText aria-hidden size={18} strokeWidth={1.75} />Próxima cobrança</h2>
           {proximo ? (
             <>
               <div className="proximo-cobranca-cabeca">
@@ -116,8 +116,8 @@ export function Inicio({ contexto, carteira, chainId, pagando, onPagar, onExtrat
           )}
         </section>
 
-        <section aria-labelledby="home-meter" className="resumo-bloco">
-          <h2 id="home-meter"><Gauge aria-hidden size={18} strokeWidth={1.75} />{contexto.medidores.length > 1 ? "Medidores" : "Medidor"}</h2>
+        <section aria-labelledby="inicio-medidor" className="resumo-bloco">
+          <h2 id="inicio-medidor"><Gauge aria-hidden size={18} strokeWidth={1.75} />{contexto.medidores.length > 1 ? "Medidores" : "Medidor"}</h2>
           <dl className="resumo-fatos">
             <div><dt>Ativos</dt><dd>{medidoresAtivos} de {contexto.medidores.length}</dd></div>
             <div><dt>Última leitura</dt><dd>{ultimaLeitura ? formatarData(ultimaLeitura) : "Sem leituras"}</dd></div>

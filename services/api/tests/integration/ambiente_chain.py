@@ -17,7 +17,7 @@ from web3 import HTTPProvider, Web3
 from tests.suporte import RAIZ_REPO
 
 ARTIFACT = RAIZ_REPO / "contracts" / "out" / "RegistroEnergia.sol" / "RegistroEnergia.json"
-TARIFF = 10**12
+TARIFA = 10**12
 DIA = 24 * 3600
 
 
@@ -59,14 +59,14 @@ class AmbienteChain:
         return int(self.w3.eth.get_block("latest")["timestamp"])
 
     # -- dados da medição (o Oracle faz isso em produção) -------------------------------------------------------------
-    def record_reading(self, id_medidor: int, energy_wh: int, *, tamper: bool = False) -> None:
-        sequence = int(self.contract.functions.getQuantidadeLeituras(id_medidor).call()) + 1
-        timestamp = self.agora() + sequence
-        data_hash = self.contract.functions.calcularHashDados(
-            id_medidor, timestamp, 220000, 1000, 220000000, energy_wh, 1000, sequence, tamper
+    def registrar_leitura(self, id_medidor: int, energia_wh: int, *, violacao: bool = False) -> None:
+        sequencia = int(self.contract.functions.getQuantidadeLeituras(id_medidor).call()) + 1
+        timestamp = self.agora() + sequencia
+        hash_dados = self.contract.functions.calcularHashDados(
+            id_medidor, timestamp, 220000, 1000, 220000000, energia_wh, 1000, sequencia, violacao
         ).call()
         funcao = self.contract.functions.registrarLeitura(
-            id_medidor, timestamp, 220000, 1000, 220000000, energy_wh, 1000, sequence, tamper, data_hash
+            id_medidor, timestamp, 220000, 1000, 220000000, energia_wh, 1000, sequencia, violacao, hash_dados
         )
         self.w3.eth.wait_for_transaction_receipt(funcao.transact({"from": self.oracle}))
 
@@ -110,5 +110,5 @@ def deploy(url: str, *, relayer_is_owner: bool = False) -> AmbienteChain:
     if not relayer_is_owner:
         env.transacao_owner(contract.functions.autorizarOperador(relayer.address))
         env.transacao_owner(contract.functions.autorizarOracle(contas[1]))
-        env.transacao_owner(contract.functions.setTarifa(TARIFF))
+        env.transacao_owner(contract.functions.setTarifa(TARIFA))
     return env

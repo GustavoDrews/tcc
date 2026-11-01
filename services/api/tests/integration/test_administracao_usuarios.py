@@ -99,12 +99,12 @@ def test_usuarios_sao_normalizados_unicos_e_validos(navegador_teste: TestClient,
     criada = _criar(navegador_teste, headers, usuario="  Maria.Souza ")
     assert criada["usuario"]["usuario"] == "maria.souza"
 
-    duplicate = navegador_teste.post(
+    duplicado = navegador_teste.post(
         "/api/v1/usuarios",
         json={"usuario": "MARIA.SOUZA", "nomeExibicao": "Outra", "perfil": "funcionario"},
         headers=headers,
     )
-    assert (duplicate.status_code, duplicate.json()["erro"]["codigo"]) == (409, "usuario_em_uso")
+    assert (duplicado.status_code, duplicado.json()["erro"]["codigo"]) == (409, "usuario_em_uso")
 
     for invalid in ("ab", "com espaço", "-comeca-mal", "x" * 65, "acentuação"):
         resposta = navegador_teste.post(

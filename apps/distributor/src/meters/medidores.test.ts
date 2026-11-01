@@ -18,7 +18,7 @@ import {
 } from "./cadastro";
 
 describe("estadoMedidor", () => {
-  it("só é operacional com medidor ativo e dispositivo ativado (enrollment)", () => {
+  it("só é operacional com medidor ativo e dispositivo ativado", () => {
     const status = estadoMedidor(visaoMedidor({ id: 1n }));
     expect(status.operacional).toBe(true);
     expect(resumoEstado(status)).toEqual({ rotulo: "Operacional", tom: "sucesso" });
@@ -76,7 +76,7 @@ describe("validação do cadastro", () => {
     expect(erros.identidadeDispositivo).toBeUndefined();
   });
 
-  // Mesma lista de services/oracle/test/validacao.test.ts: o cadastro recusa o que o Oracle recusaria no enrollment.
+  // Mesma lista de services/oracle/test/validacao.test.ts: o cadastro recusa o que o Oracle recusaria na ativação.
   it.each(["ESP32-001", "a.b_c-1", "A".repeat(32)])("aceita o ID de dispositivo %s", (idDispositivo) => {
     expect(validarIdentificacao({ ...rascunhoVazio, idDispositivo, identidadeDispositivo: "id" }, []).idDispositivo).toBeUndefined();
   });

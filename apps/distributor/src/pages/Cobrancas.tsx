@@ -221,7 +221,7 @@ function DialogoCancelarCobranca({
       rodape={
         <>
           <Botao onClick={onFechar} variante="fantasma">Voltar</Botao>
-          <Botao disabled={disabled || !motivo.trim()} form="cancel-bill" type="submit" variante="perigo">Confirmar cancelamento</Botao>
+          <Botao disabled={disabled || !motivo.trim()} form="cancelar-cobranca" type="submit" variante="perigo">Confirmar cancelamento</Botao>
         </>
       }
       onFechar={onFechar}
@@ -229,7 +229,7 @@ function DialogoCancelarCobranca({
       title={cobranca ? `Cancelar cobrança #${cobranca.id}` : "Cancelar cobrança"}
     >
       {cobranca && (
-        <form className="pilha" id="cancel-bill" onSubmit={enviar}>
+        <form className="pilha" id="cancelar-cobranca" onSubmit={enviar}>
           <ListaChaveValor
             itens={[
               { rotulo: "Medidor", value: `#${cobranca.idMedidor}` },
@@ -286,16 +286,16 @@ function SecaoTarifa({ atual, disabled, onSalvar }: { atual: bigint; disabled: b
         >
           <p className="tarifa-passo-titulo"><span aria-hidden>1</span>Calcular pela referência em reais</p>
           <div className="ui-campo-rotulo">
-            <label htmlFor="tariff-brl">Referência em R$/kWh<span className="ui-opcional"> opcional</span></label>
+            <label htmlFor="tarifa-brl">Referência em R$/kWh<span className="ui-opcional"> opcional</span></label>
             <Dica rotulo="Referência em R$/kWh">Preço da energia em reais que você quer cobrar. Com a cotação ETH/BRL atual, o portal sugere a tarifa equivalente em wei/Wh.</Dica>
           </div>
           <div className="tarifa-controle">
             <span className={erroBrl ? "tarifa-entrada tarifa-entrada-invalido" : "tarifa-entrada"}>
               <span aria-hidden>R$</span>
               <input
-                aria-describedby="tariff-brl-hint"
+                aria-describedby="tarifa-brl-dica"
                 aria-invalid={Boolean(erroBrl) || undefined}
-                id="tariff-brl"
+                id="tarifa-brl"
                 inputMode="decimal"
                 onChange={(evento) => setTextoBrl(evento.target.value)}
                 value={textoBrl}
@@ -305,7 +305,7 @@ function SecaoTarifa({ atual, disabled, onSalvar }: { atual: bigint; disabled: b
             <Botao disabled={!podeConverter} type="submit">Converter para wei/Wh</Botao>
           </div>
           {erroBrl && <small className="ui-campo-erro">{erroBrl}</small>}
-          <small className="ui-campo-sugestao" id="tariff-brl-hint">
+          <small className="ui-campo-sugestao" id="tarifa-brl-dica">
             {status === "atual" ? "Usa a cotação atual e preenche o campo da etapa 2; nada é enviado até salvar." : "Conversão indisponível sem cotação ETH/BRL atualizada."}
           </small>
         </form>
@@ -318,15 +318,15 @@ function SecaoTarifa({ atual, disabled, onSalvar }: { atual: bigint; disabled: b
         >
           <p className="tarifa-passo-titulo"><span aria-hidden>2</span>Gravar no registro</p>
           <div className="ui-campo-rotulo">
-            <label htmlFor="tariff">Wei por Wh <span className="ui-obrigatorio" aria-hidden>*</span></label>
+            <label htmlFor="tarifa">Wei por Wh <span className="ui-obrigatorio" aria-hidden>*</span></label>
             <Dica rotulo="Wei por Wh">Wei é a menor fração do ETH: 1 ETH = 10¹⁸ wei. Cada cobrança vale consumo em Wh × esta tarifa e fica fixa ao ser emitida.</Dica>
           </div>
           <div className="tarifa-controle">
             <span className={erro ? "tarifa-entrada tarifa-entrada-largo tarifa-entrada-invalido" : "tarifa-entrada tarifa-entrada-largo"}>
               <input
-                aria-describedby="tariff-hint"
+                aria-describedby="tarifa-dica"
                 aria-invalid={Boolean(erro) || undefined}
-                id="tariff"
+                id="tarifa"
                 inputMode="numeric"
                 onChange={(evento) => { setValor(evento.target.value.trim()); setConfirmando(false); }}
                 required
@@ -339,7 +339,7 @@ function SecaoTarifa({ atual, disabled, onSalvar }: { atual: bigint; disabled: b
             )}
           </div>
           {erro && <small className="ui-campo-erro">{erro}</small>}
-          <small className="ui-campo-sugestao" id="tariff-hint">
+          <small className="ui-campo-sugestao" id="tarifa-dica">
             Atual: {formatarWei(atual)} por Wh<EquivalenteBrl valorWei={atual * 1000n} unidade="/kWh" />
           </small>
           {confirmando && (
@@ -486,7 +486,7 @@ function DialogoCobrancaUnica({
       rodape={
         <>
           <Botao onClick={onFechar} variante="fantasma">Cancelar</Botao>
-          <Botao disabled={disabled || !plano?.elegivel} form="single-bill" type="submit" variante="primario">Gerar cobrança</Botao>
+          <Botao disabled={disabled || !plano?.elegivel} form="cobranca-individual" type="submit" variante="primario">Gerar cobrança</Botao>
         </>
       }
       onFechar={onFechar}
@@ -494,9 +494,9 @@ function DialogoCobrancaUnica({
       size="lg"
       title="Cobrança individual"
     >
-      <form className="pilha" id="single-bill" onSubmit={enviar}>
+      <form className="pilha" id="cobranca-individual" onSubmit={enviar}>
         <div className="ui-formulario-grade">
-          <Campo id="single-meter" rotulo="Medidor" required>
+          <Campo id="medidor-individual" rotulo="Medidor" required>
             <select onChange={(evento) => selecionarMedidor(evento.target.value)} value={idMedidor}>
               <option value="">Selecione…</option>
               {medidores.map(({ medidor }) => <option key={medidor.id.toString()} value={medidor.id.toString()}>Medidor #{medidor.id.toString()}</option>)}

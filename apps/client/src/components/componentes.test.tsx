@@ -151,7 +151,7 @@ describe("Equivalente em R$ (cotação informativa)", () => {
   });
 });
 
-describe("Bills (cliente)", () => {
+describe("Cobranças (cliente)", () => {
   it("oferece Segunda via (em aberto) ou Recibo (paga) e Pagar só para as em aberto da carteira", async () => {
     const usuario = userEvent.setup();
     const onPagar = vi.fn();
@@ -184,7 +184,7 @@ describe("Bills (cliente)", () => {
     expect(within(linha).queryByRole("button")).toBeNull();
   });
 
-  it("marca violação na lista e na segunda via quando a leitura final do período tem tamper", () => {
+  it("marca violação na lista e na segunda via quando a leitura final do período tem violação", () => {
     const comViolacao = { ...medidor, leituras: medidor.leituras.map((r, indice) => (indice === 2 ? { ...r, violacaoDetectada: true } : r)) };
     const anteriorA = { ...cobranca, id: 1n, indiceLeituraInicial: 0n, indiceLeituraFinal: 1n };
     render(<Cobrancas cobrancas={[cobranca, anteriorA]} chainId={31337} medidores={[comViolacao]} onPagar={() => undefined} onExtrato={() => undefined} pagando={false} carteira={null} />);
