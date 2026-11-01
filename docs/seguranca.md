@@ -153,6 +153,8 @@ Em 2026-11-01, com autorização do autor, a VPS foi migrada para a `v0.28.0` (n
 - **ESP32-001:** cadastrado como **medidor 4** com a conta owner via `cast send --unlocked` dentro do contêiner (`registrarMedidor("ESP32-001", "esp32-devkit-v1-001", 20000)`, sem cliente associado). Flash apagada, firmware `2.0.0` gravado, ativação com token novo (HTTP 201) e certificado assinado pela CA de cliente da VPS (`TLS_PROVISIONADO`). Chave Ed25519 nova: `0x9686…7839`.
 - **Relógio da chain:** a primeira leitura voltou 422 (`TimestampInvalido`). O contêiner do Anvil foi recriado no deploy e retomou o relógio do último bloco salvo (31/10 16:32 UTC), ficando 77.042 s atrás do relógio real. Corrigido com `cast rpc evm_setTime $(date +%s)` dentro do contêiner, sem apagar a chain. A leitura seguinte (sequência 2) voltou 201 e foi registrada on-chain. O problema volta a cada reinício do Anvil depois de um período sem blocos (ver `CLAUDE.md`, operação e deploy).
 
+No mesmo dia, a `v0.29.0` (#48, só o dApp Distributor: a tela Dispositivos foi unida a Medidores, e o CSV de Medidores ganhou a chave de assinatura) foi implantada pelo deploy automático do merge, sem migração: o CI e o `Deploy production` passaram, o `vps-decidir.sh` respondeu `manter` (mesmo `RegistroEnergia`) e o contêiner do Anvil não foi recriado, então o relógio da chain não atrasou. Verificado no bundle publicado em `distributor.<domínio>`: sem a rota `/dispositivos` e com a coluna "Chave de assinatura".
+
 ## 5. Situação dos achados
 
 - **Corrigidos e implantados na VPS:** B1, B2, B5, B6, B10 e B11.
