@@ -41,7 +41,7 @@ cd contracts && ENDERECO_RELAYER=0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65 \
 # 3) migração e primeiro administrador
 cd ../services/api && uv sync --frozen
 API_URL_BANCO_MIGRADOR="postgresql+psycopg://tcc_migrador:$PG_MIG@127.0.0.1:5432/tcc_api" API_PAPEL_APP=tcc_app uv run alembic upgrade head
-export API_AMBIENTE=development API_COOKIE_SEGURO=false API_DOCS_HABILITADA=true \
+export API_AMBIENTE=desenvolvimento API_COOKIE_SEGURO=false API_DOCS_HABILITADA=true \
   API_URL_BANCO="postgresql+psycopg://tcc_app:$PG_APP@127.0.0.1:5432/tcc_api" \
   API_URL_RPC=http://127.0.0.1:8545 API_ENDERECO_REGISTRO_ENERGIA=<endereço implantado> \
   API_ORIGENS_PERMITIDAS=http://127.0.0.1:5173 API_CHAVE_PRIVADA_RELAYER_ARQUIVO=<arquivo com a chave da conta #4>

@@ -76,7 +76,7 @@ services:
     # Mesmo UID do dono do arquivo da chave do relayer (0400) em .docker/api/.
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     environment:
-      API_AMBIENTE: development
+      API_AMBIENTE: desenvolvimento
       API_COOKIE_SEGURO: "false"
       API_URL_BANCO: postgresql+psycopg://tcc_app:${API_SENHA_APP:-}@postgres:5432/tcc_api
       API_URL_RPC: http://rpc-gateway:8080
