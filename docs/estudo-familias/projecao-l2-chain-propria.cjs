@@ -55,5 +55,5 @@ for (const N of [1000, 100000, 1000000]) {
 for (const [n, g] of [["L1 2 gwei", 2], ["L2 0,05 gwei", 0.05]])
   console.log("âncora", n, "por mês", f(brl(60000, g) * 30));
 // instalação (uma vez): ~392 mil de gás
-const inst = 196310 + 48614 + 79060 + 68400; // registerMeter + setMeterCustomer + provisionDevice + excedente da 1ª leitura
+const inst = 196310 + 48614 + 79060 + 68400; // registrarMedidor + setClienteMedidor + provisionarDispositivo + excedente da 1ª leitura
 for (const [n, g] of [["L2 típico", 0.05], ["L1 2 gwei", 2]]) console.log("instalação", n, f(brl(inst, g)));

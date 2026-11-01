@@ -3,41 +3,41 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Address } from "viem";
-import type { CustomerContext } from "./blockchain/registry";
-import type { InjectedProvider } from "./types/window";
+import type { ContextoCliente } from "./blockchain/registro";
+import type { ProvedorInjetado } from "./types/window";
 
-const registry = vi.hoisted(() => ({ assertRegistryDeployed: vi.fn(), loadCustomerContext: vi.fn() }));
-vi.mock("./blockchain/registry", async (original) => ({ ...(await original<object>()), ...registry }));
+const registro = vi.hoisted(() => ({ garantirRegistroImplantado: vi.fn(), carregarContextoCliente: vi.fn() }));
+vi.mock("./blockchain/registro", async (original) => ({ ...(await original<object>()), ...registro }));
 
 import App from "./App";
 
 const A: Address = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
 const B: Address = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC";
 
-function installWallet(account: Address | null) {
-  let accounts = account ? [account.toLowerCase()] : [];
-  const listeners = new Set<(accounts: string[]) => void>();
+function instalarCarteira(conta: Address | null) {
+  let contas = conta ? [conta.toLowerCase()] : [];
+  const ouvintes = new Set<(contas: string[]) => void>();
   window.ethereum = {
     request: async ({ method }: { method: string }) => {
-      if (method === "eth_accounts") return accounts;
+      if (method === "eth_accounts") return contas;
       if (method === "eth_chainId") return "0x7a69";
       throw new Error(method);
     },
-    on: (event: string, listener: (accounts: string[]) => void) => { if (event === "accountsChanged") listeners.add(listener); },
-    removeListener: (_event: string, listener: (accounts: string[]) => void) => listeners.delete(listener)
-  } as unknown as InjectedProvider;
-  return (next: Address) => act(() => {
-    accounts = [next.toLowerCase()];
-    listeners.forEach((listener) => listener(accounts));
+    on: (evento: string, ouvinte: (contas: string[]) => void) => { if (evento === "accountsChanged") ouvintes.add(ouvinte); },
+    removeListener: (_evento: string, ouvinte: (contas: string[]) => void) => ouvintes.delete(ouvinte)
+  } as unknown as ProvedorInjetado;
+  return (proximo: Address) => act(() => {
+    contas = [proximo.toLowerCase()];
+    ouvintes.forEach((ouvinte) => ouvinte(contas));
   });
 }
 
-const context = (account: Address): CustomerContext => ({ account, meters: [], bills: [], chainTimestamp: 0n });
+const contexto = (conta: Address): ContextoCliente => ({ conta, medidores: [], cobrancas: [], timestampChain: 0n });
 
 beforeEach(() => {
-  vi.stubEnv("VITE_ENERGY_REGISTRY_ADDRESS", "0x5FbDB2315678afecb367f032d93F642f64180aa3");
-  registry.assertRegistryDeployed.mockResolvedValue(undefined);
-  registry.loadCustomerContext.mockReset();
+  vi.stubEnv("VITE_ENDERECO_REGISTRO_ENERGIA", "0x5FbDB2315678afecb367f032d93F642f64180aa3");
+  registro.garantirRegistroImplantado.mockResolvedValue(undefined);
+  registro.carregarContextoCliente.mockReset();
 });
 afterEach(() => {
   cleanup();
@@ -48,30 +48,30 @@ afterEach(() => {
 
 describe("portal do cliente", () => {
   it("sem carteira mostra só a conexão, sem carregar dados", async () => {
-    installWallet(null);
+    instalarCarteira(null);
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Conecte a carteira associada ao seu medidor" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Início" })).toBeNull();
-    expect(registry.loadCustomerContext).not.toHaveBeenCalled();
+    expect(registro.carregarContextoCliente).not.toHaveBeenCalled();
   });
 
   it("lâmpada de tema disponível antes e depois de conectar", async () => {
-    installWallet(null);
+    instalarCarteira(null);
     render(<App />);
     expect(await screen.findByRole("button", { name: "Ativar tema escuro" })).toBeTruthy();
   });
 
   it("ao trocar de conta não exibe os dados carregados para a anterior", async () => {
-    const switchTo = installWallet(A);
-    let resolveA!: (value: CustomerContext) => void;
-    registry.loadCustomerContext
-      .mockReturnValueOnce(new Promise<CustomerContext>((resolve) => { resolveA = resolve; }))
-      .mockReturnValueOnce(new Promise<CustomerContext>(() => undefined));
+    const mudarPara = instalarCarteira(A);
+    let resolverA!: (valor: ContextoCliente) => void;
+    registro.carregarContextoCliente
+      .mockReturnValueOnce(new Promise<ContextoCliente>((resolve) => { resolverA = resolve; }))
+      .mockReturnValueOnce(new Promise<ContextoCliente>(() => undefined));
     render(<App />);
-    await waitFor(() => expect(registry.loadCustomerContext).toHaveBeenCalledTimes(1));
-    switchTo(B);
-    await waitFor(() => expect(registry.loadCustomerContext).toHaveBeenCalledTimes(2));
-    await act(async () => resolveA(context(A)));
+    await waitFor(() => expect(registro.carregarContextoCliente).toHaveBeenCalledTimes(1));
+    mudarPara(B);
+    await waitFor(() => expect(registro.carregarContextoCliente).toHaveBeenCalledTimes(2));
+    await act(async () => resolverA(contexto(A)));
     expect(screen.queryByRole("heading", { name: "Início" })).toBeNull();
     expect(screen.getByText("Carregando seus dados…")).toBeTruthy();
   });
@@ -79,14 +79,14 @@ describe("portal do cliente", () => {
 
 describe("rotas do portal do cliente", () => {
   it("link direto abre a tela após conectar; menu e voltar atualizam a URL", async () => {
-    const user = userEvent.setup();
+    const usuario = userEvent.setup();
     window.history.replaceState(null, "", "/medidor");
-    installWallet(A);
-    registry.loadCustomerContext.mockResolvedValue(context(A));
+    instalarCarteira(A);
+    registro.carregarContextoCliente.mockResolvedValue(contexto(A));
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Medidor" })).toBeTruthy();
 
-    await user.click(screen.getByRole("link", { name: "Cobranças" }));
+    await usuario.click(screen.getByRole("link", { name: "Cobranças" }));
     expect(window.location.pathname).toBe("/cobrancas");
     expect(screen.getByRole("link", { name: "Cobranças" }).getAttribute("aria-current")).toBe("page");
 
@@ -97,38 +97,38 @@ describe("rotas do portal do cliente", () => {
     expect(window.location.pathname).toBe("/medidor");
     expect(screen.getByRole("heading", { name: "Medidor" })).toBeTruthy();
     // Navegar não recarrega dados da blockchain.
-    expect(registry.loadCustomerContext).toHaveBeenCalledTimes(1);
+    expect(registro.carregarContextoCliente).toHaveBeenCalledTimes(1);
   });
 
   it("menu Registros abre /registros sem recarregar os dados", async () => {
-    const user = userEvent.setup();
-    installWallet(A);
-    registry.loadCustomerContext.mockResolvedValue(context(A));
+    const usuario = userEvent.setup();
+    instalarCarteira(A);
+    registro.carregarContextoCliente.mockResolvedValue(contexto(A));
     render(<App />);
-    await user.click(await screen.findByRole("link", { name: "Registros" }));
+    await usuario.click(await screen.findByRole("link", { name: "Registros" }));
     expect(window.location.pathname).toBe("/registros");
     expect(screen.getByRole("heading", { name: "Registros" })).toBeTruthy();
     expect(screen.getByText("Nenhum medidor associado a esta carteira")).toBeTruthy();
-    expect(registry.loadCustomerContext).toHaveBeenCalledTimes(1);
+    expect(registro.carregarContextoCliente).toHaveBeenCalledTimes(1);
   });
 
   it("caminho desconhecido mostra página não encontrada com volta ao início", async () => {
-    const user = userEvent.setup();
+    const usuario = userEvent.setup();
     window.history.replaceState(null, "", "/nao-existe");
-    installWallet(A);
-    registry.loadCustomerContext.mockResolvedValue(context(A));
+    instalarCarteira(A);
+    registro.carregarContextoCliente.mockResolvedValue(contexto(A));
     render(<App />);
     expect(await screen.findByText("Página não encontrada")).toBeTruthy();
-    await user.click(screen.getByRole("link", { name: "Ir para o início" }));
+    await usuario.click(screen.getByRole("link", { name: "Ir para o início" }));
     expect(window.location.pathname).toBe("/");
     expect(screen.getByRole("heading", { name: "Início" })).toBeTruthy();
   });
 
   it("link direto sem carteira continua na tela de conexão", async () => {
     window.history.replaceState(null, "", "/cobrancas");
-    installWallet(null);
+    instalarCarteira(null);
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Conecte a carteira associada ao seu medidor" })).toBeTruthy();
-    expect(registry.loadCustomerContext).not.toHaveBeenCalled();
+    expect(registro.carregarContextoCliente).not.toHaveBeenCalled();
   });
 });

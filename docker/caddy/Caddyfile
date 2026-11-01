@@ -24,19 +24,19 @@
 	header {
 		X-Frame-Options "DENY"
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-pavF77zBbWaKwJEPe5O6KkOfGgRc7p7Vzi16iJOhgtI='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://rpc.{$PUBLIC_DOMAIN} https://api.coingecko.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-0fJjMlAL7UqLAgR71s5P3+l7qwkKXvtqt4og93/0vTE='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://rpc.{$DOMINIO_PUBLICO} https://api.coingecko.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 		defer
 	}
 }
 
-client.{$PUBLIC_DOMAIN} {
+client.{$DOMINIO_PUBLICO} {
 	import dapp
 	reverse_proxy client:8080
 }
 
 # API do portal na mesma origem do dApp (cookie de sessão sem CORS). Só /api/* chega à API; /healthz e /readyz ficam
-# internos. O Caddy define o X-Forwarded-For (a API usa API_TRUSTED_PROXY_HOPS=1 e lê só a entrada dele).
-distributor.{$PUBLIC_DOMAIN} {
+# internos. O Caddy define o X-Forwarded-For (a API usa API_SALTOS_PROXY_CONFIAVEIS=1 e lê só a entrada dele).
+distributor.{$DOMINIO_PUBLICO} {
 	handle /api/* {
 		import seguranca
 		request_body {
@@ -52,7 +52,7 @@ distributor.{$PUBLIC_DOMAIN} {
 
 # O RPC Gateway limita chamadas por IP a partir do X-Forwarded-For que o Caddy define (o valor enviado pelo
 # cliente é descartado, porque nenhum proxy à frente do Caddy é confiável).
-rpc.{$PUBLIC_DOMAIN} {
+rpc.{$DOMINIO_PUBLICO} {
 	import seguranca
 	reverse_proxy rpc-gateway:8080
 }

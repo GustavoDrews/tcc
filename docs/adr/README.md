@@ -15,3 +15,4 @@ Decisões da entrega "autenticação, perfis, API e relayer". Formato: contexto,
 | [0009](0009-sem-ota.md) | Sem OTA (decisão do orientador, reafirmada) |
 | [0010](0010-estrategia-de-testes.md) | Estratégia de testes e isolamento |
 | [0011](0011-wifi-adiado.md) | Configuração de Wi-Fi adiada e dApp do Cliente intocado |
+| [0012](0012-identificadores-em-portugues.md) | Identificadores, interfaces e logs em português |

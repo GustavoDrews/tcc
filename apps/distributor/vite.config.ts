@@ -8,6 +8,6 @@ export default defineConfig(({ mode }) => ({
   server: {
     host: "127.0.0.1",
     // O portal fala com a API na mesma origem (cookie de sessão sem CORS): em desenvolvimento, o Vite repassa `/api`.
-    proxy: { "/api": { target: loadEnv(mode, ".", "").API_PROXY_TARGET || "http://127.0.0.1:8000" } }
+    proxy: { "/api": { target: loadEnv(mode, ".", "").API_DESTINO_PROXY || "http://127.0.0.1:8000" } }
   }
 }));

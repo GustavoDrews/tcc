@@ -1,0 +1,1835 @@
+[
+  {
+    "type": "constructor",
+    "inputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "AVISO_TROCA_CLIENTE",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MAX_DESVIO_TIMESTAMP_FUTURO",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "aceitarTrocaCliente",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "novoCliente",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "aplicarTrocaCliente",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "ativarMedidor",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "autorizarOperador",
+    "inputs": [
+      {
+        "name": "operador",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "autorizarOracle",
+    "inputs": [
+      {
+        "name": "oracle",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "calcularHashDados",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "timestamp",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "tensaoMv",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "correnteMa",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "potenciaAtivaMw",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "energiaWh",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "fatorPotencia",
+        "type": "uint16",
+        "internalType": "uint16"
+      },
+      {
+        "name": "sequencia",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "violacaoDetectada",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "stateMutability": "pure"
+  },
+  {
+    "type": "function",
+    "name": "cancelarCobranca",
+    "inputs": [
+      {
+        "name": "idCobranca",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "motivo",
+        "type": "string",
+        "internalType": "string"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "cancelarTrocaCliente",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "clienteDoMedidor",
+    "inputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "criarCobranca",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "indiceLeituraInicial",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "indiceLeituraFinal",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "vencimento",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "idCobranca",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "desativarMedidor",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "getCobranca",
+    "inputs": [
+      {
+        "name": "idCobranca",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "internalType": "struct RegistroEnergia.Cobranca",
+        "components": [
+          {
+            "name": "id",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "idMedidor",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "cliente",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "inicioPeriodo",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "fimPeriodo",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "indiceLeituraInicial",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "indiceLeituraFinal",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "consumoWh",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "tarifaWeiPorWh",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "valorWei",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "vencimento",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "paga",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "criadaEm",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "pagaEm",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "cancelada",
+            "type": "bool",
+            "internalType": "bool"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getIdsCobrancasDoCliente",
+    "inputs": [
+      {
+        "name": "cliente",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256[]",
+        "internalType": "uint256[]"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getIdsCobrancasDoMedidor",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256[]",
+        "internalType": "uint256[]"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getLeitura",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "indice",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "internalType": "struct RegistroEnergia.Leitura",
+        "components": [
+          {
+            "name": "timestamp",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "tensaoMv",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "correnteMa",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "potenciaAtivaMw",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "energiaWh",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "fatorPotencia",
+            "type": "uint16",
+            "internalType": "uint16"
+          },
+          {
+            "name": "sequencia",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "violacaoDetectada",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "hashDados",
+            "type": "bytes32",
+            "internalType": "bytes32"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getMedidor",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "internalType": "struct RegistroEnergia.Medidor",
+        "components": [
+          {
+            "name": "id",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "idDispositivo",
+            "type": "bytes32",
+            "internalType": "bytes32"
+          },
+          {
+            "name": "identidadeDispositivo",
+            "type": "bytes32",
+            "internalType": "bytes32"
+          },
+          {
+            "name": "chavePublica",
+            "type": "bytes32",
+            "internalType": "bytes32"
+          },
+          {
+            "name": "ativo",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "registradoEm",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "versaoFirmware",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "violacaoDetectada",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "ultimaSequencia",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "ultimoTimestamp",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "ultimaEnergiaWh",
+            "type": "uint256",
+            "internalType": "uint256"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getQuantidadeLeituras",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getTrocaCliente",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "internalType": "struct RegistroEnergia.TrocaCliente",
+        "components": [
+          {
+            "name": "cliente",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "propostaEm",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "efetivaEm",
+            "type": "uint256",
+            "internalType": "uint256"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getUltimaLeitura",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "internalType": "struct RegistroEnergia.Leitura",
+        "components": [
+          {
+            "name": "timestamp",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "tensaoMv",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "correnteMa",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "potenciaAtivaMw",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "energiaWh",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "fatorPotencia",
+            "type": "uint16",
+            "internalType": "uint16"
+          },
+          {
+            "name": "sequencia",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "violacaoDetectada",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "hashDados",
+            "type": "bytes32",
+            "internalType": "bytes32"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getUltimaSequencia",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "indiceLeituraEntradaCliente",
+    "inputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "medidorDaChavePublica",
+    "inputs": [
+      {
+        "name": "",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "medidorDoDispositivo",
+    "inputs": [
+      {
+        "name": "",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "operadoresAutorizados",
+    "inputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "oraclesAutorizados",
+    "inputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "owner",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "pagarCobranca",
+    "inputs": [
+      {
+        "name": "idCobranca",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "payable"
+  },
+  {
+    "type": "function",
+    "name": "pausado",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "pausar",
+    "inputs": [],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "proporClienteMedidor",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "cliente",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "provisionarDispositivo",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "chavePublica",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "proximoIdCobranca",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "proximoIdMedidor",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "registrarLeitura",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "timestamp",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "tensaoMv",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "correnteMa",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "potenciaAtivaMw",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "energiaWh",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "fatorPotencia",
+        "type": "uint16",
+        "internalType": "uint16"
+      },
+      {
+        "name": "sequencia",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "violacaoDetectada",
+        "type": "bool",
+        "internalType": "bool"
+      },
+      {
+        "name": "hashDados",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "registrarMedidor",
+    "inputs": [
+      {
+        "name": "idDispositivo",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "identidadeDispositivo",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "versaoFirmware",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "regularizarViolacao",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "motivo",
+        "type": "string",
+        "internalType": "string"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "retomar",
+    "inputs": [],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "revogarOperador",
+    "inputs": [
+      {
+        "name": "operador",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "revogarOracle",
+    "inputs": [
+      {
+        "name": "oracle",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setClienteMedidor",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "cliente",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setIdentidadeDispositivo",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "identidadeDispositivo",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setTarifa",
+    "inputs": [
+      {
+        "name": "weiPorWh",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setVersaoFirmware",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "versaoFirmware",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "tarifaWeiPorWh",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "event",
+    "name": "ClienteAssociado",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "cliente",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "CobrancaCancelada",
+    "inputs": [
+      {
+        "name": "idCobranca",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "cliente",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "valorWei",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "indiceLeituraInicial",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "indiceLeituraFinal",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "motivo",
+        "type": "string",
+        "indexed": false,
+        "internalType": "string"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "CobrancaCriada",
+    "inputs": [
+      {
+        "name": "idCobranca",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "cliente",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "inicioPeriodo",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "fimPeriodo",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "consumoWh",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "tarifaWeiPorWh",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "valorWei",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "vencimento",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "CobrancaPaga",
+    "inputs": [
+      {
+        "name": "idCobranca",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "cliente",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "valorWei",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "pagaEm",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "DispositivoProvisionado",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "idDispositivo",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "chavePublica",
+        "type": "bytes32",
+        "indexed": false,
+        "internalType": "bytes32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "IdentidadeDispositivoAtualizada",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "identidadeDispositivo",
+        "type": "bytes32",
+        "indexed": false,
+        "internalType": "bytes32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "LeituraRegistrada",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "sequencia",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "timestamp",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "hashDados",
+        "type": "bytes32",
+        "indexed": false,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "violacaoDetectada",
+        "type": "bool",
+        "indexed": false,
+        "internalType": "bool"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "MedidorAtivado",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "MedidorDesativado",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "MedidorRegistrado",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "idDispositivo",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "identidadeDispositivo",
+        "type": "bytes32",
+        "indexed": false,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "versaoFirmware",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "OperadorAutorizado",
+    "inputs": [
+      {
+        "name": "operador",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "OperadorRevogado",
+    "inputs": [
+      {
+        "name": "operador",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "OracleAutorizado",
+    "inputs": [
+      {
+        "name": "oracle",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "OracleRevogado",
+    "inputs": [
+      {
+        "name": "oracle",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "Pausado",
+    "inputs": [
+      {
+        "name": "conta",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "ResumoEnergiaRegistrado",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "sequencia",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "energiaAnteriorWh",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "energiaWh",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "consumoWh",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "violacaoDetectada",
+        "type": "bool",
+        "indexed": false,
+        "internalType": "bool"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "Retomado",
+    "inputs": [
+      {
+        "name": "conta",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "TarifaAtualizada",
+    "inputs": [
+      {
+        "name": "weiPorWh",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "TrocaClienteCancelada",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "TrocaClienteProposta",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "cliente",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "efetivaEm",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "VersaoFirmwareAtualizada",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "versaoFirmware",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "ViolacaoDetectada",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "timestamp",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "ViolacaoRegularizada",
+    "inputs": [
+      {
+        "name": "idMedidor",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "timestamp",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "motivo",
+        "type": "string",
+        "indexed": false,
+        "internalType": "string"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "error",
+    "name": "ApenasOperador",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ApenasOwner",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "AvisoTrocaClienteEmCurso",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ChavePublicaJaRegistrada",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ClienteNaoAssociado",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "CobrancaInexistente",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "CobrancaJaCancelada",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "CobrancaJaExiste",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "CobrancaJaPaga",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ConsumoZero",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ContadorEnergiaDiminuiu",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ContratoPausado",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "DispositivoJaProvisionado",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "DispositivoJaRegistrado",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "EnderecoZero",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "FatorPotenciaInvalido",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "HashDadosDivergente",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "LeiturasAntesDoCliente",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "MedidorInativo",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "MedidorInvalido",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "MotivoCancelamentoVazio",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "MotivoRegularizacaoVazio",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NaoClienteDaCobranca",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NaoClienteDoMedidor",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "OracleNaoAutorizado",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "PeriodoCobrancaInvalido",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "PropostaAlterada",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "SemTrocaClientePendente",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "SequenciaNaoCrescente",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "TarifaNaoDefinida",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "TimestampInvalido",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "TransferenciaPagamentoFalhou",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "TrocaClienteExigeAviso",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ValorCobrancaExcedido",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ValorPagamentoIncorreto",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ValorZero",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "VencimentoInvalido",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ViolacaoJaDetectada",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ViolacaoNaoDetectada",
+    "inputs": []
+  }
+]

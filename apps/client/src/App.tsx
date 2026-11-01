@@ -1,325 +1,325 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createRegistryPublicClient } from "./blockchain/clients";
-import { resolveBlockchainConfig, type BlockchainConfig } from "./blockchain/config";
-import { sameAddress } from "./blockchain/customer";
+import { criarClientePublicoRegistro } from "./blockchain/conexoes";
+import { resolverConfigBlockchain, type ConfigBlockchain } from "./blockchain/config";
+import { mesmoEndereco } from "./blockchain/cliente";
 import {
-  assertRegistryDeployed,
-  findBillPaymentTx,
-  loadCustomerContext,
-  loadReadingRecords,
-  submitBillPayment,
-  submitCustomerChangeAcceptance,
-  type CustomerContext
-} from "./blockchain/registry";
+  garantirRegistroImplantado,
+  encontrarTxPagamentoCobranca,
+  carregarContextoCliente,
+  carregarRegistrosLeitura,
+  enviarPagamentoCobranca,
+  enviarAceiteTrocaCliente,
+  type ContextoCliente
+} from "./blockchain/registro";
 import {
-  applyAccountsChanged,
-  connectWalletWithAccountPicker,
-  detectAuthorizedWallet,
-  type ConnectedWallet
-} from "./blockchain/wallet";
-import { TransactionRevertedError, contractErrorMessage } from "./blockchain/errors";
-import { buildStatement } from "./bills/statement";
-import { BillStatement } from "./components/BillStatement";
-import { Bills } from "./pages/Bills";
-import { Consumption } from "./pages/Consumption";
-import { Home } from "./pages/Home";
-import { MyMeters } from "./pages/MyMeters";
-import { Records } from "./pages/Records";
-import { pendingTransferCount } from "./transfer/transfer";
-import type { Bill } from "@tcc/types/src/index";
+  aplicarContasAlteradas,
+  conectarCarteiraEscolhendoConta,
+  detectarCarteiraAutorizada,
+  type CarteiraConectada
+} from "./blockchain/carteira";
+import { ErroTransacaoRevertida, mensagemErroContrato } from "./blockchain/erros";
+import { montarExtrato } from "./bills/extrato";
+import { ExtratoCobranca } from "./components/ExtratoCobranca";
+import { Cobrancas } from "./pages/Cobrancas";
+import { Consumo } from "./pages/Consumo";
+import { Inicio } from "./pages/Inicio";
+import { MeusMedidores } from "./pages/MeusMedidores";
+import { Registros } from "./pages/Registros";
+import { quantidadeTransferenciasPendentes } from "./transfer/transferencia";
+import type { Cobranca } from "@tcc/types/src/index";
 import type { Address, Hash } from "viem";
 import { Blocks, ChartColumn, Gauge, House, ReceiptText, RefreshCw, Wallet } from "lucide-react";
-import { Button, EmptyState, LumenMark, Skeleton, ThemeToggle, Notice, TxStatus, formatAddress, isTransactionInFlight, nowSeconds, plural, usePageChrome, usePathRoute, type TransactionState } from "@tcc/ui";
+import { Botao, EstadoVazio, MarcaLumen, Esqueleto, AlternarTema, Aviso, EstadoTransacao, formatarEndereco, isTransacaoEmAndamento, agoraSegundos, plural, useMolduraPagina, useRotaCaminho, type SituacaoTransacao } from "@tcc/ui";
 
-type Page = "home" | "consumption" | "bills" | "meter" | "records";
+type Pagina = "inicio" | "consumo" | "cobrancas" | "medidor" | "registros";
 
 const CHAIN_ID = 31337;
-const paths: Record<Page, string> = { home: "/", consumption: "/consumo", bills: "/cobrancas", meter: "/medidor", records: "/registros" };
-const navigation = [
-  { id: "home", label: "Início", icon: House },
-  { id: "consumption", label: "Consumo", icon: ChartColumn },
-  { id: "bills", label: "Cobranças", icon: ReceiptText },
-  { id: "meter", label: "Medidor", icon: Gauge },
-  { id: "records", label: "Registros", icon: Blocks }
-] as const satisfies ReadonlyArray<{ id: Page; label: string; icon: unknown }>;
+const caminhos: Record<Pagina, string> = { inicio: "/", consumo: "/consumo", cobrancas: "/cobrancas", medidor: "/medidor", registros: "/registros" };
+const navegacao = [
+  { id: "inicio", rotulo: "Início", icone: House },
+  { id: "consumo", rotulo: "Consumo", icone: ChartColumn },
+  { id: "cobrancas", rotulo: "Cobranças", icone: ReceiptText },
+  { id: "medidor", rotulo: "Medidor", icone: Gauge },
+  { id: "registros", rotulo: "Registros", icone: Blocks }
+] as const satisfies ReadonlyArray<{ id: Pagina; rotulo: string; icone: unknown }>;
 
-type TxLabels = Partial<Record<"awaiting-wallet" | "preparing" | "submitted" | "confirming" | "confirmed", string>>;
+type RotulosTx = Partial<Record<"aguardando-carteira" | "preparando" | "enviada" | "confirmando" | "confirmada", string>>;
 
-const pageTitles: Record<Page, string> = { home: "Início", consumption: "Consumo", bills: "Cobranças", meter: "Medidor", records: "Registros" };
+const titulosPagina: Record<Pagina, string> = { inicio: "Início", consumo: "Consumo", cobrancas: "Cobranças", medidor: "Medidor", registros: "Registros" };
 
-const paymentLabels: TxLabels = { "awaiting-wallet": "Confirme o pagamento na sua carteira…", confirmed: "Pagamento confirmado." };
+const rotulosPagamento: RotulosTx = { "aguardando-carteira": "Confirme o pagamento na sua carteira…", confirmada: "Pagamento confirmado." };
 
-const transferLabels: TxLabels & { failure: string } = {
-  "awaiting-wallet": "Confirme a transferência na sua carteira…",
-  confirming: "Registrando a transferência…",
-  confirmed: "Transferência aceita. O medidor passou para a nova carteira.",
-  failure: "Não foi possível registrar a transferência."
+const rotulosTransferencia: RotulosTx & { falha: string } = {
+  "aguardando-carteira": "Confirme a transferência na sua carteira…",
+  confirmando: "Registrando a transferência…",
+  confirmada: "Transferência aceita. O medidor passou para a nova carteira.",
+  falha: "Não foi possível registrar a transferência."
 };
 
 // A carteira recusar a operação é um caminho normal, não uma falha: o texto do viem/MetaMask vem em inglês.
-function isWalletRejection(error: unknown): boolean {
-  const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
-  const text = error instanceof Error ? error.message : "";
-  return code === 4001 || /user rejected|user denied/i.test(text);
+function isRecusaCarteira(erro: unknown): boolean {
+  const codigo = erro && typeof erro === "object" && "code" in erro ? erro.code : undefined;
+  const texto = erro instanceof Error ? erro.message : "";
+  return codigo === 4001 || /user rejected|user denied/i.test(texto);
 }
 
-function messageFromError(error: unknown): string {
-  const contract = contractErrorMessage(error);
-  if (contract) return contract;
-  if (isWalletRejection(error)) return "Você cancelou a operação na carteira.";
-  if (error && typeof error === "object" && "shortMessage" in error && typeof error.shortMessage === "string") {
-    return error.shortMessage;
+function mensagemDoErro(erro: unknown): string {
+  const contrato = mensagemErroContrato(erro);
+  if (contrato) return contrato;
+  if (isRecusaCarteira(erro)) return "Você cancelou a operação na carteira.";
+  if (erro && typeof erro === "object" && "shortMessage" in erro && typeof erro.shortMessage === "string") {
+    return erro.shortMessage;
   }
-  return error instanceof Error ? error.message : String(error);
+  return erro instanceof Error ? erro.message : String(erro);
 }
 
 export default function App() {
-  const { page, navigate, link } = usePathRoute(paths);
-  const [statementBill, setStatementBill] = useState<Bill | null>(null);
-  const [paymentTx, setPaymentTx] = useState<{ billId: bigint; hash: Hash | null } | null>(null);
-  const [config, setConfig] = useState<BlockchainConfig | null>(null);
-  const [configError, setConfigError] = useState("");
-  const [publicClient, setPublicClient] = useState<ReturnType<typeof createRegistryPublicClient> | null>(null);
-  const [wallet, setWallet] = useState<ConnectedWallet | null>(null);
-  const [walletError, setWalletError] = useState("");
-  const [context, setContext] = useState<CustomerContext | null>(null);
-  const [loadError, setLoadError] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [transaction, setTransaction] = useState<TransactionState>({ phase: "idle" });
-  const [transactionLabels, setTransactionLabels] = useState<TxLabels>(paymentLabels);
-  usePageChrome(page, `${page ? pageTitles[page] : "Página não encontrada"} · Lumen Cliente`);
+  const { pagina, navegar, link } = useRotaCaminho(caminhos);
+  const [cobrancaExtrato, setCobrancaExtrato] = useState<Cobranca | null>(null);
+  const [txPagamento, setTxPagamento] = useState<{ idCobranca: bigint; hash: Hash | null } | null>(null);
+  const [config, setConfig] = useState<ConfigBlockchain | null>(null);
+  const [erroConfig, setErroConfig] = useState("");
+  const [clientePublico, setClientePublico] = useState<ReturnType<typeof criarClientePublicoRegistro> | null>(null);
+  const [carteira, setCarteira] = useState<CarteiraConectada | null>(null);
+  const [erroCarteira, setErroCarteira] = useState("");
+  const [contexto, setContexto] = useState<ContextoCliente | null>(null);
+  const [erroCarga, setErroCarga] = useState("");
+  const [carregando, setCarregando] = useState(false);
+  const [transacao, setTransacao] = useState<SituacaoTransacao>({ fase: "ocioso" });
+  const [rotulosTransacao, setRotulosTransacao] = useState<RotulosTx>(rotulosPagamento);
+  useMolduraPagina(pagina, `${pagina ? titulosPagina[pagina] : "Página não encontrada"} · Lumen Cliente`);
 
-  const walletRef = useRef<ConnectedWallet | null>(null);
-  const loadSequence = useRef(0);
-  walletRef.current = wallet;
+  const carteiraRef = useRef<CarteiraConectada | null>(null);
+  const sequenciaCarga = useRef(0);
+  carteiraRef.current = carteira;
 
   useEffect(() => {
     try {
-      const resolved = resolveBlockchainConfig(
-        import.meta.env.VITE_ANVIL_RPC_URL,
-        import.meta.env.VITE_ENERGY_REGISTRY_ADDRESS
+      const resolvido = resolverConfigBlockchain(
+        import.meta.env.VITE_URL_RPC_ANVIL,
+        import.meta.env.VITE_ENDERECO_REGISTRO_ENERGIA
       );
-      setConfig(resolved);
-      setPublicClient(createRegistryPublicClient(resolved));
-    } catch (error) {
-      setConfigError(messageFromError(error));
+      setConfig(resolvido);
+      setClientePublico(criarClientePublicoRegistro(resolvido));
+    } catch (erro) {
+      setErroConfig(mensagemDoErro(erro));
     }
   }, []);
 
   useEffect(() => {
-    const provider = window.ethereum;
-    if (!provider) return;
+    const provedor = window.ethereum;
+    if (!provedor) return;
 
-    const handleChainChanged = (chainId: string) => {
-      setWallet((current) => current ? { ...current, chainId: Number(chainId) } : current);
+    const handleChainAlterada = (chainId: string) => {
+      setCarteira((atual) => atual ? { ...atual, chainId: Number(chainId) } : atual);
     };
-    const handleAccountsChanged = (accounts: string[]) => {
+    const handleContasAlteradas = (contas: string[]) => {
       try {
-        setWalletError("");
-        setTransaction({ phase: "idle" });
-        setWallet((current) => applyAccountsChanged(current, accounts));
-      } catch (error) {
-        setWalletError(messageFromError(error));
+        setErroCarteira("");
+        setTransacao({ fase: "ocioso" });
+        setCarteira((atual) => aplicarContasAlteradas(atual, contas));
+      } catch (erro) {
+        setErroCarteira(mensagemDoErro(erro));
       }
     };
 
-    void detectAuthorizedWallet(provider)
-      .then((detected) => setWallet((current) => current ?? detected))
+    void detectarCarteiraAutorizada(provedor)
+      .then((detectado) => setCarteira((atual) => atual ?? detectado))
       .catch(() => undefined);
 
-    provider.on("chainChanged", handleChainChanged);
-    provider.on("accountsChanged", handleAccountsChanged);
+    provedor.on("chainChanged", handleChainAlterada);
+    provedor.on("accountsChanged", handleContasAlteradas);
     return () => {
-      provider.removeListener("chainChanged", handleChainChanged);
-      provider.removeListener("accountsChanged", handleAccountsChanged);
+      provedor.removeListener("chainChanged", handleChainAlterada);
+      provedor.removeListener("accountsChanged", handleContasAlteradas);
     };
   }, []);
 
-  const account = wallet?.address;
-  const onLocalNetwork = wallet?.chainId === CHAIN_ID;
+  const conta = carteira?.endereco;
+  const onRedeLocal = carteira?.chainId === CHAIN_ID;
 
-  const loadContext = useCallback(async () => {
-    if (!config || !publicClient || !account || !onLocalNetwork) return;
-    const sequence = ++loadSequence.current;
-    setLoading(true);
-    setLoadError("");
+  const carregarContexto = useCallback(async () => {
+    if (!config || !clientePublico || !conta || !onRedeLocal) return;
+    const sequencia = ++sequenciaCarga.current;
+    setCarregando(true);
+    setErroCarga("");
     try {
-      await assertRegistryDeployed(publicClient, config);
-      const loaded = await loadCustomerContext(publicClient, config, account);
-      if (sequence === loadSequence.current) setContext(loaded);
-    } catch (error) {
-      if (sequence === loadSequence.current) setLoadError(messageFromError(error));
+      await garantirRegistroImplantado(clientePublico, config);
+      const carregado = await carregarContextoCliente(clientePublico, config, conta);
+      if (sequencia === sequenciaCarga.current) setContexto(carregado);
+    } catch (erro) {
+      if (sequencia === sequenciaCarga.current) setErroCarga(mensagemDoErro(erro));
     } finally {
-      if (sequence === loadSequence.current) setLoading(false);
+      if (sequencia === sequenciaCarga.current) setCarregando(false);
     }
-  }, [config, publicClient, account, onLocalNetwork]);
+  }, [config, clientePublico, conta, onRedeLocal]);
 
   useEffect(() => {
-    setLoadError("");
-    if (!account || !onLocalNetwork) setLoading(false);
-    void loadContext();
+    setErroCarga("");
+    if (!conta || !onRedeLocal) setCarregando(false);
+    void carregarContexto();
     return () => {
-      loadSequence.current += 1;
+      sequenciaCarga.current += 1;
     };
-  }, [loadContext, account, onLocalNetwork]);
+  }, [carregarContexto, conta, onRedeLocal]);
 
   // Nunca exibir dados carregados para uma conta anterior.
-  const visibleContext = useMemo(
-    () => context && account && sameAddress(context.account, account) ? context : null,
-    [context, account]
+  const contextoVisivel = useMemo(
+    () => contexto && conta && mesmoEndereco(contexto.conta, conta) ? contexto : null,
+    [contexto, conta]
   );
 
-  async function connectWallet() {
-    const provider = window.ethereum;
-    if (!provider) {
-      setWalletError("Nenhuma carteira encontrada neste navegador. Instale uma extensão de carteira, como a MetaMask, e tente de novo.");
+  async function conectarCarteira() {
+    const provedor = window.ethereum;
+    if (!provedor) {
+      setErroCarteira("Nenhuma carteira encontrada neste navegador. Instale uma extensão de carteira, como a MetaMask, e tente de novo.");
       return;
     }
     try {
-      setWalletError("");
-      setWallet(await connectWalletWithAccountPicker(provider));
-      setTransaction({ phase: "idle" });
-    } catch (error) {
-      setWalletError(messageFromError(error));
+      setErroCarteira("");
+      setCarteira(await conectarCarteiraEscolhendoConta(provedor));
+      setTransacao({ fase: "ocioso" });
+    } catch (erro) {
+      setErroCarteira(mensagemDoErro(erro));
     }
   }
 
-  async function payBill(bill: Bill) {
-    const payer = walletRef.current;
-    const provider = window.ethereum;
-    if (paying) return;
-    if (!config || !publicClient || !payer || !provider) {
-      setTransaction({ phase: "error", message: "Não foi possível pagar. Conecte sua carteira e tente de novo." });
+  async function pagarCobranca(cobranca: Cobranca) {
+    const pagador = carteiraRef.current;
+    const provedor = window.ethereum;
+    if (pagando) return;
+    if (!config || !clientePublico || !pagador || !provedor) {
+      setTransacao({ fase: "erro", mensagem: "Não foi possível pagar. Conecte sua carteira e tente de novo." });
       return;
     }
-    if (payer.chainId !== CHAIN_ID) {
-      setTransaction({ phase: "error", message: "Troque a carteira para a rede do sistema para pagar." });
+    if (pagador.chainId !== CHAIN_ID) {
+      setTransacao({ fase: "erro", mensagem: "Troque a carteira para a rede do sistema para pagar." });
       return;
     }
 
     // Só atualiza o feedback se a conta que iniciou o pagamento ainda for a conta ativa.
-    const stillPayer = () => sameAddress(walletRef.current?.address, payer.address);
-    setTransactionLabels(paymentLabels);
-    setTransaction({ phase: "preparing" });
-    let submittedHash: Hash | undefined;
+    const aindaPagador = () => mesmoEndereco(carteiraRef.current?.endereco, pagador.endereco);
+    setRotulosTransacao(rotulosPagamento);
+    setTransacao({ fase: "preparando" });
+    let hashEnviado: Hash | undefined;
     try {
-      const result = await submitBillPayment(
-        publicClient,
+      const resultado = await enviarPagamentoCobranca(
+        clientePublico,
         config,
-        payer.address,
-        provider,
-        bill.id,
+        pagador.endereco,
+        provedor,
+        cobranca.id,
         (hash) => {
-          submittedHash = hash;
-          if (stillPayer()) setTransaction({ phase: "submitted", hash });
+          hashEnviado = hash;
+          if (aindaPagador()) setTransacao({ fase: "enviada", hash });
         },
         () => {
-          if (submittedHash && stillPayer()) setTransaction({ phase: "confirming", hash: submittedHash });
+          if (hashEnviado && aindaPagador()) setTransacao({ fase: "confirmando", hash: hashEnviado });
         },
         () => {
-          if (stillPayer()) setTransaction({ phase: "awaiting-wallet" });
+          if (aindaPagador()) setTransacao({ fase: "aguardando-carteira" });
         }
       );
-      if (stillPayer()) setTransaction({ phase: "confirmed", hash: result.hash });
-    } catch (error) {
-      if (stillPayer()) {
-        setTransaction(error instanceof TransactionRevertedError
-          ? { phase: "reverted", hash: error.hash, message: "O registro não aceitou o pagamento. O valor não foi transferido." }
+      if (aindaPagador()) setTransacao({ fase: "confirmada", hash: resultado.hash });
+    } catch (erro) {
+      if (aindaPagador()) {
+        setTransacao(erro instanceof ErroTransacaoRevertida
+          ? { fase: "recusada", hash: erro.hash, mensagem: "O registro não aceitou o pagamento. O valor não foi transferido." }
           : {
-              phase: "error",
-              message: `Não foi possível pagar. ${messageFromError(error)}`,
-              ...(submittedHash ? { hash: submittedHash } : {})
+              fase: "erro",
+              mensagem: `Não foi possível pagar. ${mensagemDoErro(erro)}`,
+              ...(hashEnviado ? { hash: hashEnviado } : {})
             });
       }
     } finally {
-      void loadContext();
+      void carregarContexto();
     }
   }
 
-  async function acceptTransfer(meterId: bigint, newCustomer: Address) {
-    const owner = walletRef.current;
-    const provider = window.ethereum;
-    if (isTransactionInFlight(transaction)) return;
-    if (!config || !publicClient || !owner || !provider || owner.chainId !== CHAIN_ID) {
-      setTransaction({ phase: "error", message: "Troque a carteira para a rede do sistema para continuar." });
+  async function aceitarTransferencia(idMedidor: bigint, novoCliente: Address) {
+    const owner = carteiraRef.current;
+    const provedor = window.ethereum;
+    if (isTransacaoEmAndamento(transacao)) return;
+    if (!config || !clientePublico || !owner || !provedor || owner.chainId !== CHAIN_ID) {
+      setTransacao({ fase: "erro", mensagem: "Troque a carteira para a rede do sistema para continuar." });
       return;
     }
-    const stillOwner = () => sameAddress(walletRef.current?.address, owner.address);
-    const { failure, ...labels } = transferLabels;
-    setTransactionLabels(labels);
-    setTransaction({ phase: "preparing" });
-    let submittedHash: Hash | undefined;
+    const aindaOwner = () => mesmoEndereco(carteiraRef.current?.endereco, owner.endereco);
+    const { falha, ...rotulos } = rotulosTransferencia;
+    setRotulosTransacao(rotulos);
+    setTransacao({ fase: "preparando" });
+    let hashEnviado: Hash | undefined;
     try {
-      const hash = await submitCustomerChangeAcceptance(publicClient, config, owner.address, provider, meterId, newCustomer, (phase) => {
-        if (phase.phase !== "awaiting-wallet") submittedHash = phase.hash;
-        if (stillOwner()) setTransaction(phase);
+      const hash = await enviarAceiteTrocaCliente(clientePublico, config, owner.endereco, provedor, idMedidor, novoCliente, (fase) => {
+        if (fase.fase !== "aguardando-carteira") hashEnviado = fase.hash;
+        if (aindaOwner()) setTransacao(fase);
       });
-      if (stillOwner()) setTransaction({ phase: "confirmed", hash });
-    } catch (error) {
-      if (stillOwner()) {
-        setTransaction(error instanceof TransactionRevertedError
-          ? { phase: "reverted", hash: error.hash, message: failure }
-          : { phase: "error", message: `${failure} ${messageFromError(error)}`, ...(submittedHash ? { hash: submittedHash } : {}) });
+      if (aindaOwner()) setTransacao({ fase: "confirmada", hash });
+    } catch (erro) {
+      if (aindaOwner()) {
+        setTransacao(erro instanceof ErroTransacaoRevertida
+          ? { fase: "recusada", hash: erro.hash, mensagem: falha }
+          : { fase: "erro", mensagem: `${falha} ${mensagemDoErro(erro)}`, ...(hashEnviado ? { hash: hashEnviado } : {}) });
       }
     } finally {
-      void loadContext();
+      void carregarContexto();
     }
   }
 
   // Sem cliente RPC lança erro: uma lista vazia seria lida como "registros não localizados".
-  const loadRecords = useCallback(async (meterId: bigint) => {
-    if (!publicClient || !config) throw new Error("Serviço da rede ainda não configurado.");
-    return loadReadingRecords(publicClient, config, meterId);
-  }, [publicClient, config]);
+  const carregarRegistros = useCallback(async (idMedidor: bigint) => {
+    if (!clientePublico || !config) throw new Error("Serviço da rede ainda não configurado.");
+    return carregarRegistrosLeitura(clientePublico, config, idMedidor);
+  }, [clientePublico, config]);
 
   useEffect(() => {
-    if (!statementBill?.paid || !publicClient || !config) return;
-    let active = true;
-    const billId = statementBill.id;
-    findBillPaymentTx(publicClient, config, billId)
+    if (!cobrancaExtrato?.paga || !clientePublico || !config) return;
+    let ativo = true;
+    const idCobranca = cobrancaExtrato.id;
+    encontrarTxPagamentoCobranca(clientePublico, config, idCobranca)
       .catch(() => null)
-      .then((hash) => { if (active) setPaymentTx({ billId, hash }); });
-    return () => { active = false; };
-  }, [statementBill, publicClient, config]);
+      .then((hash) => { if (ativo) setTxPagamento({ idCobranca, hash }); });
+    return () => { ativo = false; };
+  }, [cobrancaExtrato, clientePublico, config]);
 
-  const paying = isTransactionInFlight(transaction);
-  const pending = visibleContext ? pendingTransferCount(visibleContext.meters) : 0;
-  const statement = statementBill && visibleContext && config
-    ? buildStatement(statementBill, visibleContext.meters, { registryAddress: config.registryAddress, chainId: CHAIN_ID }, nowSeconds())
+  const pagando = isTransacaoEmAndamento(transacao);
+  const pendente = contextoVisivel ? quantidadeTransferenciasPendentes(contextoVisivel.medidores) : 0;
+  const extrato = cobrancaExtrato && contextoVisivel && config
+    ? montarExtrato(cobrancaExtrato, contextoVisivel.medidores, { enderecoRegistro: config.enderecoRegistro, chainId: CHAIN_ID }, agoraSegundos())
     : null;
 
   return (
-    <div className="shell">
-      <header className="appbar">
-        <div className="appbar-inner">
-          <div className="brand">
-            <LumenMark size={30} variant="client" />
+    <div className="moldura">
+      <header className="topoapp">
+        <div className="topoapp-interno">
+          <div className="marca">
+            <MarcaLumen size={30} variante="cliente" />
             <div><strong>Lumen</strong><span>Cliente</span></div>
           </div>
-          {wallet && <nav aria-label="Navegação principal" className="topnav">
-            {navigation.map(({ id, label, icon: Icon }) => (
-              <a {...link(id)} aria-current={page === id ? "page" : undefined} className="topnav-item" key={id}>
-                <Icon aria-hidden size={18} strokeWidth={1.75} />
-                <span>{label}</span>
-                {id === "meter" && pending > 0 && <span aria-label={plural(pending, "pendente", "pendentes")} className="nav-count">{pending}</span>}
+          {carteira && <nav aria-label="Navegação principal" className="navtopo">
+            {navegacao.map(({ id, rotulo, icone: Icone }) => (
+              <a {...link(id)} aria-current={pagina === id ? "page" : undefined} className="navtopo-item" key={id}>
+                <Icone aria-hidden size={18} strokeWidth={1.75} />
+                <span>{rotulo}</span>
+                {id === "medidor" && pendente > 0 && <span aria-label={plural(pendente, "pendente", "pendentes")} className="nav-contagem">{pendente}</span>}
               </a>
             ))}
           </nav>}
-          <div className="wallet-area">
-            <ThemeToggle />
-            {wallet ? (
+          <div className="carteira-area">
+            <AlternarTema />
+            {carteira ? (
               <>
-                <Button
+                <Botao
                   aria-label="Atualizar dados"
-                  disabled={loading || !onLocalNetwork}
-                  icon={<RefreshCw aria-hidden className={loading ? "ui-spin" : undefined} size={15} />}
-                  onClick={() => void loadContext()}
+                  disabled={carregando || !onRedeLocal}
+                  icone={<RefreshCw aria-hidden className={carregando ? "ui-girar" : undefined} size={15} />}
+                  onClick={() => void carregarContexto()}
                   size="sm"
-                  variant="ghost"
+                  variante="fantasma"
                 />
-                <button className="wallet-chip" onClick={() => void connectWallet()} title={`${wallet.address} · toque para trocar de conta`} type="button">
-                  <span className={`network-dot ${onLocalNetwork ? "network-ok" : "network-bad"}`} aria-hidden />
-                  <code>{formatAddress(wallet.address)}</code>
+                <button className="carteira-chip" onClick={() => void conectarCarteira()} title={`${carteira.endereco} · toque para trocar de conta`} type="button">
+                  <span className={`rede-ponto ${onRedeLocal ? "rede-ok" : "rede-ruim"}`} aria-hidden />
+                  <code>{formatarEndereco(carteira.endereco)}</code>
                 </button>
               </>
             ) : null}
@@ -327,104 +327,104 @@ export default function App() {
         </div>
       </header>
 
-      <main className="content">
-        <div className="notices">
-          {configError && (
-            <Notice title="Portal indisponível" tone="danger">
+      <main className="conteudo">
+        <div className="avisos">
+          {erroConfig && (
+            <Aviso title="Portal indisponível" tom="perigo">
               O portal não está configurado corretamente. Avise a distribuidora.
-              <details><summary>Detalhes técnicos</summary>{configError}</details>
-            </Notice>
+              <details><summary>Detalhes técnicos</summary>{erroConfig}</details>
+            </Aviso>
           )}
-          {walletError && <Notice tone="danger">{walletError}</Notice>}
-          {wallet && !onLocalNetwork && (
-            <Notice title="Rede incorreta" tone="warning">Sua carteira está em outra rede. Troque para a rede do sistema (#{CHAIN_ID}) no seletor de redes da carteira.</Notice>
+          {erroCarteira && <Aviso tom="perigo">{erroCarteira}</Aviso>}
+          {carteira && !onRedeLocal && (
+            <Aviso title="Rede incorreta" tom="alerta">Sua carteira está em outra rede. Troque para a rede do sistema (#{CHAIN_ID}) no seletor de redes da carteira.</Aviso>
           )}
-          {loadError && (
-            <Notice action={<Button onClick={() => void loadContext()} size="sm">Tentar novamente</Button>} title="Não foi possível carregar seus dados" tone="danger">
-              {loadError}
-            </Notice>
+          {erroCarga && (
+            <Aviso acao={<Botao onClick={() => void carregarContexto()} size="sm">Tentar novamente</Botao>} title="Não foi possível carregar seus dados" tom="perigo">
+              {erroCarga}
+            </Aviso>
           )}
-          {visibleContext && pending > 0 && page !== "meter" && (
-            <Notice
-              action={<Button onClick={() => navigate("meter")} size="sm">Ver medidor</Button>}
-              title={pending === 1 ? "1 transferência de medidor aguarda a sua resposta" : `${pending} transferências de medidor aguardam a sua resposta`}
-              tone="info"
+          {contextoVisivel && pendente > 0 && pagina !== "medidor" && (
+            <Aviso
+              acao={<Botao onClick={() => navegar("medidor")} size="sm">Ver medidor</Botao>}
+              title={pendente === 1 ? "1 transferência de medidor aguarda a sua resposta" : `${pendente} transferências de medidor aguardam a sua resposta`}
+              tom="info"
             >
               A distribuidora propôs passar um medidor para outra carteira. Sem a sua aceitação, a mudança só vale depois do prazo do aviso público.
-            </Notice>
+            </Aviso>
           )}
         </div>
-        <div className="ui-tx-dock">
-          <TxStatus
-            labels={transactionLabels}
-            onDismiss={() => setTransaction({ phase: "idle" })}
-            state={transaction}
+        <div className="ui-tx-doca">
+          <EstadoTransacao
+            rotulos={rotulosTransacao}
+            onDispensar={() => setTransacao({ fase: "ocioso" })}
+            estado={transacao}
           />
         </div>
 
-        {!wallet && (
-          <div className="welcome ui-entry">
-            <section aria-label="Lumen" className="ui-entry-brand">
-              <div className="ui-entry-mark">
-                <LumenMark size={40} variant="distributor" />
+        {!carteira && (
+          <div className="boasvindas ui-lancamento">
+            <section aria-label="Lumen" className="ui-lancamento-marca">
+              <div className="ui-lancamento-simbolo">
+                <MarcaLumen size={40} variante="distribuidora" />
                 <div><strong>Lumen</strong><span>Portal do Cliente</span></div>
               </div>
-              <p className="ui-entry-claim">Sua energia, medida e registrada.</p>
-              <p className="ui-entry-note">Cada leitura é assinada pelo medidor e registrada para você conferir.</p>
+              <p className="ui-lancamento-frase">Sua energia, medida e registrada.</p>
+              <p className="ui-lancamento-nota">Cada leitura é assinada pelo medidor e registrada para você conferir.</p>
             </section>
-            <section className="ui-entry-main">
+            <section className="ui-lancamento-principal">
               <h1>Conecte a carteira associada ao seu medidor</h1>
               <p>Acompanhe seu consumo, veja suas cobranças e pague pelo portal. A carteira (por exemplo, a MetaMask) é o aplicativo que identifica você no sistema.</p>
-              <Button icon={<Wallet aria-hidden size={16} />} onClick={() => void connectWallet()} variant="primary">Conectar carteira</Button>
+              <Botao icone={<Wallet aria-hidden size={16} />} onClick={() => void conectarCarteira()} variante="primario">Conectar carteira</Botao>
             </section>
           </div>
         )}
-        {wallet && onLocalNetwork && !visibleContext && !loadError && (
-          <div className="loading-line"><Skeleton label="Carregando seus dados…" lines={5} /></div>
+        {carteira && onRedeLocal && !contextoVisivel && !erroCarga && (
+          <div className="carregando-linha"><Esqueleto rotulo="Carregando seus dados…" linhasTexto={5} /></div>
         )}
-        {wallet && onLocalNetwork && visibleContext && (
+        {carteira && onRedeLocal && contextoVisivel && (
           <>
-            {page === "home" && (
-              <Home
+            {pagina === "inicio" && (
+              <Inicio
                 chainId={CHAIN_ID}
-                context={visibleContext}
-                onNavigate={navigate}
-                onPay={(bill) => void payBill(bill)}
-                onStatement={setStatementBill}
-                paying={paying}
-                wallet={wallet}
+                contexto={contextoVisivel}
+                onNavegar={navegar}
+                onPagar={(cobranca) => void pagarCobranca(cobranca)}
+                onExtrato={setCobrancaExtrato}
+                pagando={pagando}
+                carteira={carteira}
               />
             )}
-            {page === null && (
-              <EmptyState action={<a className="ui-link-button" {...link("home")}>Ir para o início</a>} title="Página não encontrada">
+            {pagina === null && (
+              <EstadoVazio acao={<a className="ui-link-botao" {...link("inicio")}>Ir para o início</a>} title="Página não encontrada">
                 O endereço acessado não corresponde a nenhuma tela do portal.
-              </EmptyState>
+              </EstadoVazio>
             )}
-            {page === "consumption" && <Consumption meters={visibleContext.meters} />}
-            {page === "bills" && (
-              <Bills
-                bills={visibleContext.bills}
+            {pagina === "consumo" && <Consumo medidores={contextoVisivel.medidores} />}
+            {pagina === "cobrancas" && (
+              <Cobrancas
+                cobrancas={contextoVisivel.cobrancas}
                 chainId={CHAIN_ID}
-                meters={visibleContext.meters}
-                onPay={(bill) => void payBill(bill)}
-                onStatement={setStatementBill}
-                paying={paying}
-                wallet={wallet}
+                medidores={contextoVisivel.medidores}
+                onPagar={(cobranca) => void pagarCobranca(cobranca)}
+                onExtrato={setCobrancaExtrato}
+                pagando={pagando}
+                carteira={carteira}
               />
             )}
-            {page === "meter" && (
-              <MyMeters busy={paying} meters={visibleContext.meters} now={visibleContext.chainTimestamp} onAcceptTransfer={(meterId, newCustomer) => void acceptTransfer(meterId, newCustomer)} />
+            {pagina === "medidor" && (
+              <MeusMedidores ocupado={pagando} medidores={contextoVisivel.medidores} agora={contextoVisivel.timestampChain} onAceitarTransferencia={(idMedidor, novoCliente) => void aceitarTransferencia(idMedidor, novoCliente)} />
             )}
-            {page === "records" && <Records loadRecords={loadRecords} meters={visibleContext.meters} />}
+            {pagina === "registros" && <Registros carregarRegistros={carregarRegistros} medidores={contextoVisivel.medidores} />}
           </>
         )}
       </main>
-      <BillStatement
-        onClose={() => setStatementBill(null)}
-        paymentTx={paymentTx?.billId === statementBill?.id ? paymentTx?.hash : null}
-        statement={statement}
+      <ExtratoCobranca
+        onFechar={() => setCobrancaExtrato(null)}
+        txPagamento={txPagamento?.idCobranca === cobrancaExtrato?.id ? txPagamento?.hash : null}
+        extrato={extrato}
       />
-      {config && <footer className="appfoot">Ambiente de demonstração · Registro <code title={config.registryAddress}>{formatAddress(config.registryAddress)}</code> (rede #{CHAIN_ID})</footer>}
+      {config && <footer className="rodapeapp">Ambiente de demonstração · Registro <code title={config.enderecoRegistro}>{formatarEndereco(config.enderecoRegistro)}</code> (rede #{CHAIN_ID})</footer>}
     </div>
   );
 }

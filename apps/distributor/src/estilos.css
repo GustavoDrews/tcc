@@ -1,0 +1,234 @@
+/* Shell operacional da distribuidora: sidebar clara no fundo da página, conteúdo denso. Tokens e componentes vêm de @tcc/ui. */
+
+.moldura { --barratopo-h: 61px; min-height: 100vh; min-height: 100dvh; }
+
+.barralateral {
+  background: var(--fundo);
+  border-right: 1px solid var(--linha);
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  left: 0;
+  padding: 18px 12px;
+  position: fixed;
+  top: 0;
+  width: 232px;
+  z-index: var(--z-nav);
+}
+.barralateral-cabeca { align-items: flex-start; display: flex; gap: 8px; justify-content: space-between; }
+.barralateral-cabeca .marca { flex: 1; min-width: 0; }
+.barralateral-corpo { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow-y: auto; }
+.barralateral-tema { flex: none; }
+.marca { align-items: center; display: flex; gap: 10px; padding: 4px 8px 22px; }
+.marca .ui-logo { flex: none; }
+.marca strong { display: block; font-family: var(--fonte-exibicao); font-size: 16px; font-weight: 650; line-height: 1.2; }
+.marca div span { color: var(--apagado); display: block; font-size: 13px; line-height: 1.2; }
+.menu-alternar {
+  align-items: center; background: var(--superficie); border: 1px solid var(--controle-borda); border-radius: var(--raio);
+  cursor: pointer; display: none; font-weight: 650; gap: 6px; min-height: 40px; padding: 0 12px;
+  transition: background-color var(--dur-pressionar) ease, transform var(--dur-pressionar) var(--suave-sai);
+}
+.menu-alternar:active { transform: scale(0.97); }
+.barralateral nav { display: grid; gap: 2px; }
+.nav-item {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--raio);
+  color: var(--tinta-leve);
+  cursor: pointer;
+  display: flex;
+  font-weight: 600;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 10px;
+  text-align: left;
+  text-decoration: none;
+  transition: background-color var(--dur-pressionar) ease, color var(--dur-pressionar) ease;
+}
+.nav-item svg { color: var(--apagado); flex: none; transition: color var(--dur-pressionar) ease; }
+@media (hover: hover) and (pointer: fine) { .nav-item:hover { background: var(--cinza-100); color: var(--tinta); } }
+/* Item atual: fundo neutro + peso maior + ícone na cor de destaque (não depende só de cor). */
+.nav-item[aria-current="page"] { background: var(--cinza-100); color: var(--tinta); font-weight: 750; }
+.nav-item[aria-current="page"] svg { color: var(--realce); }
+.barralateral-pe { background: var(--fundo); border-top: 1px solid var(--linha); bottom: 0; display: grid; gap: 10px; margin-top: auto; padding: 14px 8px 0; position: sticky; }
+.conta { display: grid; gap: 2px; min-width: 0; }
+.conta-rotulo { color: var(--apagado); font-size: 12px; }
+.conta code { font-size: 13px; }
+.conta-meta { color: var(--apagado); font-size: 12px; }
+.conta-meta summary { cursor: pointer; }
+.conta-meta code { font-size: 12px; white-space: nowrap; }
+.conta-acoes { display: flex; flex-wrap: wrap; gap: 4px; margin-left: -10px; }
+
+/* Largura total ao lado da sidebar, com margens proporcionais; formulários têm largura própria. */
+.conteudo { margin-left: 232px; max-width: 1920px; min-width: 0; padding: 32px clamp(20px, 3vw, 56px) 56px; }
+.avisos { display: grid; gap: 10px; margin-bottom: 18px; }
+.avisos:empty { display: none; }
+.ui-tabela code { white-space: nowrap; }
+
+/* Antes do painel: identificação do produto e conexão da carteira, nada operacional. */
+.guarda { min-height: 100vh; min-height: 100dvh; position: relative; }
+.guarda-tema { position: absolute; right: 16px; top: 16px; z-index: 1; }
+@media (max-width: 860px) {
+  /* Em uma coluna, o botão de tema fica sobre o campo escuro da marca. */
+  .guarda-tema { border-color: var(--marca-campo-leve); color: var(--marca-campo-tinta); }
+  .guarda .ui-lancamento-marca { gap: 14px; padding: 24px 20px; }
+  .guarda .ui-lancamento-nota { display: none; }
+}
+.guarda-corpo { display: grid; gap: 10px; }
+.guarda-acao { margin-top: 8px; }
+.guarda .avisos { margin: 16px 0 0; max-width: 560px; }
+
+.metrica-faixa {
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-lg);
+  display: grid;
+  gap: 0;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+/* Divisórias por sombra: as bordas da última coluna e da última linha ficam fora do quadro e são cortadas, em qualquer quebra de linha. */
+.metrica-faixa > .ui-metrica { box-shadow: 1px 0 0 var(--linha), 0 1px 0 var(--linha); padding: 16px 20px; }
+.metrica-faixa .ui-metrica-valor { font-size: 20px; }
+
+.atencao-lista { display: grid; list-style: none; margin: 0; padding: 0; }
+.atencao-lista li {
+  align-items: center;
+  border-top: 1px solid var(--cinza-100);
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 120px auto 1fr;
+  padding: 10px 0;
+}
+.atencao-lista li:first-child { border-top: 0; }
+.atencao-lista .ui-selo { justify-self: start; }
+
+.subtitulo { font-size: 13px; font-weight: 650; margin: 22px 0 10px; }
+.fileira-acoes { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.pilha { display: grid; gap: 16px; }
+.emlinha-formulario { align-items: flex-end; display: flex; flex-wrap: wrap; gap: 10px; }
+.emlinha-formulario .ui-campo { flex: 1 1 260px; max-width: 420px; }
+/* Tarifa: dois passos lado a lado (calcular em R$ → gravar em wei/Wh) */
+.tarifa-resumo { color: var(--tinta-leve); margin: -6px 0 16px; }
+.tarifa-resumo .ui-brl { display: inline; margin-left: 8px; }
+.tarifa-grade { background: var(--superficie-apagado); border: 1px solid var(--linha); border-radius: var(--raio-lg); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tarifa-passo { align-content: start; display: grid; gap: 6px; padding: 16px 18px; }
+.tarifa-passo + .tarifa-passo { border-left: 1px solid var(--linha); }
+.tarifa-passo label { color: var(--tinta-leve); font-size: 13px; font-weight: 600; }
+.tarifa-passo-titulo { align-items: center; color: var(--tinta); display: flex; font-size: 13.5px; font-weight: 650; gap: 8px; margin-bottom: 4px; }
+.tarifa-passo-titulo > span { align-items: center; background: var(--realce-leve); border-radius: 999px; color: var(--realce-forte); display: inline-flex; font-size: 12px; height: 20px; justify-content: center; width: 20px; }
+.tarifa-controle { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
+.tarifa-entrada {
+  align-items: center; background: var(--superficie); border: 1px solid var(--controle-borda); border-radius: var(--raio);
+  color: var(--apagado); display: inline-flex; font-size: 13px; gap: 6px; min-height: 38px; padding: 0 11px;
+}
+.tarifa-entrada { transition: border-color var(--dur-pressionar) ease; }
+.tarifa-entrada:focus-within { border-color: var(--realce); outline: 2px solid var(--foco-anel); }
+.tarifa-entrada-invalido { border-color: var(--perigo-texto); }
+.tarifa-entrada input {
+  background: transparent; border: 0; color: var(--tinta); font-size: 14px; font-variant-numeric: tabular-nums;
+  outline: none; padding: 8px 0; text-align: right; width: 7ch;
+}
+.tarifa-entrada-largo input { width: 15ch; }
+.tarifa-confirmar-acoes { display: flex; gap: 6px; }
+.tarifa-confirmar { align-items: center; background: var(--alerta-fundo); border-radius: var(--raio); display: flex; flex-wrap: wrap; font-size: 13px; gap: 8px 12px; justify-content: space-between; margin-top: 6px; padding: 10px 12px; }
+.plano-resumo { display: grid; gap: 8px; }
+.tarifa-nota { font-size: 12.5px; margin-top: 10px; }
+.confirmar-emlinha { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
+.detalhe-acoes { align-items: flex-end; border-top: 1px solid var(--linha); display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; margin-top: 20px; padding-top: 18px; }
+.problema-lista { margin: 4px 0 0; padding-left: 18px; }
+.selo-pilha { display: flex; flex-wrap: wrap; gap: 4px; }
+.semquebra { white-space: nowrap; }
+.consumo-resultado { margin-top: 20px; }
+.enfase-valor { color: var(--realce-forte); font-size: 18px; }
+
+/* Wizard */
+.passo-hash { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; }
+.revisao { display: grid; gap: 14px; }
+.revisao .subtitulo { margin: 4px 0 0; }
+.revisao-grupos { display: grid; gap: 0; }
+.revisao-grupo { border-top: 1px solid var(--linha); display: grid; gap: 8px; padding: 12px 0; }
+.revisao-grupo:first-child { border-top: 0; padding-top: 0; }
+.revisao-grupo-cabeca { align-items: baseline; display: flex; gap: 12px; justify-content: space-between; }
+.revisao-grupo-cabeca h3 { font-size: 14px; font-weight: 700; }
+.tx-plano { margin: 0; padding-left: 20px; }
+.passo-estado, .lote-resultados { display: grid; gap: 0; list-style: none; margin: 0; padding: 0; }
+.passo-estado li {
+  align-items: flex-start;
+  border-top: 1px solid var(--cinza-100);
+  display: flex;
+  gap: 10px;
+  padding: 10px 0;
+}
+.passo-estado li:first-child { border-top: 0; }
+.passo-estado li > div { display: grid; gap: 2px; }
+.passo-estado li span { color: var(--apagado); font-size: 13px; }
+.tom-sucesso { color: var(--sucesso-texto); }
+.tom-perigo { color: var(--perigo-texto); }
+.tom-info { color: var(--info-texto); }
+
+/* Lote */
+.lote-cabeca { align-items: flex-end; display: grid; gap: 16px; grid-template-columns: minmax(150px, 190px) minmax(220px, 280px) 1fr; margin-bottom: 14px; }
+.lote-cabeca p { font-size: 13px; }
+.lote-cotacao { border-top: 1px solid var(--linha); display: grid; gap: 8px; margin-top: 12px; padding-top: 12px; }
+.lote-cotacao > p { font-size: 13px; }
+.rodape-contagem { color: var(--apagado); font-size: 13px; margin-right: auto; }
+.lote-progresso { align-items: center; display: grid; gap: 6px; margin-bottom: 14px; }
+.lote-progresso progress { accent-color: var(--realce); height: 8px; width: 100%; }
+.lote-progresso span { color: var(--apagado); font-size: 13px; }
+.lote-resultados li {
+  align-items: center;
+  border-top: 1px solid var(--cinza-100);
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(180px, 240px) 1fr;
+  padding: 10px 0;
+}
+.lote-resultados li > div:first-child { display: grid; }
+.lote-resultado-estado { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; }
+
+@media (max-width: 1100px) {
+  .lote-cabeca { grid-template-columns: 1fr; }
+}
+@media (max-width: 960px) {
+  .tarifa-grade { grid-template-columns: 1fr; }
+  .tarifa-passo + .tarifa-passo { border-left: 0; border-top: 1px solid var(--linha); }
+  .lote-resultados li, .atencao-lista li { grid-template-columns: 1fr; }
+}
+/* Tablet e celular: barra no topo e menu em gaveta que desliza por cima do conteúdo. */
+@media (max-width: 1024px) {
+  .barralateral { border-bottom: 1px solid var(--linha); border-right: 0; bottom: auto; padding: 10px 16px; position: sticky; width: 100%; }
+  .barralateral-cabeca { align-items: center; }
+  .marca { padding: 0; }
+  .menu-alternar { display: inline-flex; }
+  .barralateral-corpo {
+    background: var(--fundo); border-right: 1px solid var(--linha); bottom: 0; left: 0; padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+    position: fixed; top: var(--barratopo-h); transform: translateX(-100%); visibility: hidden; width: min(86vw, 320px);
+    transition: transform var(--dur-sobreposicao) var(--suave-gaveta), visibility 0s linear var(--dur-sobreposicao);
+  }
+  .barralateral-corpo.barralateral-aberto { box-shadow: var(--sombra-sobreposicao); transform: none; transition: transform var(--dur-sobreposicao) var(--suave-gaveta), visibility 0s; visibility: visible; }
+  .barralateral-veu { animation: ui-esmaecer-entra var(--dur-base) var(--suave-sai); background: var(--anteparo); inset: var(--barratopo-h) 0 0; position: fixed; z-index: calc(var(--z-nav) - 1); }
+  .barralateral-pe { margin-top: 12px; }
+  .conteudo { margin-left: 0; padding: 20px 16px calc(40px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 720px) {
+  .ui-tabela code { overflow-wrap: anywhere; white-space: normal; }
+  .ui-tx-doca { bottom: calc(var(--espacamento-4) + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .barralateral-corpo { transition: visibility 0s; }
+  .barralateral-veu { animation: none; }
+}
+
+/* Telas de entrada (login e troca da senha provisória) */
+.login-formulario { max-width: 420px; }
+.login-formulario .guarda-acao { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
+.login-formulario input { width: 100%; }
+@media (max-width: 720px) { .login-formulario input { font-size: 16px; } }
+
+/* Telas administrativas (usuários, carteiras, operações, auditoria) */
+.filtro-fileira { align-items: flex-end; display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.filtro-fileira .ui-campo { min-width: 200px; }
+.auditoria-detalhes { background: var(--superficie-apagado); border: 1px solid var(--linha); border-radius: var(--raio-lg); font-size: 13px; margin: 0; max-height: 320px; overflow: auto; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; }

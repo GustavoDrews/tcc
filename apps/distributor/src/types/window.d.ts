@@ -1,14 +1,14 @@
 import type { EIP1193Provider } from "viem";
 
-export interface InjectedProvider extends EIP1193Provider {
-  on(event: "chainChanged", listener: (chainId: string) => void): void;
-  on(event: "accountsChanged", listener: (accounts: string[]) => void): void;
-  removeListener(event: "chainChanged", listener: (chainId: string) => void): void;
-  removeListener(event: "accountsChanged", listener: (accounts: string[]) => void): void;
+export interface ProvedorInjetado extends EIP1193Provider {
+  on(evento: "chainChanged", ouvinte: (chainId: string) => void): void;
+  on(evento: "accountsChanged", ouvinte: (contas: string[]) => void): void;
+  removeListener(evento: "chainChanged", ouvinte: (chainId: string) => void): void;
+  removeListener(evento: "accountsChanged", ouvinte: (contas: string[]) => void): void;
 }
 
 declare global {
   interface Window {
-    ethereum?: InjectedProvider;
+    ethereum?: ProvedorInjetado;
   }
 }

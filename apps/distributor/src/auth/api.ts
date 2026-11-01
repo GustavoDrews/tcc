@@ -1,123 +1,123 @@
 // Cliente HTTP da API da distribuidora. Mesma origem (o proxy `/api` do dApp), cookie de sessão HttpOnly e token CSRF
 // no cabeçalho das escritas. Nada de token em localStorage.
 
-export class ApiError extends Error {
+export class ErroApi extends Error {
   constructor(
     readonly status: number,
-    readonly code: string,
-    message: string,
-    readonly details?: Record<string, unknown>,
-    readonly requestId?: string
+    readonly codigo: string,
+    mensagem: string,
+    readonly detalhes?: Record<string, unknown>,
+    readonly idRequisicao?: string
   ) {
-    super(message);
-    this.name = "ApiError";
+    super(mensagem);
+    this.name = "ErroApi";
   }
 
-  /** Nome do erro do contrato quando a API recusou por regra on-chain (por exemplo `DeviceAlreadyRegistered`). */
-  get contractError(): string | undefined {
-    const value = this.details?.contractError;
-    return typeof value === "string" ? value : undefined;
+  /** Nome do erro do contrato quando a API recusou por regra on-chain (por exemplo `DispositivoJaRegistrado`). */
+  get erroContrato(): string | undefined {
+    const valor = this.detalhes?.erroContrato;
+    return typeof valor === "string" ? valor : undefined;
   }
 }
 
-export interface ApiReply<T> {
+export interface RespostaApi<T> {
   status: number;
-  data: T;
+  dados: T;
 }
 
-export interface RequestOptions {
-  body?: unknown;
-  params?: Record<string, string | number | boolean | undefined>;
-  idempotencyKey?: string;
+export interface OpcoesRequisicao {
+  corpo?: unknown;
+  parametros?: Record<string, string | number | boolean | undefined>;
+  chaveIdempotencia?: string;
   // Login e verificação de sessão tratam o 401 por conta própria.
-  handleUnauthenticated?: boolean;
+  handleNaoAutenticado?: boolean;
   signal?: AbortSignal;
 }
 
-export interface ApiClient {
-  request<T>(method: string, path: string, options?: RequestOptions): Promise<ApiReply<T>>;
-  get<T>(path: string, options?: RequestOptions): Promise<T>;
-  post<T>(path: string, body?: unknown, options?: RequestOptions): Promise<T>;
-  put<T>(path: string, body?: unknown, options?: RequestOptions): Promise<T>;
-  patch<T>(path: string, body?: unknown, options?: RequestOptions): Promise<T>;
-  delete<T>(path: string, options?: RequestOptions): Promise<T>;
+export interface ClienteApi {
+  requisitar<T>(metodo: string, caminho: string, opcoes?: OpcoesRequisicao): Promise<RespostaApi<T>>;
+  get<T>(caminho: string, opcoes?: OpcoesRequisicao): Promise<T>;
+  post<T>(caminho: string, corpo?: unknown, opcoes?: OpcoesRequisicao): Promise<T>;
+  put<T>(caminho: string, corpo?: unknown, opcoes?: OpcoesRequisicao): Promise<T>;
+  patch<T>(caminho: string, corpo?: unknown, opcoes?: OpcoesRequisicao): Promise<T>;
+  delete<T>(caminho: string, opcoes?: OpcoesRequisicao): Promise<T>;
 }
 
-interface ClientConfig {
-  baseUrl: string;
-  getCsrfToken: () => string | null;
-  onUnauthenticated: () => void;
-  fetchImpl?: typeof fetch;
+interface ConfigCliente {
+  urlBase: string;
+  getTokenCsrf: () => string | null;
+  onNaoAutenticado: () => void;
+  implementacaoBusca?: typeof fetch;
 }
 
-const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+const METODOS_SEGUROS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-async function readError(response: Response): Promise<ApiError> {
-  let body: { error?: { code?: string; message?: string; details?: unknown; requestId?: string } } | null = null;
+async function erroLeitura(resposta: Response): Promise<ErroApi> {
+  let corpo: { erro?: { codigo?: string; mensagem?: string; detalhes?: unknown; idRequisicao?: string } } | null = null;
   try {
-    body = await response.json();
+    corpo = await resposta.json();
   } catch {
-    body = null;
+    corpo = null;
   }
-  const error = body?.error;
-  const details = error?.details && typeof error.details === "object" && !Array.isArray(error.details)
-    ? (error.details as Record<string, unknown>)
-    : Array.isArray(error?.details) ? { problems: error?.details } : undefined;
-  return new ApiError(
-    response.status,
-    error?.code ?? "http_error",
-    error?.message ?? "A requisição não foi atendida.",
-    details,
-    error?.requestId
+  const erro = corpo?.erro;
+  const detalhes = erro?.detalhes && typeof erro.detalhes === "object" && !Array.isArray(erro.detalhes)
+    ? (erro.detalhes as Record<string, unknown>)
+    : Array.isArray(erro?.detalhes) ? { problemas: erro?.detalhes } : undefined;
+  return new ErroApi(
+    resposta.status,
+    erro?.codigo ?? "erro_http",
+    erro?.mensagem ?? "A requisição não foi atendida.",
+    detalhes,
+    erro?.idRequisicao
   );
 }
 
-export function createApiClient(config: ClientConfig): ApiClient {
-  const request = async <T,>(method: string, path: string, options: RequestOptions = {}): Promise<ApiReply<T>> => {
-    const fetchImpl = config.fetchImpl ?? fetch;
-    const query = new URLSearchParams();
-    for (const [key, value] of Object.entries(options.params ?? {})) {
-      if (value !== undefined) query.set(key, String(value));
+export function criarClienteApi(config: ConfigCliente): ClienteApi {
+  const requisitar = async <T,>(metodo: string, caminho: string, opcoes: OpcoesRequisicao = {}): Promise<RespostaApi<T>> => {
+    const implementacaoBusca = config.implementacaoBusca ?? fetch;
+    const consulta = new URLSearchParams();
+    for (const [chave, valor] of Object.entries(opcoes.parametros ?? {})) {
+      if (valor !== undefined) consulta.set(chave, String(valor));
     }
-    const url = `${config.baseUrl}${path}${query.size ? `?${query}` : ""}`;
-    const headers: Record<string, string> = { Accept: "application/json" };
-    if (options.body !== undefined) headers["Content-Type"] = "application/json";
-    const csrf = config.getCsrfToken();
-    if (!SAFE_METHODS.has(method) && csrf) headers["X-CSRF-Token"] = csrf;
-    if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
+    const url = `${config.urlBase}${caminho}${consulta.size ? `?${consulta}` : ""}`;
+    const cabecalhos: Record<string, string> = { Accept: "application/json" };
+    if (opcoes.corpo !== undefined) cabecalhos["Content-Type"] = "application/json";
+    const csrf = config.getTokenCsrf();
+    if (!METODOS_SEGUROS.has(metodo) && csrf) cabecalhos["X-CSRF-Token"] = csrf;
+    if (opcoes.chaveIdempotencia) cabecalhos["Idempotency-Key"] = opcoes.chaveIdempotencia;
 
-    let response: Response;
+    let resposta: Response;
     try {
-      response = await fetchImpl(url, {
-        method,
-        headers,
+      resposta = await implementacaoBusca(url, {
+        method: metodo,
+        headers: cabecalhos,
         credentials: "same-origin",
-        body: options.body === undefined ? undefined : JSON.stringify(options.body),
-        signal: options.signal
+        body: opcoes.corpo === undefined ? undefined : JSON.stringify(opcoes.corpo),
+        signal: opcoes.signal
       });
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") throw error;
-      throw new ApiError(0, "network_error", "Não foi possível falar com o servidor. Verifique a conexão e tente de novo.");
+    } catch (erro) {
+      if (erro instanceof DOMException && erro.name === "AbortError") throw erro;
+      throw new ErroApi(0, "erro_rede", "Não foi possível falar com o servidor. Verifique a conexão e tente de novo.");
     }
 
-    if (!response.ok) {
-      const error = await readError(response);
-      if (response.status === 401 && options.handleUnauthenticated !== false) config.onUnauthenticated();
-      throw error;
+    if (!resposta.ok) {
+      const erro = await erroLeitura(resposta);
+      if (resposta.status === 401 && opcoes.handleNaoAutenticado !== false) config.onNaoAutenticado();
+      throw erro;
     }
-    if (response.status === 204) return { status: 204, data: undefined as T };
-    return { status: response.status, data: (await response.json()) as T };
+    if (resposta.status === 204) return { status: 204, dados: undefined as T };
+    return { status: resposta.status, dados: (await resposta.json()) as T };
   };
 
   return {
-    request,
-    get: async <T,>(path: string, options?: RequestOptions) => (await request<T>("GET", path, options)).data,
-    post: async <T,>(path: string, body?: unknown, options?: RequestOptions) =>
-      (await request<T>("POST", path, { ...options, body })).data,
-    put: async <T,>(path: string, body?: unknown, options?: RequestOptions) =>
-      (await request<T>("PUT", path, { ...options, body })).data,
-    patch: async <T,>(path: string, body?: unknown, options?: RequestOptions) =>
-      (await request<T>("PATCH", path, { ...options, body })).data,
-    delete: async <T,>(path: string, options?: RequestOptions) => (await request<T>("DELETE", path, options)).data
+    requisitar,
+    get: async <T,>(caminho: string, opcoes?: OpcoesRequisicao) => (await requisitar<T>("GET", caminho, opcoes)).dados,
+    post: async <T,>(caminho: string, corpo?: unknown, opcoes?: OpcoesRequisicao) =>
+      (await requisitar<T>("POST", caminho, { ...opcoes, corpo })).dados,
+    put: async <T,>(caminho: string, corpo?: unknown, opcoes?: OpcoesRequisicao) =>
+      (await requisitar<T>("PUT", caminho, { ...opcoes, corpo })).dados,
+    patch: async <T,>(caminho: string, corpo?: unknown, opcoes?: OpcoesRequisicao) =>
+      (await requisitar<T>("PATCH", caminho, { ...opcoes, corpo })).dados,
+    delete: async <T,>(caminho: string, opcoes?: OpcoesRequisicao) => (await requisitar<T>("DELETE", caminho, opcoes)).dados
   };
 }

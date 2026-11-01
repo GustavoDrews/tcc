@@ -1,14 +1,14 @@
 <!doctype html>
-<html lang="pt-BR" data-app="client">
+<html lang="pt-BR" data-app="cliente">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#f6f7f4" />
+    <meta name="viewport" conteudo="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" conteudo="#f6f7f4" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <!-- Tema antes da primeira pintura (mesma chave de THEME_STORAGE_KEY em @tcc/ui); padrão: claro. -->
+    <!-- Tema antes da primeira pintura (mesma chave de CHAVE_TEMA em @tcc/ui); padrão: claro. -->
     <script>
-      try { document.documentElement.dataset.theme = localStorage.getItem("lumen-theme") === "dark" ? "dark" : "light"; }
-      catch (error) { document.documentElement.dataset.theme = "light"; }
+      try { document.documentElement.dataset.tema = localStorage.getItem("lumen-tema") === "escuro" ? "escuro" : "claro"; }
+      catch { document.documentElement.dataset.tema = "claro"; }
     </script>
     <title>Lumen · Portal do Cliente</title>
   </head>

@@ -1,4 +1,4 @@
-# Override de PRODUÇÃO/VPS. Uso: COMPOSE_FILE=compose.yaml:compose.vps.yaml (ou ./docker/scripts/vps-up.sh)
+# Override de PRODUÇÃO/VPS. Uso: COMPOSE_FILE=compose.yaml:compose.vps.yaml (ou ./docker/scripts/vps-subir.sh)
 # Base (compose.yaml) continua sendo o ambiente LOCAL; aqui só o que muda na VPS.
 services:
   anvil-state-init:
@@ -24,7 +24,7 @@ services:
       - --state-interval
       - "30"
     environment:
-      ANVIL_MNEMONIC: ${ANVIL_MNEMONIC:?Defina ANVIL_MNEMONIC no .env da VPS}
+      ANVIL_MNEMONICO: ${ANVIL_MNEMONICO:?Defina ANVIL_MNEMONICO no .env da VPS}
       HOME: /tmp
     volumes:
       - anvil-state:/state
@@ -37,23 +37,23 @@ services:
 
   contracts-init:
     environment:
-      OUTPUT_FILE: /out/vps.env
-      ORACLE_PRIVATE_KEY: ${ORACLE_PRIVATE_KEY:?Defina ORACLE_PRIVATE_KEY no .env da VPS}
-      # Endereço (público) da conta operacional da API; vps-up.sh o deriva da chave em .docker/api/relayer.key.
-      # O Seed o autoriza como operador do contrato novo. Vazio, o Seed não autoriza ninguém.
-      RELAYER_ADDRESS: ${RELAYER_ADDRESS:-}
+      ARQUIVO_SAIDA: /out/vps.env
+      ORACLE_CHAVE_PRIVADA: ${ORACLE_CHAVE_PRIVADA:?Defina ORACLE_CHAVE_PRIVADA no .env da VPS}
+      # Endereço (público) da conta operacional da API; vps-subir.sh o deriva da chave em .docker/api/relayer.key.
+      # Os DadosIniciais o autorizam como operador do contrato novo; vazio, não autorizam ninguém.
+      ENDERECO_RELAYER: ${ENDERECO_RELAYER:-}
 
   certs-init:
     environment:
-      CERT_SAN_ORACLE: DNS:oracle.${PUBLIC_DOMAIN:-gustavodrews.dev},DNS:oracle
+      CERT_SAN_ORACLE: DNS:oracle.${DOMINIO_PUBLICO:-gustavodrews.dev},DNS:oracle
 
   # O Oracle é acessado diretamente pelos ESP32 (DNS-only, sem proxy Cloudflare).
   oracle:
     environment:
-      ORACLE_PRIVATE_KEY: ${ORACLE_PRIVATE_KEY:?Defina ORACLE_PRIVATE_KEY no .env da VPS}
+      ORACLE_CHAVE_PRIVADA: ${ORACLE_CHAVE_PRIVADA:?Defina ORACLE_CHAVE_PRIVADA no .env da VPS}
     ports: !override
-      - "${PUBLISH_HOST:-0.0.0.0}:3001:3001"
-      - "${PUBLISH_HOST:-0.0.0.0}:3002:3002"
+      - "${HOST_PUBLICACAO:-0.0.0.0}:3001:3001"
+      - "${HOST_PUBLICACAO:-0.0.0.0}:3002:3002"
 
   client:
     ports: !reset []
@@ -66,10 +66,10 @@ services:
       context: .
       dockerfile: docker/rpc-gateway/Dockerfile
     environment:
-      UPSTREAM_RPC_URL: http://anvil:8545
-      ALLOWED_ORIGINS: https://client.${PUBLIC_DOMAIN:-gustavodrews.dev},https://distributor.${PUBLIC_DOMAIN:-gustavodrews.dev}
+      URL_RPC_DESTINO: http://anvil:8545
+      ORIGENS_PERMITIDAS: https://client.${DOMINIO_PUBLICO:-gustavodrews.dev},https://distributor.${DOMINIO_PUBLICO:-gustavodrews.dev}
       # Atrás do Caddy: o limite por IP usa o X-Forwarded-For que ele define.
-      TRUST_PROXY: "1"
+      CONFIAR_PROXY: "1"
     depends_on:
       anvil:
         condition: service_healthy
@@ -86,14 +86,14 @@ services:
     security_opt: ["no-new-privileges:true"]
 
   # Portal autenticado da distribuidora: PostgreSQL + API. Senhas do banco e chave do relayer ficam só em .docker/
-  # (ignorado pelo git; gerados por vps-up.sh). Descrição das tabelas: docs/banco-de-dados.md.
+  # (ignorado pelo git; gerados por vps-subir.sh). Descrição das tabelas: docs/banco-de-dados.md.
   postgres:
     image: postgres:18
     environment:
       POSTGRES_DB: tcc_api
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
-      API_MIGRATOR_PASSWORD: ${API_MIGRATOR_PASSWORD:-}
-      API_APP_PASSWORD: ${API_APP_PASSWORD:-}
+      API_SENHA_MIGRADOR: ${API_SENHA_MIGRADOR:-}
+      API_SENHA_APP: ${API_SENHA_APP:-}
     volumes:
       # PostgreSQL 18: os dados ficam em /var/lib/postgresql/18/docker, dentro deste ponto de montagem.
       - postgres-data:/var/lib/postgresql
@@ -107,7 +107,7 @@ services:
     networks: [dbnet]
     security_opt: ["no-new-privileges:true"]
 
-  # Job explícito (profile init): a API nunca migra o banco ao subir. vps-up.sh o executa antes de subir a API.
+  # Job explícito (profile init): a API nunca migra o banco ao subir. vps-subir.sh o executa antes de subir a API.
   migrate:
     profiles: [init]
     build:
@@ -117,8 +117,8 @@ services:
     command: ["alembic", "upgrade", "head"]
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     environment:
-      API_MIGRATOR_DATABASE_URL: postgresql+psycopg://tcc_migrator:${API_MIGRATOR_PASSWORD:-}@postgres:5432/tcc_api
-      API_APP_ROLE: tcc_app
+      API_URL_BANCO_MIGRADOR: postgresql+psycopg://tcc_migrador:${API_SENHA_MIGRADOR:-}@postgres:5432/tcc_api
+      API_PAPEL_APP: tcc_app
     depends_on:
       postgres:
         condition: service_healthy
@@ -139,14 +139,14 @@ services:
     # Mesmo UID do dono do arquivo da chave do relayer (0400) em .docker/api/.
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     environment:
-      API_DATABASE_URL: postgresql+psycopg://tcc_app:${API_APP_PASSWORD:-}@postgres:5432/tcc_api
-      API_RPC_URL: http://rpc-gateway:8080
+      API_URL_BANCO: postgresql+psycopg://tcc_app:${API_SENHA_APP:-}@postgres:5432/tcc_api
+      API_URL_RPC: http://rpc-gateway:8080
       API_CHAIN_ID: "31337"
-      API_ENERGY_REGISTRY_ADDRESS: ${ENERGY_REGISTRY_ADDRESS:-}
-      API_RELAYER_PRIVATE_KEY_FILE: /run/secrets/relayer_key
-      API_ALLOWED_ORIGINS: https://distributor.${PUBLIC_DOMAIN:-gustavodrews.dev}
+      API_ENDERECO_REGISTRO_ENERGIA: ${ENDERECO_REGISTRO_ENERGIA:-}
+      API_CHAVE_PRIVADA_RELAYER_ARQUIVO: /run/secrets/relayer_key
+      API_ORIGENS_PERMITIDAS: https://distributor.${DOMINIO_PUBLICO:-gustavodrews.dev}
       # Atrás do Caddy: uma entrada de X-Forwarded-For (a do Caddy) é nossa.
-      API_TRUSTED_PROXY_HOPS: "1"
+      API_SALTOS_PROXY_CONFIAVEIS: "1"
     secrets: [relayer_key]
     depends_on:
       postgres:
@@ -169,13 +169,13 @@ services:
   # Substitui o Tunnel: os IPs do proxy Cloudflare atribuídos ao domínio deixaram de ser alcançáveis por
   # parte das redes brasileiras (incidente de 2026-10-22), enquanto o IP da VPS segue acessível.
   caddy:
-    image: caddy:${CADDY_VERSION:-2.10.2-alpine}
+    image: caddy:${VERSAO_CADDY:-2.10.2-alpine}
     environment:
-      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:-gustavodrews.dev}
+      DOMINIO_PUBLICO: ${DOMINIO_PUBLICO:-gustavodrews.dev}
     ports:
-      - "${PUBLISH_HOST:-0.0.0.0}:80:80"
-      - "${PUBLISH_HOST:-0.0.0.0}:443:443"
-      - "${PUBLISH_HOST:-0.0.0.0}:443:443/udp"
+      - "${HOST_PUBLICACAO:-0.0.0.0}:80:80"
+      - "${HOST_PUBLICACAO:-0.0.0.0}:443:443"
+      - "${HOST_PUBLICACAO:-0.0.0.0}:443:443/udp"
     volumes:
       # Pasta, não o arquivo: o deploy troca o Caddyfile por um arquivo novo, e um bind de arquivo seguiria no antigo.
       - ./docker/caddy:/etc/caddy:ro
@@ -202,16 +202,16 @@ services:
     security_opt: ["no-new-privileges:true"]
 
   # Tunnel gerenciado remotamente (alternativa ao Caddy; desligado por padrão). Ativar: COMPOSE_PROFILES=tunnel
-  # e CLOUDFLARE_TUNNEL_TOKEN no .env da VPS. Fora do profile, `up --wait` não espera por ele: um túnel
+  # e CLOUDFLARE_TOKEN_TUNEL no .env da VPS. Fora do profile, `up --wait` não espera por ele: um túnel
   # apagado no dashboard deixava o serviço unhealthy e falhava todo deploy.
   #   client.<domínio> -> http://client:8080 | distributor.<domínio> -> http://distributor:8080
   #   rpc.<domínio> -> http://rpc-gateway:8080
   cloudflared:
-    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-latest}
+    image: cloudflare/cloudflared:${VERSAO_CLOUDFLARED:-latest}
     profiles: [tunnel]
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
-      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+      TUNNEL_TOKEN: ${CLOUDFLARE_TOKEN_TUNEL:-}
       TUNNEL_METRICS: 127.0.0.1:2000
     depends_on:
       client:

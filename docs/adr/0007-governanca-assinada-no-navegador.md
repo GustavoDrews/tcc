@@ -2,6 +2,8 @@
 
 **Status:** Proposto
 
+> Os identificadores, rotas e arquivos citados são os da época, em inglês; a correspondência com os nomes atuais está na [ADR 0012](0012-identificadores-em-portugues.md).
+
 ## Contexto
 
 Tarifa e lista de operadores são decisões de governança; a chave do owner não pode estar na API, no banco, na VPS nem no frontend.

@@ -2,6 +2,8 @@
 
 **Status:** Proposto
 
+> Os identificadores, rotas e arquivos citados são os da época, em inglês; a correspondência com os nomes atuais está na [ADR 0012](0012-identificadores-em-portugues.md).
+
 ## Contexto
 
 A API mexe com banco, cadeia e segredos; um teste não pode encostar em dados reais, e um teste de integração não pode "passar" por ser pulado.

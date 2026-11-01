@@ -2,6 +2,8 @@
 
 **Status:** Proposto
 
+> Os identificadores, rotas e arquivos citados são os da época, em inglês; a correspondência com os nomes atuais está na [ADR 0012](0012-identificadores-em-portugues.md).
+
 ## Contexto
 
 O portal só abria para a carteira igual a `owner()`. O "gate" era cosmético (as leituras são públicas e quem barra as escritas é o contrato), não havia identidade de pessoa, e toda escrita saía com a chave do owner no navegador. Não há como saber **qual funcionário** fez o quê.

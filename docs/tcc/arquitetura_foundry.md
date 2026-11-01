@@ -2,6 +2,8 @@
 
 > Este documento reúne proposta, requisitos e fases de evolução; não é uma descrição integral do estado implementado. Use o [README principal](../../README.md) e a documentação de cada componente para comandos, arquitetura atual, resultados verificados e limitações. Fases e requisitos descritos como futuros não devem ser interpretados como funcionalidades implementadas.
 
+> Os nomes de contrato, funções e campos citados aqui são os da proposta original, em inglês. Desde a `v0.28.0` o código usa nomes em pt-BR; a correspondência está na [ADR 0012](../adr/0012-identificadores-em-portugues.md).
+
 ## 1. Visão geral
 
 Este documento descreve a arquitetura proposta para o TCC de monitoramento de consumo de energia elétrica residencial utilizando:

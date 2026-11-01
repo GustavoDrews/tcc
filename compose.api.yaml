@@ -1,18 +1,18 @@
-# Overlay LOCAL do portal da distribuidora autenticado (API FastAPI + PostgreSQL).
-# Uso: COMPOSE_FILE=compose.yaml:compose.api.yaml (feito por ./docker/scripts/up.sh).
-# NÃO combine com compose.vps.yaml: a VPS ainda não tem API (ver docs/implantacao-e-migracao.md).
+# Overlay local do portal autenticado da distribuidora (API FastAPI + PostgreSQL).
+# Uso: COMPOSE_FILE=compose.yaml:compose.api.yaml (feito por ./docker/scripts/subir.sh).
+# Não combine com compose.vps.yaml, que já define a própria API e o próprio PostgreSQL.
 #
-# Redes: a API NÃO entra na rede `tcc`, onde o Anvil tem contas desbloqueadas. Ela só alcança o RPC Gateway (que bloqueia
+# Redes: a API fica fora da rede `tcc`, onde o Anvil tem contas desbloqueadas. Ela só alcança o RPC Gateway (que bloqueia
 # eth_sendTransaction e afins) e o PostgreSQL, ambos por redes internas (sem acesso externo).
 services:
   postgres:
     image: postgres:18
     environment:
       POSTGRES_DB: tcc_api
-      # Os valores vêm de .docker/api.env (gerado por up.sh); vazios, o postgres e o script de papéis se recusam a subir.
+      # Os valores vêm de .docker/api.env (gerado por subir.sh); vazios, o postgres e o script de papéis se recusam a subir.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
-      API_MIGRATOR_PASSWORD: ${API_MIGRATOR_PASSWORD:-}
-      API_APP_PASSWORD: ${API_APP_PASSWORD:-}
+      API_SENHA_MIGRADOR: ${API_SENHA_MIGRADOR:-}
+      API_SENHA_APP: ${API_SENHA_APP:-}
     volumes:
       # PostgreSQL 18: os dados ficam em /var/lib/postgresql/18/docker, dentro deste ponto de montagem.
       - postgres-data:/var/lib/postgresql
@@ -32,7 +32,7 @@ services:
       context: .
       dockerfile: docker/rpc-gateway/Dockerfile
     environment:
-      UPSTREAM_RPC_URL: http://anvil:8545
+      URL_RPC_DESTINO: http://anvil:8545
     depends_on:
       anvil:
         condition: service_healthy
@@ -57,8 +57,8 @@ services:
     command: ["alembic", "upgrade", "head"]
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     environment:
-      API_MIGRATOR_DATABASE_URL: postgresql+psycopg://tcc_migrator:${API_MIGRATOR_PASSWORD:-}@postgres:5432/tcc_api
-      API_APP_ROLE: tcc_app
+      API_URL_BANCO_MIGRADOR: postgresql+psycopg://tcc_migrador:${API_SENHA_MIGRADOR:-}@postgres:5432/tcc_api
+      API_PAPEL_APP: tcc_app
     depends_on:
       postgres:
         condition: service_healthy
@@ -76,17 +76,17 @@ services:
     # Mesmo UID do dono do arquivo da chave do relayer (0400) em .docker/api/.
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     environment:
-      API_ENVIRONMENT: development
-      API_COOKIE_SECURE: "false"
-      API_DATABASE_URL: postgresql+psycopg://tcc_app:${API_APP_PASSWORD:-}@postgres:5432/tcc_api
-      API_RPC_URL: http://rpc-gateway:8080
+      API_AMBIENTE: development
+      API_COOKIE_SEGURO: "false"
+      API_URL_BANCO: postgresql+psycopg://tcc_app:${API_SENHA_APP:-}@postgres:5432/tcc_api
+      API_URL_RPC: http://rpc-gateway:8080
       API_CHAIN_ID: "31337"
-      API_ENERGY_REGISTRY_ADDRESS: ${ENERGY_REGISTRY_ADDRESS:-}
-      API_RELAYER_PRIVATE_KEY_FILE: /run/secrets/relayer_key
+      API_ENDERECO_REGISTRO_ENERGIA: ${ENDERECO_REGISTRO_ENERGIA:-}
+      API_CHAVE_PRIVADA_RELAYER_ARQUIVO: /run/secrets/relayer_key
       # Origens exatas pelas quais o navegador acessa o portal (a escrita exige o Origin exato).
-      API_ALLOWED_ORIGINS: ${API_ALLOWED_ORIGINS:-http://127.0.0.1:5174,http://localhost:5174}
+      API_ORIGENS_PERMITIDAS: ${API_ORIGENS_PERMITIDAS:-http://127.0.0.1:5174,http://localhost:5174}
       # Atrás do nginx do distributor: uma entrada de X-Forwarded-For é nossa.
-      API_TRUSTED_PROXY_HOPS: "1"
+      API_SALTOS_PROXY_CONFIAVEIS: "1"
     secrets: [relayer_key]
     depends_on:
       postgres:
@@ -105,10 +105,10 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
-  # Deploy + Seed autoriza o relayer de desenvolvimento como operador (só quando a variável vem preenchida).
+  # Implantacao + DadosIniciais autorizam o relayer de desenvolvimento como operador (só com a variável preenchida).
   contracts-init:
     environment:
-      RELAYER_ADDRESS: ${RELAYER_ADDRESS:-}
+      ENDERECO_RELAYER: ${ENDERECO_RELAYER:-}
 
   distributor:
     volumes:

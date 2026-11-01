@@ -13,6 +13,8 @@ firmware/**/.pio/
 firmware/**/.vscode/
 firmware/esp32/src/secrets.h
 firmware/esp32/src/tls_ca.h
+firmware/esp32/src/segredos.h
+firmware/esp32/src/ca_tls.h
 firmware/esp32/releases/
 
 # Node
@@ -45,9 +47,10 @@ htmlcov/
 secrets/
 secrets.*
 !secrets.example
-!firmware/esp32/src/secrets.example.h.template
+segredos.*
+!firmware/esp32/src/segredos.example.h.template
 
-# Docker local (gerado por docker/scripts/up.sh)
+# Docker local (gerado por docker/scripts/subir.sh)
 .docker/
 # VPS / estado e segredos locais
 .env.vps

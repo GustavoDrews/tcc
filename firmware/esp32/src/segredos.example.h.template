@@ -1,0 +1,13 @@
+#pragma once
+
+#define WIFI_SSID "TROQUE_AQUI"
+#define WIFI_SENHA "TROQUE_AQUI"
+
+#define ORACLE_HOST "192.168.1.100"
+#define ORACLE_NOME_SERVIDOR_TLS "oracle.local"
+
+// Opcional: medidor on-chain deste dispositivo (padrão 1). Na VPS os dados iniciais ocupam 1 a 3.
+// #define ID_MEDIDOR 4
+
+// Opcional: versão deste build, só informativa (padrão 2.0.0); use a mesma no cadastro do medidor.
+// #define VERSAO_FIRMWARE "2.0.0"

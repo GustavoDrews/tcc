@@ -2,11 +2,13 @@
 
 Complemento de [`estudo-consumo-familias.md`](estudo-consumo-familias.md), escrito em 2026-10-28 para a `v0.24.0` (sem OTA). Pega **uma família** (consumo moderado, 160 kWh/mês, fatura de R$ 166,50 no protótipo) e projeta o custo e o comportamento do mesmo desenho em duas redes: uma **L2 pública** e uma **chain própria** (permissionada, operada pela distribuidora). O Ethereum L1 entra só como referência.
 
-O gás de cada transação foi **medido** no `EnergyRegistry` (estudo anterior, §4). Preços de L2, custos de servidor e cotação são **premissas declaradas** (§2). Nada aqui foi medido em L2 real nem em rede privada real. O consumo da família é simulado.
+> **Nota (`v0.28.0`).** O gás deste estudo foi medido na `v0.24.0`. O [`simular-mes.cjs`](estudo-familias/simular-mes.cjs) usa hoje a ABI em pt-BR; rodado de novo em 2026-11-01 sobre a `v0.28.0` (papel de operador e nomes em pt-BR), deu leitura +19 a +23 gás (≈0,01 %), cobrança +4, pagamento +3 e implantação +169.862 (o contrato cresceu com o papel de operador); consumo e valores das cobranças saíram idênticos. Os números abaixo continuam os da `v0.24.0` e o [`resultado.json`](estudo-familias/resultado.json) guarda aquela execução, com os nomes de função da época.
+
+O gás de cada transação foi **medido** no `RegistroEnergia` (estudo anterior, §4). Preços de L2, custos de servidor e cotação são **premissas declaradas** (§2). Nada aqui foi medido em L2 real nem em rede privada real. O consumo da família é simulado.
 
 ## Resumo
 
-1. **O contrato não muda.** São as mesmas 32 transações por mês (30 `recordReading`, 1 `createBill`, 1 `payBill`), ~7,70 milhões de gás/mês, ~9,2 KB de estado novo/mês. O que muda é *quem paga* e *quem pode alterar o histórico*.
+1. **O contrato não muda.** São as mesmas 32 transações por mês (30 `registrarLeitura`, 1 `criarCobranca`, 1 `pagarCobranca`), ~7,70 milhões de gás/mês, ~9,2 KB de estado novo/mês. O que muda é *quem paga* e *quem pode alterar o histórico*.
 2. **L2: custo de R$ 1,03 a R$ 20,12 por mês** (0,6% a 12,1% da fatura), com R$ 5,06 (3,0%) no cenário típico. No L1 a 2 gwei seriam R$ 186,41. O custo de **dados publicados no L1** é pequeno perto da execução (7% a 10% do total).
 3. **Chain própria: sem taxa por transação.** O custo é de infraestrutura e é **fixo**: com 4 validadores, de R$ 600/mês (premissa). Por família, vai de ~R$ 0,60 (1.000 medidores) a ~R$ 0,0065 (1 milhão). Já com 1.000 medidores fica mais barata que a L2 no cenário otimista (R$ 0,60 contra R$ 1,03).
 4. **O custo é só metade da escolha.** Na L2, a ordem do histórico é garantida por uma rede que a distribuidora **não controla**. Na chain própria, quem opera os validadores *pode reescrever o histórico*, o que enfraquece a auditabilidade, justamente o objetivo do TCC.
@@ -14,7 +16,7 @@ O gás de cada transação foi **medido** no `EnergyRegistry` (estudo anterior, 
 
 ## 1. A família e o que ela gera
 
-Mesma família moderada do estudo anterior: 160 kWh/mês (~222 W médios), tarifa do Seed (86×10⁹ wei/Wh, ≈ R$ 1,04/kWh), fatura de 0,01376 ETH ≈ **R$ 166,50**.
+Mesma família moderada do estudo anterior: 160 kWh/mês (~222 W médios), tarifa do DadosIniciais (86×10⁹ wei/Wh, ≈ R$ 1,04/kWh), fatura de 0,01376 ETH ≈ **R$ 166,50**.
 
 | Item (mês de 30 dias, envio de 24 h) | Valor |
 |---|---:|
@@ -31,7 +33,7 @@ Mesma família moderada do estudo anterior: 160 kWh/mês (~222 W médios), tarif
 | 12 meses | 384 | 92,4 mi | 110 KB |
 | 60 meses (5 anos) | 1.920 | 462,2 mi | 552 KB |
 
-Mais a instalação, uma vez: ~392 mil de gás (`registerMeter` com a versão informativa do firmware, `setMeterCustomer`, `provisionDevice` e o excedente da 1ª leitura).
+Mais a instalação, uma vez: ~392 mil de gás (`registrarMedidor` com a versão informativa do firmware, `setClienteMedidor`, `provisionarDispositivo` e o excedente da 1ª leitura).
 
 ## 2. Premissas
 
@@ -47,7 +49,7 @@ Mais a instalação, uma vez: ~392 mil de gás (`registerMeter` com a versão in
 
 ## 3. Cenário A: L2 pública
 
-Custo = gás de execução × preço L2 + calldata × custo de dados no L1. A distribuidora paga as leituras e a cobrança; o cliente paga o `payBill`.
+Custo = gás de execução × preço L2 + calldata × custo de dados no L1. A distribuidora paga as leituras e a cobrança; o cliente paga o `pagarCobranca`.
 
 ### 3.1 Custo por mês e projeção
 
@@ -75,7 +77,7 @@ Na L2, o envio de 24 h cabe na fatura em qualquer cenário. Uma curva de carga d
 
 - **Segurança do registro herdada.** A ordem e a imutabilidade do histórico dependem do protocolo da L2 e do L1, não da distribuidora. É o ganho mais forte para o objetivo de auditabilidade.
 - **Dependência do sequenciador.** Hoje as principais L2s têm um sequenciador centralizado. Se ele parar, não há leituras novas. O dispositivo já reenvia o mesmo payload de forma idempotente, então a falha degrada e não corrompe.
-- **Cliente precisa de ETH na L2.** O `payBill` é em ETH. O cliente teria de mover fundos para a L2 (ponte ou exchange). Isso é fricção real para uma família comum e não existe hoje no protótipo (carteira injetada, Anvil).
+- **Cliente precisa de ETH na L2.** O `pagarCobranca` é em ETH. O cliente teria de mover fundos para a L2 (ponte ou exchange). Isso é fricção real para uma família comum e não existe hoje no protótipo (carteira injetada, Anvil).
 - **Dados públicos.** Consumo diário por medidor, ligado a um endereço, fica visível para qualquer um. Há implicação de privacidade (LGPD) que o TCC deve registrar como limitação, mesmo que pseudonimizado.
 - **Finalidade para o L1.** Leituras são aceitas rápido na L2, mas a finalidade no L1 leva mais tempo. Para faturamento mensal isso não importa.
 - **Portabilidade não testada.** Medimos gás no Anvil. Opcodes e custo de armazenamento variam entre L2s (por exemplo, a contabilidade de gás de rollups diferentes). Antes de afirmar qualquer número, é preciso implantar e medir numa testnet da L2 escolhida.

@@ -2,7 +2,7 @@
     "name": "@tcc/types",
     "private": true,
     "version": "0.1.0",
-    "description": "Shared TCC domain types",
+    "description": "Tipos de domínio compartilhados do TCC",
     "files": [
         "src"
     ]

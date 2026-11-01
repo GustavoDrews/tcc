@@ -2,6 +2,8 @@
 
 > **Atualização (`v0.24.0`, 2026-10-28).** Por orientação do orientador, a atualização remota de firmware (OTA) foi removida: o firmware vem gravado e certificado, a versão é só um campo informativo do cadastro, e o intervalo de envio é fixo. Saíram junto o catálogo e o hash de firmware on-chain, o código em execução, o rollback e o piso de `securityVersion`. Os achados B3, B7 e B9 (OTA e Oracle/OTA) ficam registrados como **componente removido**, e o B4 perdeu o objeto (não há mais propostas). O restante deste documento descreve a revisão feita em 2026-10-20 sobre a `v0.20.0`; as referências a OTA nas seções de 2026-10-20 a 2026-10-27 são históricas.
 
+> **Nota (`v0.28.0`).** Os identificadores das seções 1 a 3 foram atualizados para os nomes em pt-BR (ADR 0012). A §4 é um registro do que foi executado na VPS e mantém os nomes da época (`EnergyRegistry`, `recordReading`, `vps-up.sh --fresh`...); a correspondência está na [ADR 0012](adr/0012-identificadores-em-portugues.md).
+
 Revisão estática e documental feita em 2026-10-20 sobre a `v0.20.0`. Este documento **não** declara o sistema seguro ou pronto para produção: ele registra o que está protegido, o que não está e os defeitos encontrados, com a correção proposta. Nenhum dos defeitos abaixo foi corrigido na revisão inicial. Cada correção muda comportamento, e algumas mudam a interface ou exigem reimplantar o contrato, então dependem de aprovação explícita. Depois da revisão foram corrigidos B1, B2, B4, B5, B6, B7, B8 e B9, um defeito novo (B10) foi achado e corrigido durante o reprovisionamento do ESP32 (§4), e outro (B11) foi achado e corrigido na revisão de segurança da entrada pública, em 2026-10-22. O B3 foi aceito como está. Nenhum achado da auditoria segue aberto; as limitações estruturais continuam na tabela abaixo e na §3.
 
 ## 1. Postura atual
@@ -9,27 +11,27 @@ Revisão estática e documental feita em 2026-10-20 sobre a `v0.20.0`. Este docu
 | Protegido hoje | Pendente (roadmap) |
 |---|---|
 | mTLS (P-256) + assinatura Ed25519 por leitura | Calibração metrológica (hoje só de bancada) |
-| Anti-replay (`sequence` persistente e estritamente crescente, imposta on-chain) | Sensor físico de tamper |
-| Vínculo on-chain `deviceId` ↔ `meterId` ↔ chave pública; o URI SAN do certificado precisa coincidir | |
-| Enrollment com token de uso único (só o hash é gravado) + prova de posse + CSR | Integridade do firmware instalado: sem OTA, depende da certificação e da gravação física; nada on-chain verifica o software em execução |
-| Regras e latch de tamper impostos pelo contrato | Atestação da versão do firmware (a versão do cadastro é só informativa e pode ser corrigida pelo owner) |
+| Anti-replay (`sequencia` persistente e estritamente crescente, imposta on-chain) | Sensor físico de violação |
+| Vínculo on-chain `idDispositivo` ↔ `idMedidor` ↔ chave pública; o URI SAN do certificado precisa coincidir | |
+| Ativação com token de uso único (só o hash é gravado) + prova de posse + CSR | Integridade do firmware instalado: sem OTA, depende da certificação e da gravação física; nada on-chain verifica o software em execução |
+| Regras e trava de violação impostas pelo contrato | Atestação da versão do firmware (a versão do cadastro é só informativa e pode ser corrigida pelo owner) |
 | Troca de titular com aviso público de 7 dias (ou aceite do cliente atual) | Proteção contra extração física das chaves (NVS não é secure element) |
 | Reenvio idempotente (timeout não duplica transação) | RPC Gateway sem autenticação (há limite por IP desde 2026-10-22) |
 | **Portal da distribuidora (branch `feat/autenticacao-distribuidora`):** login e senha (Argon2id), sessão por cookie opaco com CSRF e origem exata, perfis aplicados na API, auditoria só de acréscimo, operações on-chain por um operador revogável (`docs/seguranca-portal.md`) | MFA e recuperação de senha por e-mail; chave do relayer é quente; **a chave do owner ainda está na VPS** por desenho do protótipo; portal e API não implantados na VPS (`docs/implantacao-e-migracao.md`) |
 
-**Ressalva (SC-2 da auditoria integral):** o aviso vale contra terceiros e impede trocas instantâneas, mas não vincula a distribuidora. A distribuidora (owner ou um operador autorizado, como a conta de serviço da API) controla o cadastro de clientes: com 7 dias de aviso público pode trocar o titular sem veto do cliente atual, e as cobranças passam a ser emitidas para a nova carteira. O abuso fica visível (`CustomerChangeProposed`, `CustomerAssigned`), não impedido.
+**Ressalva (SC-2 da auditoria integral):** o aviso vale contra terceiros e impede trocas instantâneas, mas não vincula a distribuidora. A distribuidora (owner ou um operador autorizado, como a conta de serviço da API) controla o cadastro de clientes: com 7 dias de aviso público pode trocar o titular sem veto do cliente atual, e as cobranças passam a ser emitidas para a nova carteira. O abuso fica visível (`TrocaClienteProposta`, `ClienteAssociado`), não impedido.
 
 Pontos verificados no código e considerados adequados:
 
 - **Firmware:** nenhum uso de `setInsecure()`; CA fixada para o Oracle; o exemplo de CA vazio faz a conexão falhar em vez de cair para modo inseguro. Nenhuma chave privada é impressa.
 - **Oracle:**
-  - O listener de leituras usa `requestCert: true` e `rejectUnauthorized: true` (`services/oracle/src/server.ts`).
+  - O listener de leituras usa `requestCert: true` e `rejectUnauthorized: true` (`services/oracle/src/servidor.ts`).
   - Tokens são comparados com `timingSafeEqual` e gravados com permissão `0600`.
   - O corpo das requisições é limitado a 32 KiB, e a chave privada do Oracle nunca é logada.
-- **Contrato:** `payBill` segue checks-effects-interactions, e um revert na transferência desfaz o estado "pago". Não há `assembly`.
+- **Contrato:** `pagarCobranca` segue checks-effects-interactions, e um revert na transferência desfaz o estado "pago". Não há `assembly`.
 - **RPC Gateway:** a allowlist exclui métodos de conta desbloqueada e administrativos; há limites de corpo, lote e timeout, e um limite por IP de 1200 chamadas/min (429). Na VPS o IP vem do `X-Forwarded-For` definido pelo Caddy, que descarta o valor enviado pelo cliente. Em produção, 6 de 6 tentativas com cabeçalho forjado foram bloqueadas.
 - **Entrada pública (Caddy, desde 2026-10-22):** só TLS 1.2/1.3 e certificados Let's Encrypt. Nas respostas: HSTS (sem `includeSubDomains`, por causa da CA própria de `oracle`), `nosniff` e `Referrer-Policy`, sem `Server`/`Via`. Nos dApps também `X-Frame-Options: DENY`, `Permissions-Policy` e CSP com `script-src 'self'` e o hash do script de tema inline. O CI confere o hash. No Chromium, os dApps carregaram sem violação de CSP, e uma página de controle com CSP quebrada registrou a violação, o que mostra que o teste detecta bloqueios.
-- **Repositório:** o CI verifica arquivos sensíveis versionados e valores com cara de segredo; `.gitignore` cobre `.env`, chaves, certificados e `secrets.h`.
+- **Repositório:** o CI verifica arquivos sensíveis versionados e valores com cara de segredo; `.gitignore` cobre `.env`, chaves, certificados e `segredos.h`.
 
 ## 2. Achados da auditoria
 
@@ -37,51 +39,51 @@ Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de
 
 ### B1 — Cobranças sobrepostas (Alta) — corrigido e implantado na VPS (2026-10-21)
 
-- **Onde:** `contracts/src/EnergyRegistry.sol`, `_createBill`.
-- **Problema (original):** a deduplicação usava só a chave `keccak256(meterId, início, fim)`. Intervalos diferentes que se sobrepõem, por exemplo `(0, 2)` e `(1, 3)` ou `(0, 1)` e `(0, 2)`, eram aceitos, e o mesmo consumo podia ser cobrado duas vezes.
-- **Correção aplicada:** a nova função privada `_revertIfPeriodOverlaps` percorre `billIdsForMeter[meterId]` antes de qualquer escrita e reverte com o erro já existente `BillAlreadyExists` quando `start < existente.end && existente.start < end`. Uma cobrança cobre os segmentos de consumo entre as leituras de início e fim, ou seja, o intervalo semiaberto `[início, fim)`. Por isso continuam aceitos os intervalos adjacentes, como `(0, 2)` seguido de `(2, 4)`, e o faturamento fora de ordem. O escopo é por medidor; troca de cliente ou de tarifa não libera consumo já cobrado. A deduplicação exata (`billedReadingPeriods`) foi mantida.
-- **Testes:** 10 testes e 1 fuzz em `contracts/test/EnergyRegistry.t.sol` (seção "Não sobreposição de cobranças"), cobrindo duplicado, sobreposição parcial, pelo início, pelo fim, abrangente e contido, adjacência e fora de ordem, medidores distintos, troca de tarifa/cliente e estado inalterado após o revert. Os casos de sobreposição falhavam na implementação anterior ("next call did not revert").
-- **Compatibilidade:** ABI inalterada (sem erro novo). Uma variável privada nova no fim do armazenamento, `billedUntilReadingIndex` (slot 20); os 20 slots anteriores não mudam. O bytecode muda e, como o contrato não é atualizável, a correção só vale num contrato novo.
-- **Custo:** `billedUntilReadingIndex[meterId]` guarda o maior índice já cobrado. Uma cobrança que começa nele ou depois (o faturamento normal e em lote) não pode sobrepor nada e dispensa a varredura: custo constante de ~403 mil de gás de execução, medido em Foundry (solc 0.8.35, otimizador 200 runs, armazenamento frio) com 1, 10, 50, 100 e 500 cobranças anteriores (403.229 a 403.283), contra ~398 mil antes da correção. Só o preenchimento de uma lacuna anterior e a rejeição de uma sobreposição dentro do trecho já cobrado ainda percorrem as cobranças do medidor (~6,7 mil por cobrança; 1.054.871 com 100 e 3.726.084 com 500). Pagas ou não, todas as cobranças contam: ignorar as pagas permitiria cobrar de novo consumo já pago.
-- **Se lacunas antigas ficarem frequentes:** a próxima etapa seria uma lista ordenada por início com dica do chamador (custo constante também nas lacunas; exige parâmetro novo em `createBill`, ou seja, mudança de ABI).
-- **Implantação:** o contrato não é atualizável. O ambiente local recebe a correção no próximo `./docker/scripts/up.sh`. A VPS recebeu a correção na reimplantação autorizada de 2026-10-21 (`vps-up.sh --fresh`; ver §4).
+- **Onde:** `contracts/src/RegistroEnergia.sol`, `_montarCobranca`.
+- **Problema (original):** a deduplicação usava só a chave `keccak256(idMedidor, início, fim)`. Intervalos diferentes que se sobrepõem, por exemplo `(0, 2)` e `(1, 3)` ou `(0, 1)` e `(0, 2)`, eram aceitos, e o mesmo consumo podia ser cobrado duas vezes.
+- **Correção aplicada:** a nova função privada `_reverterSePeriodoSobrepoe` percorre `idsCobrancasDoMedidor[idMedidor]` antes de qualquer escrita e reverte com o erro já existente `CobrancaJaExiste` quando `start < existente.end && existente.start < end`. Uma cobrança cobre os segmentos de consumo entre as leituras de início e fim, ou seja, o intervalo semiaberto `[início, fim)`. Por isso continuam aceitos os intervalos adjacentes, como `(0, 2)` seguido de `(2, 4)`, e o faturamento fora de ordem. O escopo é por medidor; troca de cliente ou de tarifa não libera consumo já cobrado. A deduplicação exata (`periodosCobrados`) foi mantida.
+- **Testes:** 10 testes e 1 fuzz em `contracts/test/RegistroEnergia.t.sol` (seção "Não sobreposição de cobranças"), cobrindo duplicado, sobreposição parcial, pelo início, pelo fim, abrangente e contido, adjacência e fora de ordem, medidores distintos, troca de tarifa/cliente e estado inalterado após o revert. Os casos de sobreposição falhavam na implementação anterior ("next call did not revert").
+- **Compatibilidade:** ABI inalterada (sem erro novo). Uma variável privada nova no fim do armazenamento, `cobradoAteIndice` (slot 20); os 20 slots anteriores não mudam. O bytecode muda e, como o contrato não é atualizável, a correção só vale num contrato novo.
+- **Custo:** `cobradoAteIndice[idMedidor]` guarda o maior índice já cobrado. Uma cobrança que começa nele ou depois (o faturamento normal e em lote) não pode sobrepor nada e dispensa a varredura: custo constante de ~403 mil de gás de execução, medido em Foundry (solc 0.8.35, otimizador 200 runs, armazenamento frio) com 1, 10, 50, 100 e 500 cobranças anteriores (403.229 a 403.283), contra ~398 mil antes da correção. Só o preenchimento de uma lacuna anterior e a rejeição de uma sobreposição dentro do trecho já cobrado ainda percorrem as cobranças do medidor (~6,7 mil por cobrança; 1.054.871 com 100 e 3.726.084 com 500). Pagas ou não, todas as cobranças contam: ignorar as pagas permitiria cobrar de novo consumo já pago.
+- **Se lacunas antigas ficarem frequentes:** a próxima etapa seria uma lista ordenada por início com dica do chamador (custo constante também nas lacunas; exige parâmetro novo em `criarCobranca`, ou seja, mudança de ABI).
+- **Implantação:** o contrato não é atualizável. O ambiente local recebe a correção no próximo `./docker/scripts/subir.sh`. A VPS recebeu a correção na reimplantação autorizada de 2026-10-21 (`vps-subir.sh --do-zero`; ver §4).
 
 ### B2 — Falha transitória de RPC tratada como rejeição definitiva (Baixa) — corrigido
 
-- **Onde:** `services/oracle/src/blockchain.ts`, `getDeviceIdentity` e `getDeviceIdentityByDeviceId`.
-- **Problema (original):** qualquer erro de RPC ao ler o medidor virava `BlockchainError(..., 422)`. Pelo contrato HTTP com o dispositivo, 422 significa "descartar o payload". A ESP32 descarta o payload e só tenta de novo após 5 min (`reportRejectedRetryIntervalMs`), com nova `sequence`, em vez de reenviar o mesmo payload a cada 10 s. Nada se perde: o período só avança com 2xx e a notificação de tamper continua pendente. O efeito é a classificação errada da falha, atraso e uma `sequence` consumida a cada tentativa enquanto o nó estiver fora.
-- **Correção aplicada:** a função `identityFailureStatus` classifica a falha: revert do contrato (por exemplo `InvalidMeter` em medidor inexistente) continua 422, e qualquer outra falha (RPC, rede) passa a 502. Dispositivo não registrado (`meterForDeviceId == 0`) continua 422.
-- **Onde aparecia:** em `/readings` só numa falha entre chamadas, porque `assertOracleAuthorized` roda antes e já respondia 502 com o nó fora; em `/device-config` e `/enrollment`, sempre que o nó estava fora, porque a leitura do medidor é a primeira chamada ao RPC.
-- **Testes:** dois casos novos em `test/reconciliation.test.ts`: falha de RPC em `getMeter`/`meterForDeviceId` → 502 sem simular transação; revert `InvalidMeter` e dispositivo não registrado → 422. O primeiro falhava no código anterior (422 em vez de 502). A integração com Anvil confirma 422 para medidor inexistente com o revert real.
-- **Compatibilidade:** muda só o código HTTP nesse caso de falha. O firmware trata 502 como transitório nas leituras (reenvia o mesmo payload) e, em `/device-config` e `/enrollment`, trata qualquer código diferente do sucesso como nova tentativa; o protocolo (`docs/protocol/esp32-oracle.md`, onde 502 já significa "RPC indisponível") não muda. Contrato, ABI e firmware não mudam.
+- **Onde:** `services/oracle/src/blockchain.ts`, `getEstadoMedidor` e `getEstadoMedidorPorDispositivo`.
+- **Problema (original):** qualquer erro de RPC ao ler o medidor virava `ErroBlockchain(..., 422)`. Pelo contrato HTTP com o dispositivo, 422 significa "descartar o payload". A ESP32 descarta o payload e só tenta de novo após 5 min (`intervaloReenvioRecusadoMs`), com nova `sequencia`, em vez de reenviar o mesmo payload a cada 10 s. Nada se perde: o período só avança com 2xx e a notificação de violação continua pendente. O efeito é a classificação errada da falha, atraso e uma `sequencia` consumida a cada tentativa enquanto o nó estiver fora.
+- **Correção aplicada:** a função `codigoFalhaIdentidade` classifica a falha: revert do contrato (por exemplo `MedidorInvalido` em medidor inexistente) continua 422, e qualquer outra falha (RPC, rede) passa a 502. Dispositivo não registrado (`medidorDoDispositivo == 0`) continua 422.
+- **Onde aparecia:** em `/leituras` só numa falha entre chamadas, porque `garantirOracleAutorizado` roda antes e já respondia 502 com o nó fora; em `/config-dispositivo` e `/ativacao`, sempre que o nó estava fora, porque a leitura do medidor é a primeira chamada ao RPC.
+- **Testes:** dois casos novos em `test/reconciliacao.test.ts`: falha de RPC em `getMedidor`/`medidorDoDispositivo` → 502 sem simular transação; revert `MedidorInvalido` e dispositivo não registrado → 422. O primeiro falhava no código anterior (422 em vez de 502). A integração com Anvil confirma 422 para medidor inexistente com o revert real.
+- **Compatibilidade:** muda só o código HTTP nesse caso de falha. O firmware trata 502 como transitório nas leituras (reenvia o mesmo payload) e, em `/config-dispositivo` e `/ativacao`, trata qualquer código diferente do sucesso como nova tentativa; o protocolo (`docs/protocol/esp32-oracle.md`, onde 502 já significa "RPC indisponível") não muda. Contrato, ABI e firmware não mudam.
 
-### B3 — Lock do dispositivo retido enquanto aguarda recibo em `/device-config` (Baixa) — componente removido na `v0.24.0`
+### B3 — Lock do dispositivo retido enquanto aguarda recibo em `/config-dispositivo` (Baixa) — componente removido na `v0.24.0`
 
-- **Situação:** o defeito estava em `syncRunningFirmware`, que esperava o recibo de `reportRunningFirmware` dentro de `withDeviceLock`. Com a remoção do relato de firmware em execução, `/device-config` não envia transação nem usa o lock: só lê o contrato. O achado deixou de existir.
+- **Situação:** o defeito estava em `syncRunningFirmware`, que esperava o recibo de `reportRunningFirmware` dentro de `comTravaDispositivo`. Com a remoção do relato de firmware em execução, `/config-dispositivo` não envia transação nem usa o lock: só lê o contrato. O achado deixou de existir.
 
 ### B4 — Propostas pendentes sobrevivem à troca de cliente (Baixa) — obsoleto na `v0.24.0`
 
-- **Situação:** o achado tratava das propostas de firmware e de intervalo pendentes, que continuavam valendo para o cliente novo (corrigido e implantado na VPS em 2026-10-21, 7 testes Foundry). Com a remoção do OTA e do intervalo ajustável, não existem mais propostas desse tipo; a troca de cliente só afeta as cobranças futuras (`customerSinceReadingIndex`). Os testes da seção B4 foram removidos junto com a funcionalidade.
+- **Situação:** o achado tratava das propostas de firmware e de intervalo pendentes, que continuavam valendo para o cliente novo (corrigido e implantado na VPS em 2026-10-21, 7 testes Foundry). Com a remoção do OTA e do intervalo ajustável, não existem mais propostas desse tipo; a troca de cliente só afeta as cobranças futuras (`indiceLeituraEntradaCliente`). Os testes da seção B4 foram removidos junto com a funcionalidade.
 
 ### B5 — Mensagens internas devolvidas ao cliente HTTP (Baixa) — corrigido e implantado na VPS (2026-10-21)
 
-- **Onde:** `services/oracle/src/server.ts` (bloco `catch` de `createOracleHandler`).
+- **Onde:** `services/oracle/src/servidor.ts` (bloco `catch` de `criarHandlerOracle`).
 - **Problema (original):** `error.message` voltava no corpo da resposta, inclusive o texto do viem, que pode conter a URL do RPC (e uma chave de API embutida nela), e mensagens de erros inesperados, que podem conter caminhos de arquivo.
-- **Correção aplicada:** a função `publicErrorMessage` decide o texto do corpo. `ValidationError`, `EnrollmentError` e `BlockchainError` 4xx têm texto fixo escrito pelo Oracle e voltam como estão; o 504 de confirmação também (só traz o hash público e "retry the same reading"). `BlockchainError` 502 vira `blockchain unavailable, retry later`, 500 vira `internal Oracle error`, e qualquer outro erro vira `unexpected request error`. O log do servidor continua com a mensagem completa.
-- **Testes:** `test/error-response.test.ts` cobre as mensagens preservadas e a ocultação de URL de RPC, chave de API e caminho de arquivo. As asserções existentes de texto (`sequence conflict`, `behind`, `energy counter decreased`, `retry the same reading`, motivos de revert) continuam passando na integração com Anvil (27/27).
+- **Correção aplicada:** a função `mensagemErroPublica` decide o texto do corpo. `ErroValidacao`, `ErroAtivacao` e `ErroBlockchain` 4xx têm texto fixo escrito pelo Oracle e voltam como estão; o 504 de confirmação também (só traz o hash público e "reenvie a mesma leitura"). `ErroBlockchain` 502 vira `blockchain indisponível, tente de novo mais tarde`, 500 vira `erro interno do Oracle`, e qualquer outro erro vira `erro inesperado na requisição`. O log do servidor continua com a mensagem completa.
+- **Testes:** `test/resposta-erro.test.ts` cobre as mensagens preservadas e a ocultação de URL de RPC, chave de API e caminho de arquivo. As asserções existentes de texto (`sequence conflict`, `behind`, `energy counter decreased`, `retry the same reading`, motivos de revert) continuam passando na integração com Anvil (27/27).
 - **Compatibilidade:** códigos HTTP inalterados; o ESP32 decide pelo status, não pelo texto. Um erro inesperado continua respondendo 400.
 
-### B6 — `deviceId` aceito no enrollment, mas recusado nas leituras (Baixa) — corrigido e implantado na VPS (2026-10-21)
+### B6 — `idDispositivo` aceito na ativação, mas recusado nas leituras (Baixa) — corrigido e implantado na VPS (2026-10-21)
 
-- **Onde:** `validation.ts` (`encodeDeviceId`) e `server.ts` (`getAuthenticatedDeviceId`), no Oracle; `registration.ts`, no Distributor.
-- **Problema (original):** o enrollment aceitava qualquer `deviceId` UTF-8 de até 32 bytes, mas o listener de leituras só aceita `[A-Za-z0-9._-]`, começando por letra ou dígito. Reproduzido com o Anvil: um medidor registrado como `-ESP-001` concluía o enrollment com 201, provisionando a chave, e nunca conseguiria enviar leituras.
-- **Correção aplicada:** `DEVICE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/`, exportado de `validation.ts`, vale para enrollment, corpo das leituras e URI SAN (a expressão duplicada em `server.ts` foi removida). O Distributor aplica o mesmo formato no cadastro, com mensagem em pt-BR, depois das verificações existentes de vazio e de tamanho.
+- **Onde:** `validacao.ts` (`codificarIdDispositivo`) e `servidor.ts` (`getIdDispositivoAutenticado`), no Oracle; `cadastro.ts`, no Distributor.
+- **Problema (original):** a ativação aceitava qualquer `idDispositivo` UTF-8 de até 32 bytes, mas o listener de leituras só aceita `[A-Za-z0-9._-]`, começando por letra ou dígito. Reproduzido com o Anvil: um medidor registrado como `-ESP-001` concluía a ativação com 201, provisionando a chave, e nunca conseguiria enviar leituras.
+- **Correção aplicada:** `PADRAO_ID_DISPOSITIVO = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/`, exportado de `validacao.ts`, vale para ativação, corpo das leituras e URI SAN (a expressão duplicada em `servidor.ts` foi removida). O Distributor aplica o mesmo formato no cadastro, com mensagem em pt-BR, depois das verificações existentes de vazio e de tamanho.
 - **Testes:**
   - Unitários no Oracle e no Distributor com a mesma lista de IDs válidos (`ESP32-001`, `a.b_c-1`, 32 caracteres) e inválidos (vazio, 33 caracteres, espaço, acento, `-`/`.`/`_` iniciais).
-  - Integração com rotas reais: enrollment de `-ESP-001` → 422, chave on-chain continua zero, nonce do Oracle inalterado e token ainda válido; vazio e 33 caracteres → 422; leitura com `deviceId` fora do formato → 422, sem transação e sem leitura nova.
-  - Os casos de formato e o enrollment de `-ESP-001` falhavam no código anterior.
+  - Integração com rotas reais: ativação de `-ESP-001` → 422, chave on-chain continua zero, nonce do Oracle inalterado e token ainda válido; vazio e 33 caracteres → 422; leitura com `idDispositivo` fora do formato → 422, sem transação e sem leitura nova.
+  - Os casos de formato e a ativação de `-ESP-001` falhavam no código anterior.
 - **Compatibilidade:** contrato, ABI e firmware não mudam; todos os IDs em uso (`DEMO-00x`, `ESP-00x`, `ESP32-001`) seguem o formato.
-- **Alinhamento futuro:** `validDeviceId` no firmware (`tls_identity.cpp`) aceita `.`, `_` ou `-` no primeiro caractere, mais que o Oracle. Sem risco hoje, porque o ID compilado é `ESP32-001`.
+- **Alinhamento futuro:** `isIdDispositivoValido` no firmware (`identidade_tls.cpp`) aceita `.`, `_` ou `-` no primeiro caractere, mais que o Oracle. Sem risco hoje, porque o ID compilado é `ESP32-001`.
 
 ### B7 — Novo download a cada consulta após falha de rede ou de gravação (Baixa) — componente removido na `v0.24.0`
 
@@ -91,13 +93,13 @@ Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de
 
 - **Situação:** o servidor OTA (`services/ota/server.py`) foi removido junto com o OTA. O achado (injeção de sequências de terminal no log pelo caminho requisitado) deixou de existir com ele.
 
-### B10 — Enrollment sempre recusado no Oracle em container (Média) — corrigido e implantado na VPS (2026-10-21)
+### B10 — Ativação sempre recusada no Oracle em container (Média) — corrigido e implantado na VPS (2026-10-21)
 
-- **Onde:** `services/oracle/Dockerfile` (imagem `node:24-alpine`) e `src/enrollment-csr.ts`.
-- **Problema (original):** `verifyEnrollmentCsr` chama o binário `openssl req -verify`, que não existe na imagem. O `ENOENT` caía no mesmo `catch` de CSR inválido, e todo enrollment respondia 422 `tlsCsr signature or format is invalid`, sem consumir o token. Achado ao provisionar o ESP32-001 na VPS; o teste de bancada anterior (documentado em `docs/ota-remoto.md`, removido na `v0.24.0`; está no histórico do Git) usou um Oracle rodando no host, que tem `openssl`.
-- **Correção aplicada:** `apk add --no-cache openssl` no estágio de runtime da imagem (PR #8). O `docker/README.md` passou a indicar `node dist/src/enrollment-cli.js` para gerar o token no container, já que a imagem não tem `tsx`.
-- **Validação:** `openssl version` dentro da imagem; na VPS, enrollment 201, certificado emitido, leitura 201 e `/device-config` 200.
-- **Pendente:** nenhum teste automatizado exercita o enrollment dentro da imagem Docker; o CI só constrói a imagem.
+- **Onde:** `services/oracle/Dockerfile` (imagem `node:24-alpine`) e `src/ativacao-csr.ts`.
+- **Problema (original):** `verificarCsrAtivacao` chama o binário `openssl req -verify`, que não existe na imagem. O `ENOENT` caía no mesmo `catch` de CSR inválido, e toda ativação respondia 422 `csrTls signature or format is invalid`, sem consumir o token. Achado ao provisionar o ESP32-001 na VPS; o teste de bancada anterior (documentado em `docs/ota-remoto.md`, removido na `v0.24.0`; está no histórico do Git) usou um Oracle rodando no host, que tem `openssl`.
+- **Correção aplicada:** `apk add --no-cache openssl` no estágio de runtime da imagem (PR #8). O `docker/README.md` passou a indicar `node dist/src/ativacao-cli.js` para gerar o token no container, já que a imagem não tem `tsx`.
+- **Validação:** `openssl version` dentro da imagem; na VPS, ativação 201, certificado emitido, leitura 201 e `/config-dispositivo` 200.
+- **Pendente:** nenhum teste automatizado exercita a ativação dentro da imagem Docker; o CI só constrói a imagem.
 
 ### B11 — Cabeçalhos de segurança do nginx dos dApps nunca enviados (Baixa) — corrigido e implantado na VPS (2026-10-22)
 
@@ -109,15 +111,15 @@ Gravidade: **Alta** = afeta dinheiro ou dados registrados; **Média** = perda de
 ## 3. Outras observações (sem defeito funcional confirmado)
 
 - **Oracle:**
-  - `provisionDevice` aguarda o recibo sem timeout explícito (usa o padrão do viem) e com o lock do medidor retido.
+  - `provisionarDispositivo` aguarda o recibo sem timeout explícito (usa o padrão do viem) e com o lock do medidor retido.
   - `execFileSync("openssl")` bloqueia o event loop durante a verificação do CSR; só ocorre após token válido.
-  - A verificação do SAN do CSR usa expressão regular sobre a saída `-text` do OpenSSL. O certificado final é emitido por `sign-client-csr.sh`, que fixa o SAN.
+  - A verificação do SAN do CSR usa expressão regular sobre a saída `-text` do OpenSSL. O certificado final é emitido por `assinar-csr-cliente.sh`, que fixa o SAN.
   - Escritas concorrentes do arquivo de tokens pela CLI e pelo servidor não são coordenadas (a última vence).
   - O lock por dispositivo vale dentro de um processo; o desenho pressupõe uma única instância do Oracle.
   - Não há revogação (CRL) de certificados de cliente.
-- **Contrato:** `revokeOracle` emite evento mesmo para endereço não autorizado; `getReading` com índice inválido reverte com panic `0x32`; `getLatestReading` sem leituras reverte com `InvalidMeter`.
-- **Tipos:** `powerFactor` é `number` em `@tcc/types`, contrariando a regra de `bigint` para valores on-chain (o valor cabe com folga em `number`, de 0 a 1000).
-- **Lint do Foundry:** `forge build` emite avisos `block-timestamp` e `missing-events-access-control`. Os de timestamp são esperados (prazos e tolerância de relógio dependem do bloco). Os de controle de acesso são falso-positivos: as funções emitem `OracleAuthorized`/`OracleRevoked`/`CustomerAssigned`.
+- **Contrato:** `revogarOracle` emite evento mesmo para endereço não autorizado; `getLeitura` com índice inválido reverte com panic `0x32`; `getUltimaLeitura` sem leituras reverte com `MedidorInvalido`.
+- **Tipos:** `fatorPotencia` é `number` em `@tcc/types`, contrariando a regra de `bigint` para valores on-chain (o valor cabe com folga em `number`, de 0 a 1000).
+- **Lint do Foundry:** `forge build` emite avisos `block-timestamp` e `missing-events-access-control`. Os de timestamp são esperados (prazos e tolerância de relógio dependem do bloco). Os de controle de acesso são falso-positivos: as funções emitem `OracleAutorizado`/`OracleRevogado`/`ClienteAssociado`.
 
 ## 4. Estado da VPS
 
@@ -148,4 +150,4 @@ Em 2026-10-27 (verificado por SSH e RPC público), com autorização do autor:
 
 - **Corrigidos e implantados na VPS:** B1, B2, B5, B6, B10 e B11.
 - **Componente removido na `v0.24.0` (OTA):** B3, B4, B7 e B9. Foram corrigidos ou aceitos antes da remoção; o registro fica como histórico da auditoria.
-- **Sem correção planejada nesta etapa:** as observações da §3 e o roadmap da §1 (calibração, atestação, sensor físico de tamper, RPC Gateway sem autenticação).
+- **Sem correção planejada nesta etapa:** as observações da §3 e o roadmap da §1 (calibração, atestação, sensor físico de violação, RPC Gateway sem autenticação).

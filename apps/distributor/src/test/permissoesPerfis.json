@@ -1,0 +1,45 @@
+{
+  "funcionario": [
+    "cliente.associar",
+    "cobrancas.criar",
+    "cobrancas.ler",
+    "medidores.ler",
+    "medidores.registrar",
+    "operacoes.ler_proprias"
+  ],
+  "gerente": [
+    "cliente.associar",
+    "cliente.trocar",
+    "cobrancas.cancelar",
+    "cobrancas.criar",
+    "cobrancas.ler",
+    "medidores.definir_ativo",
+    "medidores.definir_versao_firmware",
+    "medidores.ler",
+    "medidores.registrar",
+    "operacoes.ler_proprias",
+    "operacoes.ler_todas",
+    "relatorios.ler",
+    "violacao.regularizar"
+  ],
+  "administrador": [
+    "auditoria.ler",
+    "carteiras.gerenciar",
+    "cliente.associar",
+    "cliente.trocar",
+    "cobrancas.cancelar",
+    "cobrancas.criar",
+    "cobrancas.ler",
+    "governanca.confirmar",
+    "medidores.definir_ativo",
+    "medidores.definir_versao_firmware",
+    "medidores.ler",
+    "medidores.registrar",
+    "operacoes.ler_proprias",
+    "operacoes.ler_todas",
+    "relatorios.ler",
+    "tarifa.definir",
+    "usuarios.gerenciar",
+    "violacao.regularizar"
+  ]
+}

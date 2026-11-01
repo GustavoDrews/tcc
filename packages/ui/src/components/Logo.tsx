@@ -1,22 +1,22 @@
 // Símbolo da marca Lumen: raio dentro de um bloco arredondado. Mesmo desenho dos favicons em apps/*/public/favicon.svg.
-export const LUMEN_BOLT_PATH = "M18.5 4.5 8.5 18h6.5l-2 9.5L23.5 14H17z";
+export const CAMINHO_RAIO_LUMEN = "M18.5 4.5 8.5 18h6.5l-2 9.5L23.5 14H17z";
 
-const variants = {
-  client: { background: "#0f3a2b", bolt: "#9fd3b4" },
-  distributor: { background: "#1d7a52", bolt: "#ffffff" }
+const variantes = {
+  cliente: { fundo: "#0f3a2b", raio: "#9fd3b4" },
+  distribuidora: { fundo: "#1d7a52", raio: "#ffffff" }
 } as const;
 
-interface LumenMarkProps {
-  variant: keyof typeof variants;
+interface MarcaLumenProps {
+  variante: keyof typeof variantes;
   size?: number;
 }
 
-export function LumenMark({ variant, size = 32 }: LumenMarkProps) {
-  const colors = variants[variant];
+export function MarcaLumen({ variante, size = 32 }: MarcaLumenProps) {
+  const cores = variantes[variante];
   return (
-    <svg aria-hidden className="ui-logo" data-variant={variant} height={size} viewBox="0 0 32 32" width={size}>
-      <rect fill={colors.background} height="32" rx="8" width="32" />
-      <path d={LUMEN_BOLT_PATH} fill={colors.bolt} />
+    <svg aria-hidden className="ui-logo" data-variante={variante} height={size} viewBox="0 0 32 32" width={size}>
+      <rect fill={cores.fundo} height="32" rx="8" width="32" />
+      <path d={CAMINHO_RAIO_LUMEN} fill={cores.raio} />
     </svg>
   );
 }

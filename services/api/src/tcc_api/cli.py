@@ -1,9 +1,8 @@
-"""Comandos de operação. Uso: `python -m tcc_api.cli <comando>`.
+"""Comandos de operação: `python -m tcc_api.cli <comando>`.
 
-- `bootstrap-admin`: cria o primeiro administrador. Interativo (a senha nunca vai em argumento, variável ou log) e
-  recusa se já existir qualquer administrador. É um procedimento do operador, separado de qualquer endpoint público.
-- `print-rbac-matrix`: imprime a matriz de permissões por papel (Markdown), gerada do código que a API aplica.
-- `print-openapi`: imprime o OpenAPI da API (JSON), gerado do código; `docs/api/openapi.json` guarda a cópia versionada.
+`criar-administrador` cria o primeiro administrador. É interativo (a senha não passa por argumento, variável nem log)
+e recusa se já existir administrador; não há endpoint público para isso. `imprimir-matriz-rbac` e `imprimir-openapi`
+geram, a partir do código, a matriz de `docs/autenticacao-rbac.md` e o `docs/api/openapi.json`.
 """
 
 from __future__ import annotations
@@ -19,137 +18,137 @@ from datetime import UTC, datetime
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from tcc_api.audit import add_audit
-from tcc_api.config import Settings, get_settings
-from tcc_api.db import create_db_engine, create_session_factory
-from tcc_api.models import AuditOutcome, Role, User
-from tcc_api.security.passwords import PasswordHasher, password_policy_problems
-from tcc_api.security.rbac import ROLE_PERMISSIONS, Permission
+from tcc_api.auditoria import adicionar_auditoria
+from tcc_api.banco import criar_engine_banco, criar_fabrica_sessoes
+from tcc_api.config import Configuracao, get_configuracao
+from tcc_api.modelos import Perfil, ResultadoAuditoria, Usuario
+from tcc_api.security.rbac import PERMISSOES_POR_PERFIL, Permissao
+from tcc_api.security.senhas import HasherSenha, problemas_politica_senha
 
-USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{2,63}$")
+PADRAO_USUARIO = re.compile(r"^[a-z0-9][a-z0-9._-]{2,63}$")
 # Número fixo da trava consultiva: duas execuções simultâneas não criam dois administradores.
-_BOOTSTRAP_LOCK = 7_101_001
+_TRAVA_INICIALIZACAO = 7_101_001
 
 
-class BootstrapError(Exception):
+class ErroInicializacao(Exception):
     """Pedido recusado; a mensagem é segura para mostrar ao operador."""
 
 
-def bootstrap_admin(
-    db: Session, *, username: str, display_name: str, password: str, hasher: PasswordHasher, now: datetime
-) -> User:
-    username = username.strip().lower()
-    if not USERNAME_PATTERN.match(username):
-        raise BootstrapError("Nome de usuário inválido: use 3 a 64 caracteres (a-z, 0-9, '.', '_' ou '-').")
-    if not display_name.strip() or len(display_name) > 120:
-        raise BootstrapError("Informe o nome de exibição (até 120 caracteres).")
-    problems = password_policy_problems(password, username)
-    if problems:
-        raise BootstrapError(problems[0])
+def criar_administrador(
+    db: Session, *, nome_usuario: str, nome_exibicao: str, senha: str, hasher: HasherSenha, agora: datetime
+) -> Usuario:
+    nome_usuario = nome_usuario.strip().lower()
+    if not PADRAO_USUARIO.match(nome_usuario):
+        raise ErroInicializacao("Nome de usuário inválido: use 3 a 64 caracteres (a-z, 0-9, '.', '_' ou '-').")
+    if not nome_exibicao.strip() or len(nome_exibicao) > 120:
+        raise ErroInicializacao("Informe o nome de exibição (até 120 caracteres).")
+    problemas = problemas_politica_senha(senha, nome_usuario)
+    if problemas:
+        raise ErroInicializacao(problemas[0])
 
-    db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _BOOTSTRAP_LOCK})
-    if db.scalar(select(User.id).where(User.role == Role.ADMIN).limit(1)) is not None:
-        raise BootstrapError("A inicialização já foi concluída: existe um administrador. Nada foi alterado.")
+    db.execute(text("SELECT pg_advisory_xact_lock(:chave)"), {"chave": _TRAVA_INICIALIZACAO})
+    if db.scalar(select(Usuario.id).where(Usuario.perfil == Perfil.ADMINISTRADOR).limit(1)) is not None:
+        raise ErroInicializacao("A inicialização já foi concluída: existe um administrador. Nada foi alterado.")
 
-    user = User(
-        username=username,
-        display_name=display_name.strip(),
-        role=Role.ADMIN,
-        password_hash=hasher.hash(password),
-        must_change_password=False,
-        is_active=True,
-        password_changed_at=now,
+    usuario = Usuario(
+        usuario=nome_usuario,
+        nome_exibicao=nome_exibicao.strip(),
+        perfil=Perfil.ADMINISTRADOR,
+        hash_senha=hasher.hash(senha),
+        precisa_trocar_senha=False,
+        ativo=True,
+        senha_alterada_em=agora,
     )
-    db.add(user)
+    db.add(usuario)
     db.flush()
-    add_audit(
+    adicionar_auditoria(
         db,
         None,
-        event_type="bootstrap.admin_created",
-        outcome=AuditOutcome.SUCCESS,
-        target_type="user",
-        target_id=str(user.id),
+        tipo_evento="inicializacao.administrador_criado",
+        resultado=ResultadoAuditoria.SUCESSO,
+        tipo_alvo="usuario",
+        id_alvo=str(usuario.id),
     )
     db.commit()
-    return user
+    return usuario
 
 
-def rbac_matrix_markdown() -> str:
-    """Tabela de permissões por papel, gerada de `ROLE_PERMISSIONS` (a documentação cola esta saída)."""
-    roles = [Role.ADMIN, Role.MANAGER, Role.EMPLOYEE]
-    lines = ["| Permissão | Administrador | Gerente | Funcionário |", "|---|---|---|---|"]
-    for permission in Permission:
-        marks = ["✔" if permission in ROLE_PERMISSIONS[role] else "—" for role in roles]
-        lines.append(f"| `{permission.value}` | {' | '.join(marks)} |")
-    return "\n".join(lines)
+def matriz_rbac_markdown() -> str:
+    """Tabela de permissões por papel, gerada de `PERMISSOES_POR_PERFIL` (a documentação cola esta saída)."""
+    perfis = [Perfil.ADMINISTRADOR, Perfil.GERENTE, Perfil.FUNCIONARIO]
+    linhas = ["| Permissão | Administrador | Gerente | Funcionário |", "|---|---|---|---|"]
+    for permissao in Permissao:
+        marcas = ["✔" if permissao in PERMISSOES_POR_PERFIL[perfil] else "—" for perfil in perfis]
+        linhas.append(f"| `{permissao.value}` | {' | '.join(marcas)} |")
+    return "\n".join(linhas)
 
 
 def openapi_json() -> str:
     """OpenAPI da API, com chaves ordenadas para a cópia versionada só mudar quando a API mudar."""
-    from tcc_api.main import create_app  # só este comando precisa carregar a aplicação inteira (rotas, web3)
+    from tcc_api.main import criar_app  # só este comando precisa carregar a aplicação inteira (rotas, web3)
 
-    settings = Settings(
-        environment="test",
-        database_url="postgresql+psycopg://openapi:openapi@127.0.0.1:1/openapi",
-        rpc_url="http://127.0.0.1:1",
-        energy_registry_address="0x5FbDB2315678afecb367f032d93F642f64180aa3",
+    configuracao = Configuracao(
+        ambiente="teste",
+        url_banco="postgresql+psycopg://openapi:openapi@127.0.0.1:1/openapi",
+        url_rpc="http://127.0.0.1:1",
+        endereco_registro_energia="0x5FbDB2315678afecb367f032d93F642f64180aa3",
     )
-    return json.dumps(create_app(settings).openapi(), indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    return json.dumps(criar_app(configuracao).openapi(), indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
 
-def _bootstrap_command(args: argparse.Namespace, ask_password: Callable[[str], str]) -> int:
-    settings = get_settings()
-    password = ask_password("Senha do administrador: ")
-    if ask_password("Repita a senha: ") != password:
+def _comando_criar_administrador(argumentos: argparse.Namespace, pedir_senha: Callable[[str], str]) -> int:
+    configuracao = get_configuracao()
+    senha = pedir_senha("Senha do administrador: ")
+    if pedir_senha("Repita a senha: ") != senha:
         print("As senhas não conferem. Nada foi alterado.", file=sys.stderr)
         return 2
-    hasher = PasswordHasher(
-        time_cost=settings.argon2_time_cost,
-        memory_kib=settings.argon2_memory_kib,
-        parallelism=settings.argon2_parallelism,
+    hasher = HasherSenha(
+        custo_tempo=configuracao.argon2_custo_tempo,
+        memoria_kib=configuracao.argon2_memoria_kib,
+        paralelismo=configuracao.argon2_paralelismo,
     )
-    engine = create_db_engine(settings.database_url.get_secret_value())
+    engine = criar_engine_banco(configuracao.url_banco.get_secret_value())
     try:
-        with create_session_factory(engine)() as db:
-            user = bootstrap_admin(
+        with criar_fabrica_sessoes(engine)() as db:
+            usuario = criar_administrador(
                 db,
-                username=args.username,
-                display_name=args.display_name,
-                password=password,
+                nome_usuario=argumentos.usuario,
+                nome_exibicao=argumentos.nome_exibicao,
+                senha=senha,
                 hasher=hasher,
-                now=datetime.now(UTC),
+                agora=datetime.now(UTC),
             )
-    except BootstrapError as error:
-        print(str(error), file=sys.stderr)
+    except ErroInicializacao as erro:
+        print(str(erro), file=sys.stderr)
         return 1
     finally:
         engine.dispose()
-    print(f"Administrador criado: {user.username}")
+    print(f"Administrador criado: {usuario.usuario}")
     return 0
 
 
-def main(argv: Sequence[str] | None = None, *, ask_password: Callable[[str], str] = getpass.getpass) -> int:
+def main(argv: Sequence[str] | None = None, *, pedir_senha: Callable[[str], str] = getpass.getpass) -> int:
     parser = argparse.ArgumentParser(prog="python -m tcc_api.cli")
-    commands = parser.add_subparsers(dest="command", required=True)
-    bootstrap = commands.add_parser("bootstrap-admin", help="cria o primeiro administrador (interativo)")
-    bootstrap.add_argument("--username", required=True)
-    bootstrap.add_argument("--display-name", default="Administrador")
-    commands.add_parser("print-rbac-matrix", help="imprime a matriz de permissões por papel")
-    commands.add_parser("print-openapi", help="imprime o OpenAPI da API (JSON)")
-    args = parser.parse_args(argv)
-    if args.command == "print-rbac-matrix":
-        print(rbac_matrix_markdown())
+    comandos = parser.add_subparsers(dest="command", required=True)
+    criacao = comandos.add_parser("criar-administrador", help="cria o primeiro administrador (interativo)")
+    criacao.add_argument("--usuario", required=True)
+    criacao.add_argument("--nome-exibicao", default="Administrador")
+    comandos.add_parser("imprimir-matriz-rbac", help="imprime a matriz de permissões por papel")
+    comandos.add_parser("imprimir-openapi", help="imprime o OpenAPI da API (JSON)")
+    argumentos = parser.parse_args(argv)
+    if argumentos.command == "imprimir-matriz-rbac":
+        print(matriz_rbac_markdown())
         return 0
-    if args.command == "print-openapi":
+    if argumentos.command == "imprimir-openapi":
         print(openapi_json(), end="")
         return 0
-    if args.command == "bootstrap-admin":
-        if not sys.stdin.isatty() and ask_password is getpass.getpass:
+    if argumentos.command == "criar-administrador":
+        if not sys.stdin.isatty() and pedir_senha is getpass.getpass:
             print(
                 "Este comando precisa de um terminal interativo (use `docker compose run --rm -it`).", file=sys.stderr
             )
             return 2
-        return _bootstrap_command(args, ask_password)
+        return _comando_criar_administrador(argumentos, pedir_senha)
     return 2
 
 

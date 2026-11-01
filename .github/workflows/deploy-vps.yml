@@ -25,10 +25,10 @@ jobs:
       group: production
       cancel-in-progress: false
     env:
-      RPC_URL: https://rpc.gustavodrews.dev
-      DEPLOY_SHA: ${{ github.sha }}
+      URL_RPC: https://rpc.gustavodrews.dev
+      SHA_IMPLANTACAO: ${{ github.sha }}
     steps:
-      - name: Configure SSH
+      - name: Configurar SSH
         env:
           SSH_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
           KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
@@ -39,18 +39,18 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 644 ~/.ssh/known_hosts
 
-      - name: Deploy on VPS
+      - name: Deploy na VPS
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
         run: |
           ssh -i ~/.ssh/id_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile=$HOME/.ssh/known_hosts "$VPS_USER@$VPS_HOST" \
-            "cd ~/Projects/tcc && git fetch origin && git show origin/main:docker/scripts/deploy-vps.sh > /tmp/deploy-vps.sh && bash /tmp/deploy-vps.sh '$DEPLOY_SHA'"
+            "cd ~/Projects/tcc && git fetch origin && git show origin/main:docker/scripts/implantar-vps.sh > /tmp/implantar-vps.sh && bash /tmp/implantar-vps.sh '$SHA_IMPLANTACAO'"
 
       - name: Smoke test RPC
         run: |
-          rpc() { curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "$RPC_URL" -H 'Content-Type: application/json' --data "$1"; }
+          rpc() { curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "$URL_RPC" -H 'Content-Type: application/json' --data "$1"; }
           out="$(rpc '{"jsonrpc":"2.0","method":"eth_chainId","params":[],"id":1}')"
           echo "$out"
           echo "$out" | grep -q '"result":"0x7a69"'
@@ -61,9 +61,9 @@ jobs:
       - name: Smoke test RPC bloqueado
         run: |
           for m in eth_accounts anvil_mine; do
-            out="$(curl -sS "$RPC_URL" -H 'Content-Type: application/json' --data "{\"jsonrpc\":\"2.0\",\"method\":\"$m\",\"params\":[],\"id\":3}")"
+            out="$(curl -sS "$URL_RPC" -H 'Content-Type: application/json' --data "{\"jsonrpc\":\"2.0\",\"method\":\"$m\",\"params\":[],\"id\":3}")"
             echo "$m: $out"
-            echo "$out" | grep -qi 'method not allowed'
+            echo "$out" | grep -q '"code":-32601'
           done
 
       - name: Smoke test domínios
@@ -77,16 +77,16 @@ jobs:
       # Sem sessão a API responde 401: prova que o Caddy encaminha /api/* à API (e não ao dApp, que devolveria 200 com HTML).
       - name: Smoke test API do portal
         run: |
-          code="$(curl -sS -o /dev/null -w '%{http_code}' --retry 5 --retry-delay 3 --retry-all-errors https://distributor.gustavodrews.dev/api/v1/auth/me)"
-          echo "/api/v1/auth/me -> $code"
+          code="$(curl -sS -o /dev/null -w '%{http_code}' --retry 5 --retry-delay 3 --retry-all-errors https://distributor.gustavodrews.dev/api/v1/autenticacao/eu)"
+          echo "/api/v1/autenticacao/eu -> $code"
           [ "$code" = "401" ]
           # /readyz e /healthz são internos: pelo domínio público caem no dApp (HTML), nunca na API.
           out="$(curl -sS https://distributor.gustavodrews.dev/readyz)"
           echo "$out" | grep -qi '<!doctype html' || { echo "/readyz não deveria chegar à API"; exit 1; }
 
-      - name: Cleanup SSH
+      - name: Limpar SSH
         if: always()
         run: rm -f ~/.ssh/id_deploy
 
       - name: Resultado
-        run: echo "DEPLOY SUCCESS - commit ${DEPLOY_SHA}"
+        run: echo "Deploy concluído: commit ${SHA_IMPLANTACAO}"

@@ -2,6 +2,8 @@
 
 **Status:** Proposto
 
+> Os identificadores, rotas e arquivos citados são os da época, em inglês; a correspondência com os nomes atuais está na [ADR 0012](0012-identificadores-em-portugues.md).
+
 ## Contexto
 
 O portal da distribuidora precisa de login, perfis, sessão, auditoria e um executor das operações on-chain. O Oracle (Node/TypeScript) já tem outro papel e outra fronteira de confiança: recebe leituras de dispositivos por mTLS e publica `recordReading`.

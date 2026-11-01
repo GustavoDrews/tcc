@@ -1,4 +1,4 @@
-import energyRegistryAbiJson from "@tcc/abi/EnergyRegistry.json" with { type: "json" };
+import abiRegistroEnergiaJson from "@tcc/abi/RegistroEnergia.json" with { type: "json" };
 import "dotenv/config";
 import {
     BaseError,
@@ -21,433 +21,418 @@ import {
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { anvil } from "viem/chains";
-import type { OracleConfig, ValidatedReading } from "./types.js";
+import type { ConfigOracle, LeituraValidada } from "./tipos.js";
 
-const energyRegistryAbi = energyRegistryAbiJson as Abi;
-// Mesma ordem e tipos de EnergyRegistry.computeDataHash (dataHash on-chain, distinto do hash canônico assinado).
-const dataHashParameters = parseAbiParameters(
+const abiRegistroEnergia = abiRegistroEnergiaJson as Abi;
+// Mesma ordem e tipos de RegistroEnergia.calcularHashDados (não é o hash canônico que o dispositivo assina).
+const parametrosHashDados = parseAbiParameters(
     "uint256, uint256, uint256, uint256, uint256, uint256, uint16, uint256, bool",
 );
 
-/** Subconjunto de `EnergyRegistry.Meter` usado pelo Oracle. */
-interface MeterState {
+/** Parte de `RegistroEnergia.Medidor` que o Oracle usa. */
+interface EstadoMedidor {
     id: bigint;
-    deviceId: Hex;
-    publicKey: Hex;
-    active: boolean;
-    tamperDetected: boolean;
-    lastSequence: bigint;
-    lastTimestamp: bigint;
-    lastEnergyWh: bigint;
+    idDispositivo: Hex;
+    chavePublica: Hex;
+    ativo: boolean;
+    violacaoDetectada: boolean;
+    ultimaSequencia: bigint;
+    ultimoTimestamp: bigint;
+    ultimaEnergiaWh: bigint;
 }
 
-interface LatestReading {
-    sequence: bigint;
-    dataHash: Hex;
+interface UltimaLeitura {
+    sequencia: bigint;
+    hashDados: Hex;
 }
 
-export interface RecordedReading {
-    status: "recorded" | "already-recorded";
-    // Null quando a leitura foi confirmada por uma requisição anterior cujo hash de transação este processo não conhece.
-    transactionHash: Hash | null;
-    dataHash: Hex;
+export interface LeituraRegistrada {
+    estado: "registrada" | "ja-registrada";
+    // Null quando quem confirmou foi uma requisição anterior, cujo hash de transação este processo não conhece.
+    hashTransacao: Hash | null;
+    hashDados: Hex;
 }
 
-export type Blockchain = ReturnType<typeof createBlockchain>;
+export type Blockchain = ReturnType<typeof criarBlockchain>;
 
-interface PendingSubmission {
-    sequence: bigint;
-    dataHash: Hex;
-    transactionHash: Hash;
+interface EnvioPendente {
+    sequencia: bigint;
+    hashDados: Hex;
+    hashTransacao: Hash;
 }
 
-// Melhor esforço, por processo: evita transmitir uma segunda transação para uma leitura ainda em andamento.
-// A correção após um reinício não depende disso, porque toda requisição relê o estado confirmado on-chain.
-const pendingSubmissions = new Map<string, PendingSubmission>();
+// Melhor esforço, por processo: não transmite uma segunda transação para leitura ainda em andamento. Depois de
+// reiniciar não faz falta, porque toda requisição relê o estado confirmado on-chain.
+const enviosPendentes = new Map<string, EnvioPendente>();
 
-/** Falha ligada ao RPC ou ao contrato, com o código HTTP que o handler deve devolver (padrão 502 = transitória). */
-export class BlockchainError extends Error {
-    constructor(message: string, public readonly statusCode = 502) {
-        super(message);
-        this.name = "BlockchainError";
+/** Falha de RPC ou do contrato, com o código HTTP da resposta (502 por padrão, transitória). */
+export class ErroBlockchain extends Error {
+    constructor(mensagem: string, public readonly codigoHttp = 502) {
+        super(mensagem);
+        this.name = "ErroBlockchain";
     }
 }
 
 /**
- * Lê e valida a configuração das variáveis de ambiente (ver tabela em `services/oracle/README.md`).
- * @throws Error com o nome da variável inválida ou ausente.
+ * Lê as variáveis de ambiente (tabela em `services/oracle/README.md`).
+ * @throws Error com o nome da variável ausente ou inválida.
  */
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): OracleConfig {
-    const rpcUrl = env.ORACLE_RPC_URL?.trim();
-    const privateKey = env.ORACLE_PRIVATE_KEY?.trim();
-    const registryAddress = env.ENERGY_REGISTRY_ADDRESS?.trim();
-    const portText = env.ORACLE_PORT?.trim() || "3001";
-    const enrollmentPortText = env.ORACLE_ENROLLMENT_PORT?.trim() || "3002";
-    const bindHost = env.ORACLE_BIND_HOST?.trim() || "0.0.0.0";
-    const tlsCertPath = env.TLS_CERT_PATH?.trim();
-    const tlsKeyPath = env.TLS_KEY_PATH?.trim();
-    const tlsClientCaPath = env.TLS_CLIENT_CA_PATH?.trim();
-    const enrollmentCsrDirectory = env.ORACLE_ENROLLMENT_CSR_DIR?.trim() || "./data/client-csrs";
-    const enrollmentTokenPath = env.ORACLE_ENROLLMENT_TOKEN_PATH?.trim() || "./data/enrollment-tokens.json";
-    const enrollmentTokenTtlSeconds = Number(env.ORACLE_ENROLLMENT_TOKEN_TTL_SECONDS?.trim() || "900");
-    const transactionTimeoutMs = Number(env.ORACLE_TRANSACTION_TIMEOUT_MS?.trim() || "30000");
+export function carregarConfig(env: NodeJS.ProcessEnv = process.env): ConfigOracle {
+    const urlRpc = env.ORACLE_URL_RPC?.trim();
+    const chavePrivada = env.ORACLE_CHAVE_PRIVADA?.trim();
+    const enderecoRegistro = env.ENDERECO_REGISTRO_ENERGIA?.trim();
+    const textoPorta = env.ORACLE_PORTA?.trim() || "3001";
+    const textoPortaAtivacao = env.ORACLE_PORTA_ATIVACAO?.trim() || "3002";
+    const hostEscuta = env.ORACLE_HOST_ESCUTA?.trim() || "0.0.0.0";
+    const tlsCaminhoCert = env.TLS_CAMINHO_CERT?.trim();
+    const tlsCaminhoChave = env.TLS_CAMINHO_CHAVE?.trim();
+    const tlsCaminhoCaCliente = env.TLS_CAMINHO_CA_CLIENTE?.trim();
+    const dirCsrAtivacao = env.ORACLE_DIR_CSR_ATIVACAO?.trim() || "./data/csrs-clientes";
+    const caminhoTokensAtivacao = env.ORACLE_CAMINHO_TOKENS_ATIVACAO?.trim() || "./data/tokens-ativacao.json";
+    const validadeTokenAtivacaoSegundos = Number(env.ORACLE_VALIDADE_TOKEN_ATIVACAO_SEGUNDOS?.trim() || "900");
+    const prazoTransacaoMs = Number(env.ORACLE_PRAZO_TRANSACAO_MS?.trim() || "30000");
 
-    if (!rpcUrl) throw new Error("Missing required configuration: ORACLE_RPC_URL");
-    if (!privateKey || !/^0x[0-9a-fA-F]{64}$/.test(privateKey)) {
-        throw new Error("ORACLE_PRIVATE_KEY must be a 32-byte 0x-prefixed hex key");
+    if (!urlRpc) throw new Error("Configuração obrigatória ausente: ORACLE_URL_RPC");
+    if (!chavePrivada || !/^0x[0-9a-fA-F]{64}$/.test(chavePrivada)) {
+        throw new Error("ORACLE_CHAVE_PRIVADA precisa ser uma chave hex de 32 bytes com prefixo 0x");
     }
-    if (!registryAddress || !isAddress(registryAddress)) {
-        throw new Error("ENERGY_REGISTRY_ADDRESS must be a valid EVM address");
+    if (!enderecoRegistro || !isAddress(enderecoRegistro)) {
+        throw new Error("ENDERECO_REGISTRO_ENERGIA precisa ser um endereço EVM válido");
     }
 
-    const port = Number(portText);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-        throw new Error("ORACLE_PORT must be an integer from 1 to 65535");
+    const porta = Number(textoPorta);
+    if (!Number.isInteger(porta) || porta < 1 || porta > 65535) {
+        throw new Error("ORACLE_PORTA precisa ser um inteiro de 1 a 65535");
     }
-    const enrollmentPort = Number(enrollmentPortText);
-    if (!Number.isInteger(enrollmentPort) || enrollmentPort < 1 || enrollmentPort > 65535) {
-        throw new Error("ORACLE_ENROLLMENT_PORT must be an integer from 1 to 65535");
+    const portaAtivacao = Number(textoPortaAtivacao);
+    if (!Number.isInteger(portaAtivacao) || portaAtivacao < 1 || portaAtivacao > 65535) {
+        throw new Error("ORACLE_PORTA_ATIVACAO precisa ser um inteiro de 1 a 65535");
     }
-    if (port === enrollmentPort) throw new Error("ORACLE_ENROLLMENT_PORT must differ from ORACLE_PORT");
-    if (!bindHost) throw new Error("ORACLE_BIND_HOST must not be empty");
-    if (!tlsCertPath) throw new Error("Missing required configuration: TLS_CERT_PATH");
-    if (!tlsKeyPath) throw new Error("Missing required configuration: TLS_KEY_PATH");
-    if (!tlsClientCaPath) throw new Error("Missing required configuration: TLS_CLIENT_CA_PATH");
-    if (!Number.isSafeInteger(enrollmentTokenTtlSeconds) || enrollmentTokenTtlSeconds < 1) {
-        throw new Error("ORACLE_ENROLLMENT_TOKEN_TTL_SECONDS must be a positive integer");
+    if (porta === portaAtivacao) throw new Error("ORACLE_PORTA_ATIVACAO precisa ser diferente de ORACLE_PORTA");
+    if (!hostEscuta) throw new Error("ORACLE_HOST_ESCUTA não pode ser vazio");
+    if (!tlsCaminhoCert) throw new Error("Configuração obrigatória ausente: TLS_CAMINHO_CERT");
+    if (!tlsCaminhoChave) throw new Error("Configuração obrigatória ausente: TLS_CAMINHO_CHAVE");
+    if (!tlsCaminhoCaCliente) throw new Error("Configuração obrigatória ausente: TLS_CAMINHO_CA_CLIENTE");
+    if (!Number.isSafeInteger(validadeTokenAtivacaoSegundos) || validadeTokenAtivacaoSegundos < 1) {
+        throw new Error("ORACLE_VALIDADE_TOKEN_ATIVACAO_SEGUNDOS precisa ser um inteiro positivo");
     }
-    if (!Number.isSafeInteger(transactionTimeoutMs) || transactionTimeoutMs < 1) {
-        throw new Error("ORACLE_TRANSACTION_TIMEOUT_MS must be a positive integer");
+    if (!Number.isSafeInteger(prazoTransacaoMs) || prazoTransacaoMs < 1) {
+        throw new Error("ORACLE_PRAZO_TRANSACAO_MS precisa ser um inteiro positivo");
     }
 
     return {
-        rpcUrl,
-        privateKey: privateKey as Hex,
-        registryAddress: getAddress(registryAddress),
-        port,
-        enrollmentPort,
-        bindHost,
-        tlsCertPath,
-        tlsKeyPath,
-        tlsClientCaPath,
-        enrollmentCsrDirectory,
-        enrollmentTokenPath,
-        enrollmentTokenTtlSeconds,
-        transactionTimeoutMs,
+        urlRpc,
+        chavePrivada: chavePrivada as Hex,
+        enderecoRegistro: getAddress(enderecoRegistro),
+        porta,
+        portaAtivacao,
+        hostEscuta,
+        tlsCaminhoCert,
+        tlsCaminhoChave,
+        tlsCaminhoCaCliente,
+        dirCsrAtivacao,
+        caminhoTokensAtivacao,
+        validadeTokenAtivacaoSegundos,
+        prazoTransacaoMs,
     };
 }
 
-/** Cria os clientes viem (leitura e escrita) com a conta do Oracle. */
-export function createBlockchain(config: OracleConfig) {
-    const account = privateKeyToAccount(config.privateKey);
-    const transport = http(config.rpcUrl);
-    // O Anvil >= 1.8 minera depois que eth_sendRawTransaction retorna, então o recibo costuma exigir uma segunda
-    // consulta; o intervalo padrão de 4 s do viem deixaria pouca margem sob o timeout HTTP de 5 s do ESP32.
-    const publicClient = createPublicClient({ chain: anvil, transport, pollingInterval: 1_000 });
-    const walletClient = createWalletClient({ account, chain: anvil, transport }).extend(publicActions);
+/** Clientes viem de leitura e escrita com a conta do Oracle. */
+export function criarBlockchain(config: ConfigOracle) {
+    const conta = privateKeyToAccount(config.chavePrivada);
+    const transporte = http(config.urlRpc);
+    // O Anvil 1.8 minera depois que eth_sendRawTransaction retorna, então o recibo quase sempre precisa de uma
+    // segunda consulta; com os 4 s padrão do viem sobraria pouco do timeout HTTP de 5 s do ESP32.
+    const clientePublico = createPublicClient({ chain: anvil, transport: transporte, pollingInterval: 1_000 });
+    const clienteCarteira = createWalletClient({ account: conta, chain: anvil, transport: transporte }).extend(publicActions);
 
     return {
-        account,
-        publicClient,
-        walletClient,
-        registryAddress: config.registryAddress,
-        transactionTimeoutMs: config.transactionTimeoutMs,
+        conta,
+        clientePublico,
+        clienteCarteira,
+        enderecoRegistro: config.enderecoRegistro,
+        prazoTransacaoMs: config.prazoTransacaoMs,
     };
 }
 
-/** Confirma que há bytecode no endereço configurado. @throws BlockchainError 500 sem bytecode, 502 sem RPC. */
-export async function assertRegistryAvailable(blockchain: ReturnType<typeof createBlockchain>) {
+/** @throws ErroBlockchain 500 sem bytecode no endereço, 502 sem RPC. */
+export async function garantirRegistroDisponivel(blockchain: Blockchain) {
     try {
-        const bytecode = await blockchain.publicClient.getBytecode({ address: blockchain.registryAddress });
+        const bytecode = await blockchain.clientePublico.getBytecode({ address: blockchain.enderecoRegistro });
         if (!bytecode) {
-            throw new BlockchainError("EnergyRegistry has no bytecode at configured address", 500);
+            throw new ErroBlockchain("RegistroEnergia não tem bytecode no endereço configurado", 500);
         }
-    } catch (error) {
-        if (error instanceof BlockchainError) throw error;
-        throw new BlockchainError(`Unable to reach EnergyRegistry: ${formatError(error)}`, 502);
+    } catch (erro) {
+        if (erro instanceof ErroBlockchain) throw erro;
+        throw new ErroBlockchain(`Não foi possível acessar o RegistroEnergia: ${formatarErro(erro)}`, 502);
     }
 }
 
-/** Confirma que a carteira do Oracle está em `authorizedOracles`. @throws BlockchainError 502 */
-export async function assertOracleAuthorized(blockchain: ReturnType<typeof createBlockchain>) {
+/** @throws ErroBlockchain 502 se a carteira do Oracle não estiver em `oraclesAutorizados`. */
+export async function garantirOracleAutorizado(blockchain: Blockchain) {
     try {
-        const authorized = await blockchain.publicClient.readContract({
-            address: blockchain.registryAddress,
-            abi: energyRegistryAbi,
-            functionName: "authorizedOracles",
-            args: [blockchain.account.address],
+        const autorizado = await blockchain.clientePublico.readContract({
+            address: blockchain.enderecoRegistro,
+            abi: abiRegistroEnergia,
+            functionName: "oraclesAutorizados",
+            args: [blockchain.conta.address],
         });
-        if (!authorized) {
-            throw new BlockchainError(`Oracle wallet ${blockchain.account.address} is not authorized`, 502);
+        if (!autorizado) {
+            throw new ErroBlockchain(`A carteira do Oracle ${blockchain.conta.address} não está autorizada`, 502);
         }
-    } catch (error) {
-        if (error instanceof BlockchainError) throw error;
-        throw new BlockchainError(`Unable to verify Oracle authorization: ${formatError(error)}`);
+    } catch (erro) {
+        if (erro instanceof ErroBlockchain) throw erro;
+        throw new ErroBlockchain(`Não foi possível conferir a autorização do Oracle: ${formatarErro(erro)}`);
     }
 }
 
 /**
- * Registra uma leitura de forma idempotente.
- *
- * Contrato de status HTTP com o dispositivo: 201/200 = confirmada on-chain (parar de reenviar); 502/504 = transitório,
- * reenviar o mesmo payload; 409/422 = rejeição definitiva deste payload.
- * Um timeout de recibo nunca é tratado como falha: a transação ainda pode ser minerada, e a próxima requisição da
- * mesma leitura se reconcilia com o estado confirmado on-chain antes de transmitir qualquer coisa.
+ * Registra a leitura de forma idempotente. Para o dispositivo: 201/200 = confirmada (para de reenviar), 502/504 =
+ * transitório (reenvia o mesmo payload), 409/422 = recusa definitiva deste payload. Timeout de recibo nunca é
+ * falha: a transação ainda pode ser minerada, e o reenvio se reconcilia com o estado on-chain antes de transmitir.
  */
-export async function recordReading(blockchain: Blockchain, reading: ValidatedReading): Promise<RecordedReading> {
-    const dataHash = computeReadingHash(reading);
-    const meter = await getDeviceIdentity(blockchain, reading.meterId);
-    if (meter.deviceId.toLowerCase() !== reading.deviceIdBytes32.toLowerCase()) {
-        throw new BlockchainError("deviceId does not match the registered meter", 422);
+export async function registrarLeitura(blockchain: Blockchain, leitura: LeituraValidada): Promise<LeituraRegistrada> {
+    const hashDados = calcularHashDados(leitura);
+    const medidor = await getEstadoMedidor(blockchain, leitura.idMedidor);
+    if (medidor.idDispositivo.toLowerCase() !== leitura.idDispositivoBytes32.toLowerCase()) {
+        throw new ErroBlockchain("idDispositivo não corresponde ao medidor cadastrado", 422);
     }
-    if (!meter.active) throw new BlockchainError("meter is inactive", 422);
-    if (meter.publicKey === `0x${"00".repeat(32)}`) throw new BlockchainError("device is not provisioned", 422);
+    if (!medidor.ativo) throw new ErroBlockchain("medidor inativo", 422);
+    if (medidor.chavePublica === `0x${"00".repeat(32)}`) throw new ErroBlockchain("dispositivo não provisionado", 422);
 
-    const confirmed = await reconcileConfirmedReading(blockchain, reading, meter, dataHash);
-    if (confirmed) return confirmed;
+    const confirmada = await reconciliarLeituraConfirmada(blockchain, leitura, medidor, hashDados);
+    if (confirmada) return confirmada;
 
-    if (reading.timestamp <= meter.lastTimestamp) {
-        throw new BlockchainError("timestamp must increase", 409);
+    if (leitura.timestamp <= medidor.ultimoTimestamp) {
+        throw new ErroBlockchain("o timestamp precisa aumentar", 409);
     }
-    if (reading.energyWh < meter.lastEnergyWh) {
-        throw new BlockchainError("energy counter decreased", 409);
+    if (leitura.energiaWh < medidor.ultimaEnergiaWh) {
+        throw new ErroBlockchain("o contador de energia diminuiu", 409);
     }
 
-    const key = pendingKey(blockchain, reading.meterId);
-    const pending = pendingSubmissions.get(key);
-    if (pending && pending.sequence === reading.sequence && pending.dataHash === dataHash) {
-        if (await isTransactionKnown(blockchain, pending.transactionHash)) {
-            return awaitSubmission(blockchain, reading, dataHash, pending.transactionHash);
+    const chave = chavePendente(blockchain, leitura.idMedidor);
+    const pendente = enviosPendentes.get(chave);
+    if (pendente && pendente.sequencia === leitura.sequencia && pendente.hashDados === hashDados) {
+        if (await isTransacaoConhecida(blockchain, pendente.hashTransacao)) {
+            return aguardarEnvio(blockchain, leitura, hashDados, pendente.hashTransacao);
         }
-        // O nó não conhece mais a transação anterior (por exemplo, após reiniciar): envia de novo.
-        pendingSubmissions.delete(key);
+        // O nó esqueceu a transação anterior (reiniciou, por exemplo): envia de novo.
+        enviosPendentes.delete(chave);
     }
 
-    let transactionHash: Hash;
+    let hashTransacao: Hash;
     try {
-        const { request } = await blockchain.walletClient.simulateContract({
-            address: blockchain.registryAddress,
-            abi: energyRegistryAbi,
-            functionName: "recordReading",
-            account: blockchain.account,
-            // Um Anvil ocioso não minera blocos, então "latest" mantém o timestamp do último bloco (horas atrás com
-            // período de 24 h) e a checagem de timestamp futuro rejeitaria uma leitura atual. O bloco minerado usa
-            // o horário atual, que "pending" reflete.
+        const { request } = await blockchain.clienteCarteira.simulateContract({
+            address: blockchain.enderecoRegistro,
+            abi: abiRegistroEnergia,
+            functionName: "registrarLeitura",
+            account: blockchain.conta,
+            // Anvil ocioso não minera, então em "latest" o bloco fica com o horário de horas atrás (período de 24 h)
+            // e a checagem de timestamp futuro recusaria uma leitura atual. "pending" já usa o horário de agora.
             blockTag: "pending",
             args: [
-                reading.meterId,
-                reading.timestamp,
-                reading.voltageMv,
-                reading.currentMa,
-                reading.activePowerMw,
-                reading.energyWh,
-                reading.powerFactor,
-                reading.sequence,
-                reading.tamperDetected,
-                dataHash,
+                leitura.idMedidor,
+                leitura.timestamp,
+                leitura.tensaoMv,
+                leitura.correnteMa,
+                leitura.potenciaAtivaMw,
+                leitura.energiaWh,
+                leitura.fatorPotencia,
+                leitura.sequencia,
+                leitura.violacaoDetectada,
+                hashDados,
             ],
         });
-        transactionHash = await blockchain.walletClient.writeContract(request);
-    } catch (error) {
-        const reason = revertReason(error);
-        if (reason === undefined) {
-            throw new BlockchainError(`Unable to submit reading: ${formatError(error)}`, 502);
+        hashTransacao = await blockchain.clienteCarteira.writeContract(request);
+    } catch (erro) {
+        const motivo = motivoRevert(erro);
+        if (motivo === undefined) {
+            throw new ErroBlockchain(`Não foi possível enviar a leitura: ${formatarErro(erro)}`, 502);
         }
-        // O estado pode ter avançado entre a reconciliação e a simulação (um envio idêntico concorrente).
-        const raced = await reconcileConfirmedReading(blockchain, reading, await getDeviceIdentity(blockchain, reading.meterId), dataHash);
-        if (raced) return raced;
-        throw new BlockchainError(`EnergyRegistry rejected reading: ${reason}`, 422);
+        // Um envio idêntico em paralelo pode ter avançado o estado entre a reconciliação e a simulação.
+        const corrida = await reconciliarLeituraConfirmada(blockchain, leitura, await getEstadoMedidor(blockchain, leitura.idMedidor), hashDados);
+        if (corrida) return corrida;
+        throw new ErroBlockchain(`RegistroEnergia recusou a leitura: ${motivo}`, 422);
     }
 
-    pendingSubmissions.set(key, { sequence: reading.sequence, dataHash, transactionHash });
-    return awaitSubmission(blockchain, reading, dataHash, transactionHash);
+    enviosPendentes.set(chave, { sequencia: leitura.sequencia, hashDados, hashTransacao });
+    return aguardarEnvio(blockchain, leitura, hashDados, hashTransacao);
 }
 
-/** Aguarda o recibo; timeout → 504 (reenviar), revert → reconcilia e, se não confirmada, 502. */
-async function awaitSubmission(
+/** Timeout vira 504 (reenviar); revert reconcilia e, se não estiver confirmada, vira 502. */
+async function aguardarEnvio(
     blockchain: Blockchain,
-    reading: ValidatedReading,
-    dataHash: Hex,
-    transactionHash: Hash,
-): Promise<RecordedReading> {
-    const key = pendingKey(blockchain, reading.meterId);
-    let status: "success" | "reverted";
+    leitura: LeituraValidada,
+    hashDados: Hex,
+    hashTransacao: Hash,
+): Promise<LeituraRegistrada> {
+    const chave = chavePendente(blockchain, leitura.idMedidor);
+    let estado: "success" | "reverted";
     try {
-        const receipt = await blockchain.publicClient.waitForTransactionReceipt({
-            hash: transactionHash,
-            timeout: blockchain.transactionTimeoutMs,
+        const recibo = await blockchain.clientePublico.waitForTransactionReceipt({
+            hash: hashTransacao,
+            timeout: blockchain.prazoTransacaoMs,
         });
-        status = receipt.status;
-    } catch (error) {
-        // Mantém a entrada pendente: a transação foi transmitida e ainda pode ser minerada.
-        if (error instanceof WaitForTransactionReceiptTimeoutError) {
-            throw new BlockchainError(`transaction confirmation timed out, retry the same reading: ${transactionHash}`, 504);
+        estado = recibo.status;
+    } catch (erro) {
+        // A entrada pendente fica: a transação foi transmitida e ainda pode ser minerada.
+        if (erro instanceof WaitForTransactionReceiptTimeoutError) {
+            throw new ErroBlockchain(`a confirmação da transação expirou, reenvie a mesma leitura: ${hashTransacao}`, 504);
         }
-        throw new BlockchainError(`Unable to confirm transaction ${transactionHash}: ${formatError(error)}`, 502);
+        throw new ErroBlockchain(`Não foi possível confirmar a transação ${hashTransacao}: ${formatarErro(erro)}`, 502);
     }
 
-    pendingSubmissions.delete(key);
-    if (status === "success") return { status: "recorded", transactionHash, dataHash };
+    enviosPendentes.delete(chave);
+    if (estado === "success") return { estado: "registrada", hashTransacao, hashDados };
 
-    const confirmed = await reconcileConfirmedReading(blockchain, reading, await getDeviceIdentity(blockchain, reading.meterId), dataHash);
-    if (confirmed) return confirmed;
-    throw new BlockchainError(`EnergyRegistry transaction reverted, retry the same reading: ${transactionHash}`, 502);
+    const confirmada = await reconciliarLeituraConfirmada(blockchain, leitura, await getEstadoMedidor(blockchain, leitura.idMedidor), hashDados);
+    if (confirmada) return confirmada;
+    throw new ErroBlockchain(`a transação do RegistroEnergia reverteu, reenvie a mesma leitura: ${hashTransacao}`, 502);
 }
 
 /**
- * Retorna um resultado quando esta leitura exata (medidor, sequence e dataHash) já é a última confirmada.
- * Retorna null quando a sequence ainda não foi usada. Lança 409 em qualquer outro conflito.
+ * Devolve um resultado quando esta leitura exata (medidor, sequência e hashDados) já é a última confirmada; null
+ * quando a sequência ainda não foi usada. Qualquer outro conflito é 409.
  */
-async function reconcileConfirmedReading(
+async function reconciliarLeituraConfirmada(
     blockchain: Blockchain,
-    reading: ValidatedReading,
-    meter: MeterState,
-    dataHash: Hex,
-): Promise<RecordedReading | null> {
-    if (reading.sequence > meter.lastSequence) return null;
-    if (reading.sequence < meter.lastSequence) {
-        throw new BlockchainError("sequence is behind the meter's confirmed state", 409);
+    leitura: LeituraValidada,
+    medidor: EstadoMedidor,
+    hashDados: Hex,
+): Promise<LeituraRegistrada | null> {
+    if (leitura.sequencia > medidor.ultimaSequencia) return null;
+    if (leitura.sequencia < medidor.ultimaSequencia) {
+        throw new ErroBlockchain("a sequência está atrás do estado confirmado do medidor", 409);
     }
 
-    const latest = await readContract<LatestReading>(blockchain, "getLatestReading", [reading.meterId]);
-    if (latest.sequence !== reading.sequence || latest.dataHash.toLowerCase() !== dataHash.toLowerCase()) {
-        throw new BlockchainError("sequence conflict: a different reading was already recorded with this sequence", 409);
+    const ultima = await lerContrato<UltimaLeitura>(blockchain, "getUltimaLeitura", [leitura.idMedidor]);
+    if (ultima.sequencia !== leitura.sequencia || ultima.hashDados.toLowerCase() !== hashDados.toLowerCase()) {
+        throw new ErroBlockchain("conflito de sequência: outra leitura já foi registrada com esta sequência", 409);
     }
-    pendingSubmissions.delete(pendingKey(blockchain, reading.meterId));
-    return { status: "already-recorded", transactionHash: null, dataHash };
+    enviosPendentes.delete(chavePendente(blockchain, leitura.idMedidor));
+    return { estado: "ja-registrada", hashTransacao: null, hashDados };
 }
 
-/** Calcula o `dataHash` on-chain (`keccak256(abi.encode(...))`), idêntico a `EnergyRegistry.computeDataHash`. */
-export function computeReadingHash(reading: ValidatedReading): Hex {
+/** `keccak256(abi.encode(...))`, igual a `RegistroEnergia.calcularHashDados`. */
+export function calcularHashDados(leitura: LeituraValidada): Hex {
     return keccak256(
-        encodeAbiParameters(dataHashParameters, [
-            reading.meterId,
-            reading.timestamp,
-            reading.voltageMv,
-            reading.currentMa,
-            reading.activePowerMw,
-            reading.energyWh,
-            reading.powerFactor,
-            reading.sequence,
-            reading.tamperDetected,
+        encodeAbiParameters(parametrosHashDados, [
+            leitura.idMedidor,
+            leitura.timestamp,
+            leitura.tensaoMv,
+            leitura.correnteMa,
+            leitura.potenciaAtivaMw,
+            leitura.energiaWh,
+            leitura.fatorPotencia,
+            leitura.sequencia,
+            leitura.violacaoDetectada,
         ]),
     );
 }
 
-async function isTransactionKnown(blockchain: Blockchain, hash: Hash): Promise<boolean> {
+async function isTransacaoConhecida(blockchain: Blockchain, hash: Hash): Promise<boolean> {
     try {
-        await blockchain.publicClient.getTransaction({ hash });
+        await blockchain.clientePublico.getTransaction({ hash });
         return true;
-    } catch (error) {
-        if (error instanceof TransactionNotFoundError) return false;
-        throw new BlockchainError(`Unable to look up pending transaction ${hash}: ${formatError(error)}`, 502);
+    } catch (erro) {
+        if (erro instanceof TransactionNotFoundError) return false;
+        throw new ErroBlockchain(`Não foi possível consultar a transação pendente ${hash}: ${formatarErro(erro)}`, 502);
     }
 }
 
-async function readContract<T>(blockchain: Blockchain, functionName: string, args: readonly unknown[]): Promise<T> {
+async function lerContrato<T>(blockchain: Blockchain, functionName: string, args: readonly unknown[]): Promise<T> {
     try {
-        return await blockchain.publicClient.readContract({
-            address: blockchain.registryAddress,
-            abi: energyRegistryAbi,
+        return await blockchain.clientePublico.readContract({
+            address: blockchain.enderecoRegistro,
+            abi: abiRegistroEnergia,
             functionName,
             args,
         }) as T;
-    } catch (error) {
-        throw new BlockchainError(`Unable to read ${functionName}: ${formatError(error)}`, 502);
+    } catch (erro) {
+        throw new ErroBlockchain(`Não foi possível ler ${functionName}: ${formatarErro(erro)}`, 502);
     }
 }
 
-/** Nome do erro customizado de um revert do contrato; `undefined` quando a falha não é revert (RPC, rede). */
-function revertReason(error: unknown): string | undefined {
-    if (!(error instanceof BaseError)) return undefined;
-    const revert = error.walk((cause) => cause instanceof ContractFunctionRevertedError);
+/** Nome do erro customizado do revert; `undefined` quando a falha não é revert (RPC, rede). */
+function motivoRevert(erro: unknown): string | undefined {
+    if (!(erro instanceof BaseError)) return undefined;
+    const revert = erro.walk((causa) => causa instanceof ContractFunctionRevertedError);
     if (!(revert instanceof ContractFunctionRevertedError)) return undefined;
-    return revert.data?.errorName ?? revert.reason ?? "reverted";
+    return revert.data?.errorName ?? revert.reason ?? "reverteu";
 }
 
-// A chave inclui o endereço do contrato para não misturar implantações diferentes no mesmo processo.
-function pendingKey(blockchain: Blockchain, meterId: bigint): string {
-    return `${blockchain.registryAddress.toLowerCase()}:${meterId}`;
+// Inclui o endereço do contrato para não misturar implantações diferentes no mesmo processo.
+function chavePendente(blockchain: Blockchain, idMedidor: bigint): string {
+    return `${blockchain.enderecoRegistro.toLowerCase()}:${idMedidor}`;
 }
 
 /**
- * Lê o medidor on-chain.
- * @throws BlockchainError 422 quando o contrato reverte (por exemplo `InvalidMeter`); 502 em falha de RPC ou rede,
- *         que é transitória: o ESP32 reenvia o mesmo payload.
+ * @throws ErroBlockchain 422 quando o contrato reverte (`MedidorInvalido`, por exemplo); 502 em falha de RPC ou
+ *         rede, que é transitória e faz o ESP32 reenviar.
  */
-export async function getDeviceIdentity(
-    blockchain: ReturnType<typeof createBlockchain>,
-    meterId: bigint,
-): Promise<MeterState> {
+export async function getEstadoMedidor(blockchain: Blockchain, idMedidor: bigint): Promise<EstadoMedidor> {
     try {
-        const meter = await blockchain.publicClient.readContract({
-            address: blockchain.registryAddress,
-            abi: energyRegistryAbi,
-            functionName: "getMeter",
-            args: [meterId],
+        const medidor = await blockchain.clientePublico.readContract({
+            address: blockchain.enderecoRegistro,
+            abi: abiRegistroEnergia,
+            functionName: "getMedidor",
+            args: [idMedidor],
         });
-        return meter as MeterState;
-    } catch (error) {
-        throw new BlockchainError(`Unable to read meter ${meterId}: ${formatError(error)}`, identityFailureStatus(error));
+        return medidor as EstadoMedidor;
+    } catch (erro) {
+        throw new ErroBlockchain(`Não foi possível ler o medidor ${idMedidor}: ${formatarErro(erro)}`, codigoFalhaIdentidade(erro));
     }
 }
 
-/** Resolve o medidor pelo `deviceId` do certificado. @throws BlockchainError 422 se não registrado ou em revert; 502 em falha de RPC. */
-export async function getDeviceIdentityByDeviceId(
-    blockchain: ReturnType<typeof createBlockchain>,
-    deviceId: string,
-): Promise<MeterState> {
-    const deviceIdBytes32 = stringToHex(deviceId, { size: 32 });
+/** Medidor do `idDispositivo` do certificado. @throws ErroBlockchain 422 se não cadastrado ou em revert; 502 em falha de RPC. */
+export async function getEstadoMedidorPorDispositivo(blockchain: Blockchain, idDispositivo: string): Promise<EstadoMedidor> {
+    const idDispositivoBytes32 = stringToHex(idDispositivo, { size: 32 });
     try {
-        const meterId = await blockchain.publicClient.readContract({
-            address: blockchain.registryAddress,
-            abi: energyRegistryAbi,
-            functionName: "meterForDeviceId",
-            args: [deviceIdBytes32],
+        const idMedidor = await blockchain.clientePublico.readContract({
+            address: blockchain.enderecoRegistro,
+            abi: abiRegistroEnergia,
+            functionName: "medidorDoDispositivo",
+            args: [idDispositivoBytes32],
         }) as bigint;
-        if (meterId === 0n) throw new BlockchainError("client certificate device is not registered", 422);
-        return await getDeviceIdentity(blockchain, meterId);
-    } catch (error) {
-        if (error instanceof BlockchainError) throw error;
-        throw new BlockchainError(`Unable to resolve client certificate device: ${formatError(error)}`, identityFailureStatus(error));
+        if (idMedidor === 0n) throw new ErroBlockchain("o dispositivo do certificado não está cadastrado", 422);
+        return await getEstadoMedidor(blockchain, idMedidor);
+    } catch (erro) {
+        if (erro instanceof ErroBlockchain) throw erro;
+        throw new ErroBlockchain(`Não foi possível identificar o dispositivo do certificado: ${formatarErro(erro)}`, codigoFalhaIdentidade(erro));
     }
 }
 
-// Revert do contrato é resposta definitiva sobre este medidor (422); qualquer outra falha é transitória (502).
-function identityFailureStatus(error: unknown): number {
-    return revertReason(error) === undefined ? 502 : 422;
+// Revert é resposta definitiva sobre este medidor (422); o resto é transitório (502).
+function codigoFalhaIdentidade(erro: unknown): number {
+    return motivoRevert(erro) === undefined ? 502 : 422;
 }
 
 /**
- * Envia `provisionDevice` e aguarda o recibo (sem timeout explícito: usa o padrão do viem).
- * @throws BlockchainError 502 em revert ou falha de RPC.
+ * Envia `provisionarDispositivo` e espera o recibo, sem timeout próprio (usa o padrão do viem).
+ * @throws ErroBlockchain 502 em revert ou falha de RPC.
  */
-export async function provisionDevice(
-    blockchain: ReturnType<typeof createBlockchain>,
-    meterId: bigint,
-    publicKey: Hex,
-): Promise<Hash> {
+export async function provisionarDispositivo(blockchain: Blockchain, idMedidor: bigint, chavePublica: Hex): Promise<Hash> {
     try {
-        const { request } = await blockchain.walletClient.simulateContract({
-            address: blockchain.registryAddress,
-            abi: energyRegistryAbi,
-            functionName: "provisionDevice",
-            account: blockchain.account,
-            args: [meterId, publicKey],
+        const { request } = await blockchain.clienteCarteira.simulateContract({
+            address: blockchain.enderecoRegistro,
+            abi: abiRegistroEnergia,
+            functionName: "provisionarDispositivo",
+            account: blockchain.conta,
+            args: [idMedidor, chavePublica],
         });
-        const transactionHash = await blockchain.walletClient.writeContract(request);
-        const receipt = await blockchain.publicClient.waitForTransactionReceipt({ hash: transactionHash });
-        if (receipt.status !== "success") {
-            throw new BlockchainError(`EnergyRegistry enrollment transaction reverted: ${transactionHash}`);
+        const hashTransacao = await blockchain.clienteCarteira.writeContract(request);
+        const recibo = await blockchain.clientePublico.waitForTransactionReceipt({ hash: hashTransacao });
+        if (recibo.status !== "success") {
+            throw new ErroBlockchain(`a transação de ativação no RegistroEnergia reverteu: ${hashTransacao}`);
         }
-        return transactionHash;
-    } catch (error) {
-        if (error instanceof BlockchainError) throw error;
-        throw new BlockchainError(`EnergyRegistry rejected enrollment: ${formatError(error)}`);
+        return hashTransacao;
+    } catch (erro) {
+        if (erro instanceof ErroBlockchain) throw erro;
+        throw new ErroBlockchain(`RegistroEnergia recusou a ativação: ${formatarErro(erro)}`);
     }
 }
 
-function formatError(error: unknown): string {
-    if (error instanceof Error) return error.message;
-    return String(error);
+function formatarErro(erro: unknown): string {
+    if (erro instanceof Error) return erro.message;
+    return String(erro);
 }

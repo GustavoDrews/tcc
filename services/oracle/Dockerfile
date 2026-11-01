@@ -18,8 +18,8 @@ WORKDIR /repo/services/oracle
 COPY --from=build /repo/services/oracle/package.json ./
 COPY --from=build /repo/services/oracle/node_modules ./node_modules
 COPY --from=build /repo/services/oracle/dist ./dist
-# openssl: o enrollment verifica o CSR com `openssl req -verify` (enrollment-csr.ts).
+# openssl: a ativação confere o CSR com `openssl req -verify` (ativacao-csr.ts).
 RUN apk add --no-cache openssl && mkdir -p data && chown node:node data
 USER node
 EXPOSE 3001 3002
-CMD ["node", "dist/src/server.js"]
+CMD ["node", "dist/src/servidor.js"]

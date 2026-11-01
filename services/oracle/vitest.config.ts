@@ -1,14 +1,14 @@
 import { configDefaults, defineConfig } from "vitest/config";
 
-// Unit tests (`npm test`) never load the Anvil suite, so it cannot show up as silently skipped.
-// `npm run test:integration` loads only that suite and fails if Anvil is unreachable.
-const integration = process.env.ORACLE_INTEGRATION === "1";
+// `npm test` nunca carrega a suíte do Anvil, então ela não aparece como pulada em silêncio.
+// `npm run test:integracao` carrega só ela e falha se o Anvil não responder.
+const integracao = process.env.ORACLE_INTEGRACAO === "1";
 
 export default defineConfig({
     test: {
-        include: integration ? ["test/integration.test.ts"] : ["test/**/*.test.ts"],
-        exclude: integration ? configDefaults.exclude : [...configDefaults.exclude, "test/integration.test.ts"],
-        testTimeout: integration ? 60_000 : 5_000,
-        hookTimeout: integration ? 120_000 : 10_000,
+        include: integracao ? ["test/integracao.test.ts"] : ["test/**/*.test.ts"],
+        exclude: integracao ? configDefaults.exclude : [...configDefaults.exclude, "test/integracao.test.ts"],
+        testTimeout: integracao ? 60_000 : 5_000,
+        hookTimeout: integracao ? 120_000 : 10_000,
     },
 });

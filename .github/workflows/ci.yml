@@ -11,9 +11,9 @@ permissions:
   contents: read
 
 env:
-  PUBLIC_RPC_URL: https://rpc.gustavodrews.dev
+  URL_RPC_PUBLICA: https://rpc.gustavodrews.dev
   # Mesmo padrão do compose.yaml (imagem do Anvil e build dos contratos); mudar nos dois lugares.
-  FOUNDRY_VERSION: v1.8.5
+  VERSAO_FOUNDRY: v1.8.5
 
 jobs:
   contracts:
@@ -30,7 +30,7 @@ jobs:
 
       - uses: foundry-rs/foundry-toolchain@v1
         with:
-          version: ${{ env.FOUNDRY_VERSION }}
+          version: ${{ env.VERSAO_FOUNDRY }}
 
       - run: forge --version
 
@@ -46,9 +46,9 @@ jobs:
         working-directory: contracts
         run: forge test -vvv
 
-      # Decisão Deploy/Seed do vps-up.sh (nunca reimplantar um contrato válido) contra um Anvil efêmero.
-      - name: vps-decide.sh
-        run: ./docker/scripts/test-vps-decide.sh
+      # Decisão de implantar do vps-subir.sh (nunca reimplanta um contrato válido) contra um Anvil efêmero.
+      - name: vps-decidir.sh
+        run: ./docker/scripts/testar-vps-decidir.sh
 
   rpc-gateway:
     name: RPC Gateway
@@ -87,12 +87,12 @@ jobs:
       - run: npm test
       - name: Build (config pública de produção)
         env:
-          VITE_ANVIL_RPC_URL: ${{ env.PUBLIC_RPC_URL }}
-          VITE_ENERGY_REGISTRY_ADDRESS: "0x0000000000000000000000000000000000000001"
+          VITE_URL_RPC_ANVIL: ${{ env.URL_RPC_PUBLICA }}
+          VITE_ENDERECO_REGISTRO_ENERGIA: "0x0000000000000000000000000000000000000001"
         run: npm run build
       - name: Build aponta para o RPC público
         run: |
-          grep -rqF "$PUBLIC_RPC_URL" dist || { echo "RPC público ausente no build" >&2; exit 1; }
+          grep -rqF "$URL_RPC_PUBLICA" dist || { echo "RPC público ausente no build" >&2; exit 1; }
 
   frontend-integration:
     name: Frontend integração Anvil (${{ matrix.app }})
@@ -108,22 +108,22 @@ jobs:
           submodules: recursive
       - uses: foundry-rs/foundry-toolchain@v1
         with:
-          version: ${{ env.FOUNDRY_VERSION }}
+          version: ${{ env.VERSAO_FOUNDRY }}
       - name: Build contracts
         working-directory: contracts
         run: forge build
       # Um Anvil por app (runner próprio): o teste do Distributor cria fatura e o do Client paga; não compartilham estado.
-      # Além do Seed, cada suíte nova implanta o próprio EnergyRegistry a partir de contracts/out (forge build acima).
+      # Além do DadosIniciais, cada suíte nova implanta o próprio RegistroEnergia a partir de contracts/out (forge build acima).
       - name: Anvil efêmero + Deploy + Seed
         working-directory: contracts
         run: |
           anvil --port 8545 --silent > "$RUNNER_TEMP/anvil.log" 2>&1 &
-          echo "ANVIL_PID=$!" >> "$GITHUB_ENV"
+          echo "PID_ANVIL=$!" >> "$GITHUB_ENV"
           ready=false
           for _ in $(seq 1 60); do cast block-number --rpc-url http://127.0.0.1:8545 >/dev/null 2>&1 && { ready=true; break; }; sleep 0.5; done
           if [ "$ready" != true ]; then echo "Anvil não respondeu" >&2; cat "$RUNNER_TEMP/anvil.log" >&2; exit 1; fi
-          RPC_URL=http://127.0.0.1:8545 OUTPUT_FILE="$RUNNER_TEMP/registry.env" sh ../docker/scripts/deploy-seed.sh
-          sed -n 's/^ENERGY_REGISTRY_ADDRESS=/VITE_ENERGY_REGISTRY_ADDRESS=/p' "$RUNNER_TEMP/registry.env" >> "$GITHUB_ENV"
+          URL_RPC=http://127.0.0.1:8545 ARQUIVO_SAIDA="$RUNNER_TEMP/registro.env" sh ../docker/scripts/implantar-contrato.sh
+          sed -n 's/^ENDERECO_REGISTRO_ENERGIA=/VITE_ENDERECO_REGISTRO_ENERGIA=/p' "$RUNNER_TEMP/registro.env" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -132,14 +132,14 @@ jobs:
       - name: Testes de integração
         working-directory: apps/${{ matrix.app }}
         env:
-          VITE_ANVIL_RPC_URL: http://127.0.0.1:8545
+          VITE_URL_RPC_ANVIL: http://127.0.0.1:8545
         run: |
-          test -n "$VITE_ENERGY_REGISTRY_ADDRESS"
+          test -n "$VITE_ENDERECO_REGISTRO_ENERGIA"
           npm ci
-          npm run test:integration -- --reporter=default --reporter=junit --outputFile.junit="$RUNNER_TEMP/junit-${{ matrix.app }}.xml"
+          npm run test:integracao -- --reporter=default --reporter=junit --outputFile.junit="$RUNNER_TEMP/junit-${{ matrix.app }}.xml"
       - name: Encerrar Anvil
         if: always()
-        run: kill "$ANVIL_PID" 2>/dev/null || true
+        run: kill "$PID_ANVIL" 2>/dev/null || true
       - name: Relatório e log do Anvil
         if: always()
         uses: actions/upload-artifact@v4
@@ -168,9 +168,9 @@ jobs:
           path: ~/.platformio
           key: platformio-${{ hashFiles('firmware/esp32/platformio.ini') }}
       - run: pip install platformio==6.2.0
-      - name: Testes nativos (scheduler, energia, tamper, enrollment)
+      - name: Testes nativos (agendador, energia, violação, ativação)
         run: pio test -e native
-      # Sem secrets.h/tls_ca.h: config.h usa os placeholders e os *.example.h.
+      # Sem segredos.h/ca_tls.h: config.h usa os valores de exemplo e os *.example.h.
       - name: Build esp32dev
         run: pio run -e esp32dev
 
@@ -184,12 +184,12 @@ jobs:
           submodules: recursive
       - uses: foundry-rs/foundry-toolchain@v1
         with:
-          version: ${{ env.FOUNDRY_VERSION }}
+          version: ${{ env.VERSAO_FOUNDRY }}
       - name: Build contracts (artefato usado pelos testes do Oracle)
         working-directory: contracts
         run: |
           forge build
-          test -f out/EnergyRegistry.sol/EnergyRegistry.json
+          test -f out/RegistroEnergia.sol/RegistroEnergia.json
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -210,13 +210,13 @@ jobs:
       - name: Oracle (integração com Anvil)
         working-directory: services/oracle
         env:
-          ORACLE_RPC_URL: http://127.0.0.1:8545
-        run: npm run test:integration
+          ORACLE_URL_RPC: http://127.0.0.1:8545
+        run: npm run test:integracao
 
   api:
     name: API (FastAPI + PostgreSQL)
     runs-on: ubuntu-latest
-    # PostgreSQL efêmero do job: o nome do banco termina em _test, exigido pela guarda dos testes (tests/support.py).
+    # PostgreSQL efêmero do job: o nome do banco termina em _test, exigido pela guarda dos testes (tests/suporte.py).
     services:
       postgres:
         image: postgres:18
@@ -237,13 +237,13 @@ jobs:
           submodules: recursive
       - uses: foundry-rs/foundry-toolchain@v1
         with:
-          version: ${{ env.FOUNDRY_VERSION }}
+          version: ${{ env.VERSAO_FOUNDRY }}
       # Os testes de integração implantam o contrato a partir do artefato compilado.
       - name: Build contracts
         working-directory: contracts
         run: |
           forge build
-          test -f out/EnergyRegistry.sol/EnergyRegistry.json
+          test -f out/RegistroEnergia.sol/RegistroEnergia.json
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.12.3"
@@ -271,8 +271,8 @@ jobs:
       - name: Testes de integração (PostgreSQL + Anvil)
         working-directory: services/api
         env:
-          TEST_DATABASE_URL: postgresql+psycopg://postgres:ci-postgres@127.0.0.1:5432/tcc_api_ci_test
-          TEST_ANVIL_RPC_URL: http://127.0.0.1:18545
+          TESTE_URL_BANCO: postgresql+psycopg://postgres:ci-postgres@127.0.0.1:5432/tcc_api_ci_test
+          TESTE_URL_RPC_ANVIL: http://127.0.0.1:18545
         run: uv run pytest tests/integration -q --cov=tcc_api --cov-report=term-missing
 
   docker:
@@ -280,14 +280,14 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # Placeholders fictícios apenas para interpolação; nunca usados em deploy.
-      ANVIL_MNEMONIC: ci-placeholder
-      ORACLE_PRIVATE_KEY: ci-placeholder
-      CLOUDFLARE_TUNNEL_TOKEN: ci-placeholder
-      BROWSER_RPC_URL: https://rpc.gustavodrews.dev
-      ENERGY_REGISTRY_ADDRESS: "0x0000000000000000000000000000000000000001"
+      ANVIL_MNEMONICO: ci-placeholder
+      ORACLE_CHAVE_PRIVADA: ci-placeholder
+      CLOUDFLARE_TOKEN_TUNEL: ci-placeholder
+      URL_RPC_NAVEGADOR: https://rpc.gustavodrews.dev
+      ENDERECO_REGISTRO_ENERGIA: "0x0000000000000000000000000000000000000001"
       POSTGRES_PASSWORD: ci-placeholder
-      API_MIGRATOR_PASSWORD: ci-placeholder
-      API_APP_PASSWORD: ci-placeholder
+      API_SENHA_MIGRADOR: ci-placeholder
+      API_SENHA_APP: ci-placeholder
     steps:
       - uses: actions/checkout@v6
         with:
@@ -305,7 +305,7 @@ jobs:
           docker compose -f compose.yaml -f compose.vps.yaml --profile init config -q
           docker compose -f compose.yaml -f compose.vps.yaml --profile tunnel config -q
       - name: Caddyfile (VPS)
-        run: docker run --rm -e PUBLIC_DOMAIN=example.com -v "$PWD/docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10.2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+        run: docker run --rm -e DOMINIO_PUBLICO=example.com -v "$PWD/docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10.2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: CSP do Caddy confere com o script inline dos dApps
         run: |
           for app in client distributor; do
@@ -335,7 +335,7 @@ jobs:
         run: git check-ignore .env .docker/vps.env >/dev/null
       - name: Valores de segredos
         run: |
-          if git grep -nE '(ANVIL_MNEMONIC|ORACLE_PRIVATE_KEY|CLOUDFLARE_TUNNEL_TOKEN|TUNNEL_TOKEN|API_RELAYER_PRIVATE_KEY|POSTGRES_PASSWORD|API_APP_PASSWORD|API_MIGRATOR_PASSWORD)=[^[:space:]$"]{8,}' -- . ':!.github/workflows/ci.yml' | sed -E 's/=.*/=<redigido>/' | grep .; then
+          if git grep -nE '(ANVIL_MNEMONICO|ORACLE_CHAVE_PRIVADA|CLOUDFLARE_TOKEN_TUNEL|TUNNEL_TOKEN|API_CHAVE_PRIVADA_RELAYER|POSTGRES_PASSWORD|API_SENHA_APP|API_SENHA_MIGRADOR)=[^[:space:]$"]{8,}' -- . ':!.github/workflows/ci.yml' | sed -E 's/=.*/=<redigido>/' | grep .; then
             echo "Possível valor de segredo versionado" >&2; exit 1
           fi
           if git grep -nE -e '-----BEGIN [A-Z ]*PRIVATE KEY-----$' -- . ':!.github/workflows/ci.yml' | sed -E 's/:.*/: chave privada/' | grep .; then
